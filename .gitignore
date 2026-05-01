@@ -1,0 +1,5 @@
+gcc-trunk/
+gcc-build/
+gcc-install/
+
+*.out
