@@ -1,4 +1,4 @@
-#include "../clap.h"
+#include <clap/clap.h>
 #include <cassert>
 #include <print>
 

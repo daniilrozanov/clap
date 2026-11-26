@@ -1,4 +1,4 @@
-#include "../clap.h"
+#include <clap/clap.h>
 
 template <typename T>
 using vec = std::vector<T>;

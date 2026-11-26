@@ -1,0 +1,79 @@
+{
+  description = "clap — C++26 command-line argument parser";
+
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+  };
+
+  outputs = { self, nixpkgs }:
+    let
+      systems = [ "aarch64-linux" "x86_64-linux" ];
+      forAllSystems = nixpkgs.lib.genAttrs systems;
+      pkgsFor = system: nixpkgs.legacyPackages.${system};
+    in
+    {
+      devShells = forAllSystems (system:
+        let
+          pkgs = pkgsFor system;
+        in
+        {
+          default = pkgs.mkShell {
+            packages = with pkgs; [
+              cmake
+              ninja
+              gcc
+              clang
+              clang-tools
+              catch2_3
+              gdb
+            ];
+
+            shellHook = ''
+              export CC="${pkgs.gcc}/bin/gcc"
+              export CXX="${pkgs.gcc}/bin/g++"
+              echo "clap dev shell: $($CXX --version | head -n1)"
+            '';
+          };
+        });
+
+      packages = forAllSystems (system:
+        let
+          pkgs = pkgsFor system;
+        in
+        {
+          default = pkgs.stdenv.mkDerivation {
+            pname = "clap";
+            version = "0.1.0";
+
+            src = pkgs.lib.cleanSourceWith {
+              src = ./.;
+              filter = path: type:
+                let
+                  base = baseNameOf path;
+                in
+                !(builtins.elem base [ "build" ".direnv" "result" ]);
+            };
+
+            nativeBuildInputs = with pkgs; [
+              cmake
+              ninja
+            ];
+
+            buildInputs = with pkgs; [
+              catch2_3
+            ];
+
+            cmakeFlags = [
+              "-DCLAP_BUILD_TESTS=ON"
+            ];
+
+            doCheck = true;
+
+            meta = with pkgs.lib; {
+              description = "C++26 command-line argument parser";
+              platforms = platforms.linux;
+            };
+          };
+        });
+    };
+}

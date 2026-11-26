@@ -1,4 +1,4 @@
-#include "../clap.h"
+#include <clap/clap.h>
 
 consteval bool is_valid_optional(std::meta::info type) {
     using namespace std::meta;

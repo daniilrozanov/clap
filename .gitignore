@@ -1,5 +1,6 @@
-gcc-trunk/
-gcc-build/
-gcc-install/
+build/
+.direnv/
+result
+result-*
 
 *.out
