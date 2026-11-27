@@ -40,11 +40,13 @@
  */
 
 #include <algorithm>
+#include <cstddef>
 #include <iostream>
 #include <meta>
 #include <optional>
 #include <ranges>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace clap {
@@ -93,9 +95,10 @@ struct long_arg_t<char> {
 
 template <>
 struct long_arg_t<void> {
-    template <size_t N>
-    constexpr auto operator()(const char (&n)[N]) const {
-        return long_arg_t<char>{n};
+    template <std::size_t N>
+    consteval auto operator()(const char (&n)[N]) const {
+        // Reflection constants cannot contain pointers to string literals.
+        return long_arg_t<char>{std::define_static_string(std::string_view{n, N - 1})};
     }
 };
 
@@ -328,7 +331,7 @@ private:
 
     consteval static bool is_template_of(info value, info templ) {
         auto type = type_of(value);
-        bool ret = has_template_arguments(type_of(value)) && template_of(type_of(value)) == templ;
+        bool ret = has_template_arguments(type) && template_of(type) == templ;
         return ret;
     }
 
