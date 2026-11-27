@@ -3,6 +3,7 @@
 #include <clap/clap.h>
 
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "test_checks.hpp"
@@ -46,9 +47,11 @@ TEST_CASE("positional multiarg validation", "[validation][positional]") {
     struct OkEmpty {};
     CHECK(valid_positional(^^OkEmpty));
 
+    // clang-format off
     struct OkNoPositional {
         [[=clap::long_arg]] int a;
     };
+    // clang-format on
     CHECK(valid_positional(^^OkNoPositional));
 
     struct OkNoMultiArg {
@@ -120,4 +123,72 @@ TEST_CASE("optional positional validation", "[validation][optional]") {
         int k;
     };
     CHECK_FALSE(valid_optional(^^ErrOptionalInBetween));
+}
+
+// clang-format off
+template <typename T>
+struct NamedCounter {
+    [[=clap::long_arg, =clap::count]] T value;
+};
+// clang-format on
+
+template <typename T>
+consteval bool accepts_counter() {
+    return accepts(^^NamedCounter<T>, [](const auto &) {
+    });
+}
+
+TEST_CASE("countable type currently follows integral", "[argument][count]") {
+    CHECK(clap::countable_type<int>);
+    CHECK(clap::countable_type<unsigned long long>);
+    CHECK(clap::countable_type<bool>);
+    CHECK(clap::countable_type<char>);
+    CHECK_FALSE(clap::countable_type<float>);
+    CHECK_FALSE(clap::countable_type<std::string>);
+    CHECK_FALSE(clap::countable_type<std::optional<int>>);
+}
+
+TEST_CASE("count annotation validation", "[validation][count]") {
+    // clang-format off
+    struct PositionalCount {
+        [[=clap::count]] int value;
+    };
+    // clang-format on
+    CHECK_FALSE(accepts(^^PositionalCount, [](const auto &) {
+    }));
+
+    CHECK(accepts_counter<short>());
+    CHECK(accepts_counter<unsigned short>());
+    CHECK(accepts_counter<int>());
+    CHECK(accepts_counter<unsigned>());
+    CHECK(accepts_counter<long>());
+    CHECK(accepts_counter<unsigned long>());
+    CHECK(accepts_counter<long long>());
+    CHECK(accepts_counter<unsigned long long>());
+
+    CHECK_FALSE(accepts_counter<bool>());
+    CHECK_FALSE(accepts_counter<char>());
+    CHECK_FALSE(accepts_counter<signed char>());
+    CHECK_FALSE(accepts_counter<unsigned char>());
+    CHECK_FALSE(accepts_counter<wchar_t>());
+    CHECK_FALSE(accepts_counter<char8_t>());
+    CHECK_FALSE(accepts_counter<char16_t>());
+    CHECK_FALSE(accepts_counter<char32_t>());
+    CHECK_FALSE(accepts_counter<float>());
+    CHECK_FALSE(accepts_counter<double>());
+    CHECK_FALSE(accepts_counter<long double>());
+    CHECK_FALSE(accepts_counter<std::string>());
+    CHECK_FALSE(accepts_counter<std::optional<unsigned>>());
+    CHECK_FALSE(accepts_counter<std::optional<bool>>());
+    CHECK_FALSE(accepts_counter<std::vector<int>>());
+    CHECK_FALSE(accepts_counter<std::vector<bool>>());
+
+    enum class IntegerEnum : unsigned {
+    };
+    struct IntegerLike {
+        explicit IntegerLike(int) {}
+        IntegerLike &operator++() { return *this; }
+    };
+    CHECK_FALSE(accepts_counter<IntegerEnum>());
+    CHECK_FALSE(accepts_counter<IntegerLike>());
 }

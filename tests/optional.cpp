@@ -47,3 +47,33 @@ TEST_CASE("optional positional validation", "[validation][optional]") {
     CHECK_FALSE(valid_optional(^^ErrOptionalFirst));
     CHECK_FALSE(valid_optional(^^ErrOptionalInBetween));
 }
+
+TEST_CASE("positional boolean requirement", "[argument][optional]") {
+    using enum clap::detail::argument::Kind;
+    using enum clap::detail::argument::NamedSemantic;
+    using enum clap::detail::argument::Requirement;
+    using enum clap::detail::argument::Appearance;
+
+    struct Args {
+        bool required;
+        bool initialized = false;
+        std::optional<bool> optional;
+    };
+
+    CHECK(argument_matches(^^Args::required, Positional, None, Required, Single, std::nullopt));
+    CHECK(argument_matches(^^Args::initialized, Positional, None, Optional, Single, std::nullopt));
+    CHECK(argument_matches(^^Args::optional, Positional, None, Optional, Single, std::nullopt));
+    CHECK(valid_optional(^^Args));
+
+    struct RequiredBeforeValue {
+        bool boolean;
+        int value;
+    };
+    CHECK(valid_optional(^^RequiredBeforeValue));
+
+    struct OptionalBeforeBoolean {
+        int value{};
+        bool boolean;
+    };
+    CHECK_FALSE(valid_optional(^^OptionalBeforeBoolean));
+}

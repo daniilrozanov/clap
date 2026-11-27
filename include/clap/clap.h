@@ -40,6 +40,7 @@
  */
 
 #include <algorithm>
+#include <concepts>
 #include <cstddef>
 #include <iostream>
 #include <meta>
@@ -47,6 +48,7 @@
 #include <ranges>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 namespace clap {
@@ -69,6 +71,10 @@ concept text_character = std::same_as<std::remove_cvref_t<T>, char>     ||
                          std::same_as<std::remove_cvref_t<T>, char16_t> ||
                          std::same_as<std::remove_cvref_t<T>, char32_t>;
 // clang-format on
+
+// TODO: Revisit support for integer-like user-defined types.
+template <typename T>
+concept countable_type = std::integral<T>;
 
 template <typename T>
 struct short_arg_t : std::false_type {};
@@ -133,6 +139,7 @@ namespace detail {
  * - std::optional
  * - has value or default initialization
  * - named flag
+ * - count (always starts at zero, ignoring the member initializer)
  * - multiple parameters (by definition, doesn't really matter)
  *
  * Multiple parameters:
@@ -147,6 +154,12 @@ namespace detail {
  * - Append (default, and probably the only one)
  *
  */
+
+template <typename T>
+inline constexpr bool is_count_type =
+    countable_type<T> && !std::same_as<std::remove_cv_t<T>, bool> && !text_character<T> &&
+    !std::same_as<std::remove_cv_t<T>, signed char> &&
+    !std::same_as<std::remove_cv_t<T>, unsigned char>;
 
 constexpr static bool is_upper(char c) { return c >= 'A' && c <= 'Z'; }
 
@@ -240,7 +253,9 @@ struct argument {
         auto annotations = annotations_of(m);
 
         // Count
-        is_count_annotated = find(annotations, ^^count) != annotations.end();
+        is_count_annotated = any_of(annotations, [](info annotation) {
+            return remove_cvref(type_of(annotation)) == remove_cvref(type_of(^^count));
+        });
 
         // Kind
         auto short_annot_it = find_if(annotations, is_short_annotation);
@@ -287,8 +302,9 @@ struct argument {
             named_semantic = NamedSemantic::None;
 
         // Requirement
-        if (is_template_of(m, ^^std::optional) or arg_type == ^^bool or
-            has_default_member_initializer(m) or is_container(m))
+        if (is_template_of(m, ^^std::optional) or named_semantic == NamedSemantic::Flag or
+            named_semantic == NamedSemantic::Count or has_default_member_initializer(m) or
+            is_container(m))
             requirement = Requirement::Optional;
         else
             requirement = Requirement::Required;
@@ -326,6 +342,13 @@ private:
             if (named_semantic == NamedSemantic::Flag and is_count_annotated)
                 throw exception("Count annotation is not allowed for boolean named argument",
                                 ^^argument);
+            if (is_count_annotated) {
+                auto types = std::vector{arg_type};
+                auto count_type = substitute(^^is_count_type, types);
+                if (not extract<bool>(count_type))
+                    throw exception("Count requires a non-boolean non-character integral type",
+                                    ^^argument);
+            }
         }
     }
 
@@ -351,7 +374,7 @@ private:
     // - Throw error on agrument construction where possible
     // - Put more info to exception message
     // - Validate manual longname and shortname.
-    // - Test clap::count annotation
+    // - Define optional<bool> flag semantics and negative flag names.
     // - Make clap exception type
     // - create args container class inherited from vector?
 };
