@@ -1,53 +1,47 @@
+#include <catch2/catch_test_macros.hpp>
+
 #include <clap/clap.h>
 
-consteval bool is_valid_positional(std::meta::info type) {
-    using namespace std::meta;
-    bool result = true;
-    try {
-        clap::detail::validate_positional_multiargs(
-            nonstatic_data_members_of(type, access_context::current()) |
-            std::ranges::to<std::vector<clap::detail::argument>>());
-    } catch (std::meta::exception &) {
-        result = false;
-    }
-    return result;
-}
+#include <vector>
 
-using namespace std::meta;
+#include "test_checks.hpp"
 
 struct OkEmpty {};
-static_assert(is_valid_positional(^^OkEmpty));
 
 struct OkNoPositional {
-    [[= clap::long_arg]] int a;
+    [[=clap::long_arg]] int a;
 };
-static_assert(is_valid_positional(^^OkNoPositional));
 
 struct OkNoMultiArg {
     int a;
 };
-static_assert(is_valid_positional(^^OkNoMultiArg));
 
 struct OkOnlyMultiArg {
     std::vector<int> a;
 };
-static_assert(is_valid_positional(^^OkOnlyMultiArg));
 
 struct OkLastMultiArg {
     int a;
     int b;
     std::vector<int> c;
 };
-static_assert(is_valid_positional(^^OkLastMultiArg));
 
 struct ErrNotLastMultiArg {
     std::vector<int> a;
     int b;
 };
-static_assert(not is_valid_positional(^^ErrNotLastMultiArg));
 
 struct ErrMoreThan1MultiArg {
     std::vector<int> a;
     std::vector<int> b;
 };
-static_assert(not is_valid_positional(^^ErrMoreThan1MultiArg));
+
+TEST_CASE("positional validation", "[validation][positional]") {
+    CHECK(valid_positional(^^OkEmpty));
+    CHECK(valid_positional(^^OkNoPositional));
+    CHECK(valid_positional(^^OkNoMultiArg));
+    CHECK(valid_positional(^^OkOnlyMultiArg));
+    CHECK(valid_positional(^^OkLastMultiArg));
+    CHECK_FALSE(valid_positional(^^ErrNotLastMultiArg));
+    CHECK_FALSE(valid_positional(^^ErrMoreThan1MultiArg));
+}

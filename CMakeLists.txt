@@ -39,6 +39,8 @@ target_include_directories(clap INTERFACE
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 
 if(CLAP_BUILD_TESTS)
+    find_package(Catch2 3 REQUIRED)
+    include(Catch)
     enable_testing()
     add_subdirectory(tests)
 endif()

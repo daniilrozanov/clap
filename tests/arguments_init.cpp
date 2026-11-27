@@ -1,13 +1,15 @@
+#include <catch2/catch_test_macros.hpp>
+
 #include <clap/clap.h>
+
+#include <optional>
+#include <vector>
+
+#include "test_checks.hpp"
 
 template <typename T>
 using vec = std::vector<T>;
 
-using clap::detail::argument;
-using enum argument::Kind;
-using enum argument::NamedSemantic;
-using enum argument::Requirement;
-using enum argument::Appearance;
 using vec_int = std::vector<int>;
 
 // clang-format off
@@ -38,64 +40,20 @@ struct A {
 };
 // clang-format on
 
-static_assert(argument(^^A::a).kind == Named);
-static_assert(argument(^^A::a).named_semantic == Value);
-static_assert(argument(^^A::a).requirement == Required);
-static_assert(argument(^^A::a).appearance == Single);
-static_assert(argument(^^A::a).shortname == std::nullopt);
+TEST_CASE("argument initialization", "[argument]") {
+    using enum clap::detail::argument::Kind;
+    using enum clap::detail::argument::NamedSemantic;
+    using enum clap::detail::argument::Requirement;
+    using enum clap::detail::argument::Appearance;
 
-static_assert(argument(^^A::b).kind == Named);
-static_assert(argument(^^A::b).named_semantic == Value);
-static_assert(argument(^^A::b).requirement == Required);
-static_assert(argument(^^A::b).appearance == Single);
-static_assert(argument(^^A::b).shortname == 'b');
-
-static_assert(argument(^^A::c).kind == Positional);
-static_assert(argument(^^A::c).named_semantic == None);
-static_assert(argument(^^A::c).requirement == Required);
-static_assert(argument(^^A::c).appearance == Single);
-static_assert(argument(^^A::c).shortname == std::nullopt);
-
-static_assert(argument(^^A::d).kind == Positional);
-static_assert(argument(^^A::d).named_semantic == None);
-static_assert(argument(^^A::d).requirement == Optional);
-static_assert(argument(^^A::d).appearance == Multiple);
-static_assert(argument(^^A::d).shortname == std::nullopt);
-
-static_assert(argument(^^A::e).kind == Named);
-static_assert(argument(^^A::e).named_semantic == Value);
-static_assert(argument(^^A::e).requirement == Optional);
-static_assert(argument(^^A::e).appearance == Multiple);
-static_assert(argument(^^A::e).shortname == 'e');
-
-static_assert(argument(^^A::f).kind == Positional);
-static_assert(argument(^^A::f).named_semantic == None);
-static_assert(argument(^^A::f).requirement == Optional);
-static_assert(argument(^^A::f).appearance == Multiple);
-static_assert(argument(^^A::f).shortname == std::nullopt);
-
-static_assert(argument(^^A::g).kind == Positional);
-static_assert(argument(^^A::g).named_semantic == None);
-static_assert(argument(^^A::g).requirement == Optional);
-static_assert(argument(^^A::g).appearance == Multiple);
-static_assert(argument(^^A::g).shortname == std::nullopt);
-
-static_assert(argument(^^A::h).kind == Positional);
-static_assert(argument(^^A::h).named_semantic == None);
-static_assert(argument(^^A::h).requirement == Optional);
-static_assert(argument(^^A::h).appearance == Single);
-static_assert(argument(^^A::h).shortname == std::nullopt);
-
-static_assert(argument(^^A::i).kind == Positional);
-static_assert(argument(^^A::i).named_semantic == None);
-static_assert(argument(^^A::i).requirement == Optional);
-static_assert(argument(^^A::i).appearance == Single);
-static_assert(argument(^^A::i).shortname == std::nullopt);
-
-static_assert(argument(^^A::j).kind == Named);
-static_assert(argument(^^A::j).named_semantic == Value);
-static_assert(argument(^^A::j).requirement == Required);
-static_assert(argument(^^A::j).appearance == Single);
-static_assert(argument(^^A::j).shortname == 'm');
-
-int main() {}
+    CHECK(argument_matches(^^A::a, Named, Value, Required, Single, std::nullopt));
+    CHECK(argument_matches(^^A::b, Named, Value, Required, Single, 'b'));
+    CHECK(argument_matches(^^A::c, Positional, None, Required, Single, std::nullopt));
+    CHECK(argument_matches(^^A::d, Positional, None, Optional, Multiple, std::nullopt));
+    CHECK(argument_matches(^^A::e, Named, Value, Optional, Multiple, 'e'));
+    CHECK(argument_matches(^^A::f, Positional, None, Optional, Multiple, std::nullopt));
+    CHECK(argument_matches(^^A::g, Positional, None, Optional, Multiple, std::nullopt));
+    CHECK(argument_matches(^^A::h, Positional, None, Optional, Single, std::nullopt));
+    CHECK(argument_matches(^^A::i, Positional, None, Optional, Single, std::nullopt));
+    CHECK(argument_matches(^^A::j, Named, Value, Required, Single, 'm'));
+}

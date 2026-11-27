@@ -10,6 +10,40 @@
       systems = [ "aarch64-linux" "x86_64-linux" ];
       forAllSystems = nixpkgs.lib.genAttrs systems;
       pkgsFor = system: nixpkgs.legacyPackages.${system};
+
+      mkClap = pkgs: { withTests ? false }:
+        pkgs.stdenv.mkDerivation {
+          pname = "clap";
+          version = "0.1.0";
+
+          src = pkgs.lib.cleanSourceWith {
+            src = ./.;
+            filter = path: type:
+              let
+                base = baseNameOf path;
+              in
+              !(builtins.elem base [ "build" ".direnv" "result" ]);
+          };
+
+          nativeBuildInputs = with pkgs; [
+            cmake
+            ninja
+          ];
+
+          # Catch2 is a test-only dependency: it is absent from packages.default.
+          buildInputs = pkgs.lib.optional withTests pkgs.catch2_3;
+
+          cmakeFlags = [
+            "-DCLAP_BUILD_TESTS=${if withTests then "ON" else "OFF"}"
+          ];
+
+          doCheck = withTests;
+
+          meta = with pkgs.lib; {
+            description = "C++26 command-line argument parser";
+            platforms = platforms.linux;
+          };
+        };
     in
     {
       devShells = forAllSystems (system:
@@ -36,44 +70,12 @@
           };
         });
 
-      packages = forAllSystems (system:
-        let
-          pkgs = pkgsFor system;
-        in
-        {
-          default = pkgs.stdenv.mkDerivation {
-            pname = "clap";
-            version = "0.1.0";
+      packages = forAllSystems (system: {
+        default = mkClap (pkgsFor system) { };
+      });
 
-            src = pkgs.lib.cleanSourceWith {
-              src = ./.;
-              filter = path: type:
-                let
-                  base = baseNameOf path;
-                in
-                !(builtins.elem base [ "build" ".direnv" "result" ]);
-            };
-
-            nativeBuildInputs = with pkgs; [
-              cmake
-              ninja
-            ];
-
-            buildInputs = with pkgs; [
-              catch2_3
-            ];
-
-            cmakeFlags = [
-              "-DCLAP_BUILD_TESTS=ON"
-            ];
-
-            doCheck = true;
-
-            meta = with pkgs.lib; {
-              description = "C++26 command-line argument parser";
-              platforms = platforms.linux;
-            };
-          };
-        });
+      checks = forAllSystems (system: {
+        tests = mkClap (pkgsFor system) { withTests = true; };
+      });
     };
 }

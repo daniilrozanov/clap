@@ -1,17 +1,8 @@
+#include <catch2/catch_test_macros.hpp>
+
 #include <clap/clap.h>
 
-consteval bool is_valid(std::meta::info type) {
-    using namespace std::meta;
-    bool result = true;
-    try {
-        clap::detail::validate_short_names(
-            nonstatic_data_members_of(type, access_context::current()) |
-            std::ranges::to<std::vector<clap::detail::argument>>());
-    } catch (std::meta::exception &) {
-        result = false;
-    }
-    return result;
-}
+#include "test_checks.hpp"
 
 // clang-format off
 struct Ok {
@@ -27,7 +18,6 @@ struct Ok {
     [[=clap::short_arg('f')]]
     float _file;
 };
-static_assert(is_valid(^^Ok));
 
 struct ErrDuplicate1 {
     [[=clap::short_arg]]
@@ -36,7 +26,6 @@ struct ErrDuplicate1 {
     [[=clap::short_arg]]
     bool verbose;
 };
-static_assert(not is_valid(^^ErrDuplicate1));
 
 struct ErrDuplicate2 {
     [[=clap::short_arg]]
@@ -45,12 +34,16 @@ struct ErrDuplicate2 {
     [[=clap::short_arg('v')]]
     bool help;
 };
-static_assert(not is_valid(^^ErrDuplicate2));
 
 struct ErrDeniedSymbol {
     [[=clap::short_arg]]
     char _foo;
 };
-static_assert(not is_valid(^^ErrDeniedSymbol));
+// clang-format on
 
-int main() {}
+TEST_CASE("short name validation", "[validation][short]") {
+    CHECK(valid_short_names(^^Ok));
+    CHECK_FALSE(valid_short_names(^^ErrDuplicate1));
+    CHECK_FALSE(valid_short_names(^^ErrDuplicate2));
+    CHECK_FALSE(valid_short_names(^^ErrDeniedSymbol));
+}
