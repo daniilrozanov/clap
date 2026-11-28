@@ -8,7 +8,7 @@ tests, and the [README](README.md):
 - A missing feature does not authorize work beyond the requested task.
 - The API specified here is agreed but not necessarily implemented; illustrative
   help layout or deferred API proposals are not additional requirements.
-- Open decisions in Section 12 require agreement before work depends on them;
+- Open decisions in [todo.md](todo.md) require agreement before work depends on them;
   independent work can proceed without resolving them.
 
 The goal is to cover common and moderately specialized CLI practices with little
@@ -692,7 +692,7 @@ produces `source == "--verbose"`, `destination == "b"`, and `verbose == false`.
 In contrast, `app -- run` does not select a required `run` subcommand.
 
 An explicit switch to make `--` ordinary data has no agreed initial API spelling
-(Section 12); there is no implicit policy change.
+([todo.md](todo.md)); there is no implicit policy change.
 
 ## 9.2 Annotated Positional Raw Tail
 
@@ -892,44 +892,7 @@ should be rejected at compile time wherever possible, separately from input
 errors. Runtime checks cover grammar, conversion, and individual values, not
 application business rules or filesystem-based guesses.
 
-# 12 TODO
+# 12 Implementation status and remaining work
 
-## 12.1 Deferred Extensions
-
-These are outside the initial feature set, not authorization to implement them:
-
-- [ ] Revisit multi-value occurrences, fixed groups (`--point 10 20`), and comma
-  splitting.
-- [ ] Revisit structural containers beyond `vector` and custom integer-like counters.
-- [ ] Revisit additional numeric formats, including hexadecimal.
-- [ ] Revisit Unicode names.
-- [ ] Revisit delimiter-triggered forwarding; `after_separator` is not an initial API.
-- [ ] Design public converters and individual validators; earlier `converter<T>`,
-  `convert_with`, and `validate` proposals are not approved.
-- [ ] Revisit built-in paths, durations, wide character values, and similar types
-  only with explicit encoding/format contracts.
-
-Nested wrappers, positional skipping, and rejected layouts remain restrictions,
-not implicit extension points.
-
-## 12.2 API and Open Decisions
-
-Resolve each item before implementing dependent behavior; unaffected work need
-not wait:
-
-- [ ] Specify remaining numeric lexical and kebab-case edge cases.
-- [ ] Decide when/how defaults undergo user validation with the deferred validator API.
-- [ ] Decide whether to expose an explicit separator-disable setting.
-- [ ] Define any future compile-time help layout customization; no runtime formatter
-  or dynamic-default display API is currently approved.
-- [ ] Revisit command-level policy overrides only if needed; the initial hierarchy
-  is global settings plus fields.
-
-## 12.3 Implementation and Test Planning
-
-- [x] Implement stable compile-time storage for text and initializer-list metadata
-  while keeping `settings` usable as a template argument.
-- [ ] Derive implementation/test coverage for supported and rejected forms,
-  initialization, actions, and boundaries, including aliases/repetitions,
-  invalid-then-valid input, option-looking values, short groups, command scopes,
-  help/errors, and separators versus raw capture.
+See [todo.md](todo.md) for implementation status, open decisions and deferred
+extensions. This document specifies target behavior, not implementation status.

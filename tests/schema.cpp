@@ -339,6 +339,34 @@ TEST_CASE("field settings override global policies without changing actions",
     CHECK(inverses);
 }
 
+TEST_CASE("explicit empty labels and false overrides remain distinguishable",
+          "[schema][metadata]") {
+    // clang-format off
+    struct Fields {
+        [[=clap::value_name("")]] std::string input;
+        [[=clap::long_arg, =clap::negative_names(false)]] bool color;
+        [[=clap::long_arg, =clap::on_repeat(clap::repeat_policy::last_wins)]] int value;
+    };
+    struct WrongLabel { [[=clap::long_arg, =clap::value_name("")]] bool value; };
+    struct WrongNegative { [[=clap::long_arg, =clap::negative_names(false)]] int value; };
+    // clang-format on
+    constexpr clap::settings options{
+        .on_repeat = clap::repeat_policy::error,
+        .negative_names = true,
+    };
+    constexpr bool correct = [] consteval {
+        const clap::detail::argument input(^^Fields::input, options);
+        const clap::detail::argument color(^^Fields::color, options);
+        const clap::detail::argument value(^^Fields::value, options);
+        return input.value_name.empty() && !color.negative_names && color.names.size() == 1 &&
+               value.on_repeat == clap::repeat_policy::last_wins;
+    }();
+    CHECK(correct);
+    CHECK(schema_accepts<Fields, options>());
+    CHECK_FALSE(schema_accepts<WrongLabel>());
+    CHECK_FALSE(schema_accepts<WrongNegative>());
+}
+
 TEST_CASE("string constants and static annotation text preserve their lengths", "[schema][text]") {
     // clang-format off
     struct Text {
@@ -358,6 +386,88 @@ TEST_CASE("string constants and static annotation text preserve their lengths", 
                field.description.size() > 50;
     }();
     CHECK(preserved);
+}
+
+TEST_CASE("positional multiarg validation", "[validation][positional]") {
+    struct OkEmpty {};
+    CHECK(valid_positional(^^OkEmpty));
+
+    // clang-format off
+    struct OkNoPositional {
+        [[=clap::long_arg]] int a;
+    };
+    // clang-format on
+    CHECK(valid_positional(^^OkNoPositional));
+
+    struct OkNoMultiArg {
+        int a;
+    };
+    CHECK(valid_positional(^^OkNoMultiArg));
+
+    struct OkOnlyMultiArg {
+        std::vector<int> a;
+    };
+    CHECK(valid_positional(^^OkOnlyMultiArg));
+
+    struct OkLastMultiArg {
+        int a;
+        int b;
+        std::vector<int> c;
+    };
+    CHECK(valid_positional(^^OkLastMultiArg));
+
+    struct ErrNotLastMultiArg {
+        std::vector<int> a;
+        int b;
+    };
+    CHECK_FALSE(valid_positional(^^ErrNotLastMultiArg));
+
+    struct ErrMoreThan1MultiArg {
+        std::vector<int> a;
+        std::vector<int> b;
+    };
+    CHECK_FALSE(valid_positional(^^ErrMoreThan1MultiArg));
+}
+
+TEST_CASE("optional positional validation", "[validation][optional]") {
+    struct OkEmpty {};
+    CHECK(valid_optional(^^OkEmpty));
+
+    struct OkOnlyOptional {
+        std::optional<int> i;
+    };
+    CHECK(valid_optional(^^OkOnlyOptional));
+
+    struct OkOnlyRequired {
+        int i;
+    };
+    CHECK(valid_optional(^^OkOnlyRequired));
+
+    struct OkAfter {
+        int i;
+        int j{};
+    };
+    CHECK(valid_optional(^^OkAfter));
+
+    struct Ok2After {
+        int i;
+        int j{};
+        int k{};
+    };
+    CHECK(valid_optional(^^Ok2After));
+
+    struct ErrOptionalFirst {
+        int i{};
+        int j;
+    };
+    CHECK_FALSE(valid_optional(^^ErrOptionalFirst));
+
+    struct ErrOptionalInBetween {
+        int i;
+        int j{};
+        int k;
+    };
+    CHECK_FALSE(valid_optional(^^ErrOptionalInBetween));
 }
 
 TEST_CASE("positional layouts distinguish selectors and raw tails", "[schema][layout]") {

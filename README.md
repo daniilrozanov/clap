@@ -51,8 +51,8 @@ The initial API deliberately excludes:
   splitting, and separate raw forwarding triggered by `--`.
 - Automatic cross-field dependencies or mutual-exclusion checks.
 
-See [CAPABILITIES.md](CAPABILITIES.md) for the full behavior, declaration
-restrictions, and remaining decisions. In particular, the proposed
+See [CAPABILITIES.md](CAPABILITIES.md) for the full behavior and declaration
+restrictions, and [todo.md](todo.md) for remaining work and decisions. In particular, the proposed
 `converter<T>`, `convert_with`, and `validate` interfaces are **not approved API**.
 
 ## Usage
@@ -738,4 +738,4 @@ Duplicate names, repeated singleton annotations, unsupported member types,
 incompatible constants, and annotations on inapplicable fields are compile-time
 schema errors, not `parse_error` outcomes. CLI repetition policies do not choose
 between conflicting declarations. See the complete restrictions and remaining
-work in [CAPABILITIES.md](CAPABILITIES.md).
+work in [todo.md](todo.md).
