@@ -13,6 +13,11 @@ API and no runtime dependencies. Development and builds use Nix; see
 > Help generation, value conversion, and help/version/error routing are not implemented.
 > User-defined converter and validator interfaces remain deferred.
 
+`<clap/clap.h>` remains the umbrella header. Annotations, compile-time settings,
+and field metadata can also be included separately through `<clap/annotations.h>`,
+`<clap/settings.h>`, and `<clap/argument.h>`. Field metadata remains in
+`clap::detail`; splitting the headers does not introduce a new customization API.
+
 ## Capabilities
 
 - Declare arguments as aggregate fields, using C++26 annotations for names,

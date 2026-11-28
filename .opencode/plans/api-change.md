@@ -444,7 +444,8 @@ Ordinary `--`:
 - После заполнения positional prefix немедленно включает raw capture,
   **до** проверки следующего токена на известные names/help/`--`.
 - Без prefix raw mode активен с первого токена; пользовательские named fields
-  в такой схеме запрещены как недостижимые. Built-ins — открытый пункт §2.12.
+  в такой схеме запрещены как недостижимые. Built-ins могут быть включены,
+  но их имена тоже являются raw data; это не делает схему недопустимой.
 - Сбрасывается в empty независимо от initializer; все следующие tokens
   копируются точно, без `=` splitting, conversion и special name processing.
 - Если raw mode уже активен, `--` сохраняется. Если separator встретился
@@ -528,10 +529,10 @@ Application сама проверяет cross-field dependencies, exclusions и 
    incidental behavior `from_chars` решением для unsigned leading `+`,
    floating underflow и ещё неописанных форм. Согласованный signed sign
    и перечисленные decimal forms уже обязательны.
-2. Immediately active remainder против default help и включённого root version:
-   запрет схемы, специальная достижимость built-ins или иное правило не выбраны.
-   Независимые raw tests использовать с `.help=false` и version not configured.
-   Raw с непустым prefix реализуется без этого решения.
+2. Решено при реализации declaration validation: immediately active remainder
+   допускает включённые help/version, но делает их недостижимыми.
+   Их spellings сохраняются как raw data. Пользовательские named fields
+   в такой схеме по-прежнему запрещены.
 3. Возможный separator-disable setting: начального spelling нет.
    Реализовать обычный `--`, не изобретать поле settings.
 4. Будущие user validation of defaults, help layout customization и command policies
@@ -549,9 +550,9 @@ Application сама проверяет cross-field dependencies, exclusions и 
    occurrence вместе с missing/invalid value, несколько отсутствующих fields,
    required selector после separator. Для обычных одиночных ошибок действует
    §2.11; неоднозначные комбинации требуют отдельного решения.
-7. Для explicit command aliases не прописаны все lexical restrictions так же
-   явно, как для option names. Не переносить автоматически long-option alphabet
-   на эти aliases или на enum text. Сначала покрыть согласованные ASCII names.
+7. Решено при реализации declaration validation: command names используют
+   alphabet и first-character rule длинных option names, включая inferred names.
+   К enum text это ограничение не относится.
 8. Поведение на некорректных programmer inputs (`argc < 0`, null `argv[i]` и т.п.)
    не определено. Тестировать валидные token sequences; не добавлять новые error
    codes/обещания для invalid pointers без согласования.

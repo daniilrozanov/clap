@@ -11,14 +11,42 @@ clap_add_test(api "api.cpp;api_other.cpp")
 clap_add_test(schema schema.cpp)
 
 clap_add_test(compile_header compile/accept_header.cpp COMPILE_ONLY)
+clap_add_test(compile_annotations compile/accept_annotations.cpp COMPILE_ONLY)
+clap_add_test(compile_settings compile/accept_settings.cpp COMPILE_ONLY)
+clap_add_test(compile_argument compile/accept_argument.cpp COMPILE_ONLY)
+clap_add_test(compile_header_order compile/accept_header_order.cpp COMPILE_ONLY)
 clap_add_test(compile_api compile/accept_api.cpp COMPILE_ONLY)
 clap_add_test(compile_fail_counter compile/fail_counter.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: invalid counter")
 clap_add_test(compile_fail_constant compile/fail_constant.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: incompatible constant")
+clap_add_test(compile_fail_constant_2 compile/fail_constant_2.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: incompatible constant")
 clap_add_test(compile_fail_duplicate compile/fail_duplicate.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+clap_add_test(compile_fail_duplicate_2 compile/fail_duplicate_2.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+clap_add_test(compile_fail_duplicate_3 compile/fail_duplicate_3.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+clap_add_test(compile_fail_duplicate_4 compile/fail_duplicate_4.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+clap_add_test(compile_fail_duplicate_5 compile/fail_duplicate_5.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+clap_add_test(compile_fail_duplicate_6 compile/fail_duplicate_6.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+clap_add_test(compile_fail_duplicate_7 compile/fail_duplicate_7.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+clap_add_test(compile_fail_duplicate_8 compile/fail_duplicate_8.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+clap_add_test(compile_fail_duplicate_9 compile/fail_duplicate_9.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+clap_add_test(compile_fail_duplicate_10 compile/fail_duplicate_10.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+clap_add_test(compile_fail_duplicate_11 compile/fail_duplicate_11.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
 clap_add_test(compile_fail_builtin_collision compile/fail_builtin_collision.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+clap_add_test(compile_fail_builtin_collision_2 compile/fail_builtin_collision_2.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
 clap_add_test(compile_fail_builtin_action compile/fail_builtin_action.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: built-in names require explicit names without actions")
@@ -36,8 +64,12 @@ clap_add_test(compile_fail_positional compile/fail_positional.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: required positional argument after optional")
 clap_add_test(compile_fail_unselected_child compile/fail_unselected_child.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: unsupported value receiver")
+clap_add_test(compile_fail_unselected_child_2 compile/fail_unselected_child_2.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: unsupported value receiver")
 clap_add_test(compile_fail_selector compile/fail_selector.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: selector requires a variant without an initializer")
+clap_add_test(compile_fail_selector_2 compile/fail_selector_2.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: monostate must occur once as the first alternative")
 clap_add_test(compile_fail_enum compile/fail_enum.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate enum alias")
 clap_add_test(compile_fail_command_name compile/fail_command_name.cpp COMPILE_ONLY
