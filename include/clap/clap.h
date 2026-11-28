@@ -124,9 +124,10 @@ consteval void validate_enum(std::meta::info type) {
 template <typename T>
 inline constexpr bool argument_type_valid = requires { T{}; } && std::is_move_constructible_v<T>;
 
-// Validate a command aggregate and its full command tree, including unselected alternatives.
-// Check member roles, positional layouts, aliases and built-in request name collisions.
-consteval void validate_schema(std::meta::info type, settings options = {}, bool root = true) {
+consteval void validate_schema(std::meta::info type, settings options = {}, bool root = true);
+
+// Validate the command type, global settings and command-level metadata.
+consteval void validate_command_type(std::meta::info type, settings options) {
     if (!std::meta::is_class_type(type) || std::meta::is_union_type(type) ||
         !std::meta::is_aggregate_type(type) ||
         !std::meta::bases_of(type, std::meta::access_context::unchecked()).empty())
@@ -137,6 +138,10 @@ consteval void validate_schema(std::meta::info type, settings options = {}, bool
     if (options.on_repeat != repeat_policy::last_wins && options.on_repeat != repeat_policy::error)
         reject("clap: invalid repetition policy", type);
     (void)read_named_metadata(type, annotation_kind::command_name);
+}
+
+// Collect argument fields and check annotations on other members.
+consteval std::vector<argument> collect_schema_fields(std::meta::info type, settings options) {
     std::vector<argument> fields;
     for (auto member : std::meta::members_of(type, std::meta::access_context::unchecked())) {
         if (std::meta::is_nonstatic_data_member(member)) {
@@ -152,6 +157,35 @@ consteval void validate_schema(std::meta::info type, settings options = {}, bool
             }
         }
     }
+    return fields;
+}
+
+// Validate every selector alternative, including unselected commands.
+consteval void validate_selector(const argument &field, settings options) {
+    const auto alternatives =
+        std::meta::template_arguments_of(std::meta::dealias(std::meta::type_of(field.member)));
+    std::vector<std::string> command_names;
+    bool monostate = false;
+    for (std::size_t i = 0; i < alternatives.size(); ++i) {
+        const auto child = std::meta::dealias(alternatives[i]);
+        if (child == ^^std::monostate) {
+            if (i != 0 || monostate)
+                reject("clap: monostate must occur once as the first alternative", field.member);
+            monostate = true;
+            continue;
+        }
+        validate_schema(child, options, false);
+        for (const auto &name : read_named_metadata(child, annotation_kind::command_name).names) {
+            if (std::ranges::find(command_names, name) != command_names.end())
+                reject("clap: duplicate command alias", field.member);
+            command_names.push_back(name);
+        }
+    }
+}
+
+// Validate field layouts and nested schemas while collecting their bindings in declaration order.
+consteval std::vector<argument::binding> validate_schema_fields(const std::vector<argument> &fields,
+                                                                settings options) {
     validate_positional_multiargs(fields);
     validate_optional_positional_args(fields);
     std::vector<argument::binding> names;
@@ -163,27 +197,7 @@ consteval void validate_schema(std::meta::info type, settings options = {}, bool
         if (field.kind == argument::Kind::Selector) {
             if (optional_prefix)
                 reject("clap: selector requires a required single positional prefix", field.member);
-            const auto alternatives = std::meta::template_arguments_of(
-                std::meta::dealias(std::meta::type_of(field.member)));
-            std::vector<std::string> command_names;
-            bool monostate = false;
-            for (std::size_t i = 0; i < alternatives.size(); ++i) {
-                const auto child = std::meta::dealias(alternatives[i]);
-                if (child == ^^std::monostate) {
-                    if (i != 0 || monostate)
-                        reject("clap: monostate must occur once as the first alternative",
-                               field.member);
-                    monostate = true;
-                    continue;
-                }
-                validate_schema(child, options, false);
-                for (const auto &name :
-                     read_named_metadata(child, annotation_kind::command_name).names) {
-                    if (std::ranges::find(command_names, name) != command_names.end())
-                        reject("clap: duplicate command alias", field.member);
-                    command_names.push_back(name);
-                }
-            }
+            validate_selector(field, options);
         } else if (field.kind == argument::Kind::Remainder && !positional_prefix) {
             if (std::ranges::any_of(fields,
                                     [](const auto &f) { return f.kind == argument::Kind::Named; }))
@@ -198,9 +212,23 @@ consteval void validate_schema(std::meta::info type, settings options = {}, bool
                               field.appearance == argument::Appearance::Multiple;
         }
     }
+    return names;
+}
+
+// Check built-in names and all bindings in the command's namespace.
+consteval void validate_schema_names(std::meta::info type, settings options, bool root,
+                                     std::vector<argument::binding> &names) {
     validate_builtin_names(options.help_names, options.help, names);
     validate_builtin_names(options.version_names, root && options.version.configured, names);
     validate_bindings(names, type);
+}
+
+// Validate a command aggregate and its full command tree, including unselected alternatives.
+consteval void validate_schema(std::meta::info type, settings options, bool root) {
+    validate_command_type(type, options);
+    const auto fields = collect_schema_fields(type, options);
+    auto names = validate_schema_fields(fields, options);
+    validate_schema_names(type, options, root, names);
 }
 
 template <typename Args, settings Options>
@@ -209,32 +237,26 @@ inline constexpr bool valid_schema = [] consteval {
     return true;
 }();
 
-template <typename Args>
-inline constexpr auto members = std::define_static_array(
-    std::meta::nonstatic_data_members_of(^^Args, std::meta::access_context::unchecked()));
-
 // Reset counters and raw tails after aggregate initialization, including active command storage.
-template <typename Args, settings Options, std::size_t... I>
-void reset_fields(Args &args, std::index_sequence<I...>) {
-    (
-        [&] {
-            constexpr auto member = members<Args>[I];
-            if constexpr (argument(member, Options).is_count_annotated) {
-                args.[:member:] = 0;
-            } else if constexpr (argument(member, Options).kind == argument::Kind::Remainder) {
-                args.[:member:].clear();
-            } else if constexpr (argument(member, Options).kind == argument::Kind::Selector) {
-                std::visit(
-                    [](auto &child) {
-                        using Child = std::remove_cvref_t<decltype(child)>;
-                        if constexpr (!std::same_as<Child, std::monostate>)
-                            reset_fields<Child, Options>(
-                                child, std::make_index_sequence<members<Child>.size()>{});
-                    },
-                    args.[:member:]);
-            }
-        }(),
-        ...);
+template <typename Args, settings Options>
+void reset_fields(Args &args) {
+    template for (constexpr auto member :
+                  std::define_static_array(std::meta::nonstatic_data_members_of(
+                      ^^Args, std::meta::access_context::unchecked()))) {
+        if constexpr (argument(member, Options).is_count_annotated) {
+            args.[:member:] = 0;
+        } else if constexpr (argument(member, Options).kind == argument::Kind::Remainder) {
+            args.[:member:].clear();
+        } else if constexpr (argument(member, Options).kind == argument::Kind::Selector) {
+            std::visit(
+                [](auto &child) {
+                    using Child = std::remove_cvref_t<decltype(child)>;
+                    if constexpr (!std::same_as<Child, std::monostate>)
+                        reset_fields<Child, Options>(child);
+                },
+                args.[:member:]);
+        }
+    }
 }
 
 // Validate the schema, initialize arguments and reset counters/raw tails without reading tokens.
@@ -242,7 +264,7 @@ template <typename Args, settings Options>
 parse_result<Args> parse_stub() {
     static_assert(valid_schema<Args, Options>);
     Args args{};
-    reset_fields<Args, Options>(args, std::make_index_sequence<members<Args>.size()>{});
+    reset_fields<Args, Options>(args);
     return parse_result<Args>{std::in_place, std::in_place_index<0>, std::move(args)};
 }
 
