@@ -5,8 +5,12 @@ API and no runtime dependencies. Development and builds use Nix; see
 [BUILD.md](BUILD.md).
 
 > **Design status:** this README records the agreed target API, not a completed
-> implementation. The current `parse` entry point is a stub; the examples below
-> are design and future conformance examples, not currently buildable usage.
+> implementation. Annotation/settings declarations and compile-time schema
+> validation are implemented. Both `parse` overloads remain initialization-only
+> stubs: they validate the schema, construct `Args{}`, reset counters/raw tails,
+> and return it without reading tokens or checking runtime requiredness.
+> CLI outcomes below are future conformance examples, not working parsing behavior.
+> Help generation, value conversion, and help/version/error routing are not implemented.
 > User-defined converter and validator interfaces remain deferred.
 
 ## Capabilities
@@ -479,9 +483,11 @@ struct [[=clap::command_name("app")]] Args {
 | `app -- add` | Error: the separator disables command recognition |
 | `app` | Missing-command error, despite the initial C++ variant value |
 
-The first declared command name is canonical; the rest are aliases. Explicit
-names replace inference, unless a bare `command_name` includes the type-derived
-kebab-case name. Descriptions and names belong on type definitions.
+Command names use the long-option alphabet: ASCII letters, digits, `-`, `_`, `.`,
+starting with a letter or digit. The first declared name is canonical; the rest
+are aliases. Explicit names replace inference, unless a bare `command_name`
+includes the type-derived kebab-case name. Descriptions and names belong on type
+definitions.
 
 To permit no command, replace the selector above with:
 
@@ -588,8 +594,9 @@ auto result = clap::parse<Args, forwarding>(argc, argv);
 ```
 
 `app --help -x` returns `{"--help","-x"}`; `app -- --help` returns
-`{"--","--help"}`. Explicitly disabling help avoids the unresolved interaction
-between immediately active capture and built-in help names.
+`{"--","--help"}`. Disabling help here is optional: immediately active capture
+makes enabled help/version names unreachable, which is permitted. They remain
+literal tokens rather than terminal requests.
 
 Do not put named fields in such an immediately raw schema, or an ordinary
 variadic positional list before a raw tail. There is no initial

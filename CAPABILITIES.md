@@ -175,7 +175,9 @@ Names are unique within a command, even for the same field. Short `-o` and long
 `--o` are distinct. Commands, including parents and children, have separate
 namespaces because their option scopes do not overlap.
 
-Command names follow the same inference/replacement pattern:
+Command names use the same alphabet and first-character rule as long option names,
+for both explicit aliases and inferred names. They follow this inference/replacement
+pattern:
 
 ```cpp
 struct [[=clap::command_name, =clap::command_name("rm")]] Remove {};
@@ -717,6 +719,9 @@ The result is `name == "demo"`, `image == "ubuntu"`, and
 The receiver is the last positional field and has type `vector<string>`.
 Without a positional prefix, raw capture starts immediately; declaring named
 arguments in that same schema is invalid because they would be unreachable.
+Built-in help/version requests may remain enabled in such a schema: they are
+unreachable and their spellings are raw data, not requests. Their presence alone
+does not invalidate the schema.
 
 There is at most one raw receiver per command. It cannot carry names or `count`,
 or follow an ordinary variadic positional collection. `remainder` is the only
@@ -914,8 +919,6 @@ not wait:
 
 - [ ] Specify remaining numeric lexical and kebab-case edge cases.
 - [ ] Decide when/how defaults undergo user validation with the deferred validator API.
-- [ ] Resolve immediate raw capture versus otherwise unreachable default built-ins;
-  examples can explicitly disable help in such schemas.
 - [ ] Decide whether to expose an explicit separator-disable setting.
 - [ ] Define any future compile-time help layout customization; no runtime formatter
   or dynamic-default display API is currently approved.
@@ -924,7 +927,7 @@ not wait:
 
 ## 12.3 Implementation and Test Planning
 
-- [ ] Implement stable compile-time storage for text and initializer-list metadata
+- [x] Implement stable compile-time storage for text and initializer-list metadata
   while keeping `settings` usable as a template argument.
 - [ ] Derive implementation/test coverage for supported and rejected forms,
   initialization, actions, and boundaries, including aliases/repetitions,

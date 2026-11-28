@@ -13,7 +13,7 @@ using vec = std::vector<T>;
 
 TEST_CASE("argument annotation inference", "[argument][annotations]") {
     using enum clap::detail::argument::Kind;
-    using enum clap::detail::argument::NamedSemantic;
+    using enum clap::detail::argument::Action;
     using enum clap::detail::argument::Requirement;
     using enum clap::detail::argument::Appearance;
     using vec_int = std::vector<int>;

@@ -72,12 +72,12 @@ struct ErrExplicitDuplicate {
     bool second;
 };
 
-struct ErrExplicitUppercase {
+struct OkExplicitUppercase {
     [[=clap::long_arg("Verbose")]]
     bool value;
 };
 
-struct ErrExplicitUnderscore {
+struct OkExplicitUnderscore {
     [[=clap::long_arg("number_of_lines")]]
     int value;
 };
@@ -85,7 +85,10 @@ struct ErrExplicitUnderscore {
 
 consteval bool long_name_matches(std::meta::info member, std::string_view expected) {
     auto arg = clap::detail::argument(member);
-    return arg.longname.has_value() && *arg.longname == expected;
+    for (const auto &name : arg.names)
+        if (!name.is_short && name.name == expected)
+            return true;
+    return false;
 }
 
 TEST_CASE("long name validation", "[validation][long]") {
@@ -98,8 +101,8 @@ TEST_CASE("long name validation", "[validation][long]") {
     CHECK_FALSE(valid_long_names(^^ErrDuplicate2));
     CHECK(valid_long_names(^^OkLongExplicit));
     CHECK_FALSE(valid_long_names(^^ErrExplicitDuplicate));
-    CHECK_FALSE(valid_long_names(^^ErrExplicitUppercase));
-    CHECK_FALSE(valid_long_names(^^ErrExplicitUnderscore));
+    CHECK(valid_long_names(^^OkExplicitUppercase));
+    CHECK(valid_long_names(^^OkExplicitUnderscore));
 }
 
 TEST_CASE("long name extraction", "[argument][long]") {
@@ -111,4 +114,33 @@ TEST_CASE("long name extraction", "[argument][long]") {
     CHECK(long_name_matches(^^OkFull::numberOfLines, "nl"));
     CHECK(long_name_matches(^^OkLongExplicit::value,
                             "this-name-is-longer-than-the-small-string-buffer"));
+}
+
+TEST_CASE("long name alphabet and aliases", "[validation][long]") {
+    // clang-format off
+    struct Allowed {
+        [[=clap::long_arg("0.Log_Level-2"), =clap::long_arg("Verbose"),
+          =clap::long_arg("verbose")]] int value;
+    };
+    struct Empty { [[=clap::long_arg("")]] int value; };
+    struct Hyphen { [[=clap::long_arg("-name")]] int value; };
+    struct Underscore { [[=clap::long_arg("_name")]] int value; };
+    struct Dot { [[=clap::long_arg(".name")]] int value; };
+    struct Space { [[=clap::long_arg("two words")]] int value; };
+    struct Equals { [[=clap::long_arg("name=value")]] int value; };
+    struct Slash { [[=clap::long_arg("name/value")]] int value; };
+    struct Unicode { [[=clap::long_arg("námé")]] int value; };
+    struct Duplicate { [[=clap::long_arg("same"), =clap::long_arg("same")]] int value; };
+    // clang-format on
+    CHECK(valid_long_names(^^Allowed));
+    CHECK(long_name_matches(^^Allowed::value, "0.Log_Level-2"));
+    CHECK_FALSE(valid_long_names(^^Empty));
+    CHECK_FALSE(valid_long_names(^^Hyphen));
+    CHECK_FALSE(valid_long_names(^^Underscore));
+    CHECK_FALSE(valid_long_names(^^Dot));
+    CHECK_FALSE(valid_long_names(^^Space));
+    CHECK_FALSE(valid_long_names(^^Equals));
+    CHECK_FALSE(valid_long_names(^^Slash));
+    CHECK_FALSE(valid_long_names(^^Unicode));
+    CHECK_FALSE(valid_long_names(^^Duplicate));
 }

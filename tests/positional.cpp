@@ -50,7 +50,7 @@ TEST_CASE("positional validation", "[validation][positional]") {
 
 TEST_CASE("boolean multiarg validation", "[validation][positional]") {
     using enum clap::detail::argument::Kind;
-    using enum clap::detail::argument::NamedSemantic;
+    using enum clap::detail::argument::Action;
     using enum clap::detail::argument::Requirement;
     using enum clap::detail::argument::Appearance;
 

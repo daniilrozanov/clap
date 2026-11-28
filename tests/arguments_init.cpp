@@ -42,7 +42,7 @@ struct A {
 
 TEST_CASE("argument initialization", "[argument]") {
     using enum clap::detail::argument::Kind;
-    using enum clap::detail::argument::NamedSemantic;
+    using enum clap::detail::argument::Action;
     using enum clap::detail::argument::Requirement;
     using enum clap::detail::argument::Appearance;
 
@@ -60,7 +60,7 @@ TEST_CASE("argument initialization", "[argument]") {
 
 TEST_CASE("named flag and count initialization", "[argument][annotations]") {
     using enum clap::detail::argument::Kind;
-    using enum clap::detail::argument::NamedSemantic;
+    using enum clap::detail::argument::Action;
     using enum clap::detail::argument::Requirement;
     using enum clap::detail::argument::Appearance;
 
@@ -76,11 +76,11 @@ TEST_CASE("named flag and count initialization", "[argument][annotations]") {
     };
     // clang-format on
 
-    CHECK(argument_matches(^^Args::flag, Named, Flag, Optional, Single, std::nullopt));
-    CHECK(argument_matches(^^Args::shortFlag, Named, Flag, Optional, Single, 's'));
-    CHECK(argument_matches(^^Args::verbosity, Named, Count, Optional, Single, std::nullopt));
-    CHECK(argument_matches(^^Args::repetitions, Named, Count, Optional, Single, 'r'));
-    CHECK(argument_matches(^^Args::initialized, Named, Count, Optional, Single, std::nullopt));
+    CHECK(argument_matches(^^Args::flag, Named, Constant, Optional, Single, std::nullopt));
+    CHECK(argument_matches(^^Args::shortFlag, Named, Constant, Optional, Single, 's'));
+    CHECK(argument_matches(^^Args::verbosity, Named, Increment, Optional, Single, std::nullopt));
+    CHECK(argument_matches(^^Args::repetitions, Named, Increment, Optional, Single, 'r'));
+    CHECK(argument_matches(^^Args::initialized, Named, Increment, Optional, Single, std::nullopt));
     CHECK(argument_matches(^^Args::value, Named, Value, Optional, Single, std::nullopt));
     CHECK(argument_matches(^^Args::optionalValue, Named, Value, Optional, Single, std::nullopt));
 }

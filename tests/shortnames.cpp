@@ -39,6 +39,11 @@ struct ErrDeniedSymbol {
     [[=clap::short_arg]]
     char _foo;
 };
+
+struct ErrDigit {
+    [[=clap::short_arg('1')]]
+    int value;
+};
 // clang-format on
 
 TEST_CASE("short name validation", "[validation][short]") {
@@ -46,4 +51,19 @@ TEST_CASE("short name validation", "[validation][short]") {
     CHECK_FALSE(valid_short_names(^^ErrDuplicate1));
     CHECK_FALSE(valid_short_names(^^ErrDuplicate2));
     CHECK_FALSE(valid_short_names(^^ErrDeniedSymbol));
+    CHECK_FALSE(valid_short_names(^^ErrDigit));
+}
+
+TEST_CASE("short aliases are case-sensitive and separate from long names", "[validation][short]") {
+    // clang-format off
+    struct Allowed {
+        [[=clap::short_arg('a'), =clap::short_arg('A'), =clap::long_arg("a")]] int value;
+    };
+    struct Duplicate { [[=clap::short_arg('a'), =clap::short_arg('a')]] int value; };
+    struct Unicode { [[=clap::short_arg('\x80')]] int value; };
+    // clang-format on
+    CHECK(valid_short_names(^^Allowed));
+    CHECK(valid_long_names(^^Allowed));
+    CHECK_FALSE(valid_short_names(^^Duplicate));
+    CHECK_FALSE(valid_short_names(^^Unicode));
 }

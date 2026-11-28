@@ -50,7 +50,7 @@ TEST_CASE("optional positional validation", "[validation][optional]") {
 
 TEST_CASE("positional boolean requirement", "[argument][optional]") {
     using enum clap::detail::argument::Kind;
-    using enum clap::detail::argument::NamedSemantic;
+    using enum clap::detail::argument::Action;
     using enum clap::detail::argument::Requirement;
     using enum clap::detail::argument::Appearance;
 
