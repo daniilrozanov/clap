@@ -1,0 +1,729 @@
+# clap
+
+A C++26 reflection-based command-line argument library with a header-based public
+API and no runtime dependencies. Development and builds use Nix; see
+[BUILD.md](BUILD.md).
+
+> **Design status:** this README records the agreed target API, not a completed
+> implementation. The current `parse` entry point is a stub; the examples below
+> are design and future conformance examples, not currently buildable usage.
+> User-defined converter and validator interfaces remain deferred.
+
+## Capabilities
+
+- Declare arguments as aggregate fields, using C++26 annotations for names,
+  aliases, descriptions, value labels, and actions.
+- Parse owned strings, standard numeric types, single-byte characters, Booleans,
+  and enums with optional annotated text aliases.
+- Use required/defaulted single values, `optional<T>`, and `vector<T>`.
+- Assign constants through zero-value names, including positive/negative Boolean
+  flags and enum selectors. Counters combine increments and constant assignments.
+- Intermix ordinary positions and options, group short options, select nested
+  subcommands, and explicitly capture a raw trailing argument sequence.
+- Configure compile-time global policies and field-level overrides.
+- Return arguments, static help, version text, or structured errors without
+  printing, exiting, or modifying the input.
+
+Parsing follows the grammar without conversion-based backtracking. Required
+option values consume the next token even if it resembles an option or `--`.
+Unknown names are errors. Long-name abbreviations are not automatic.
+
+The initial API deliberately excludes:
+
+- Non-aggregate or non-value-initializable argument structures, inheritance,
+  unions, and reference/cv-qualified/bit-field/C-array members.
+- Nested wrappers, structural containers other than `vector`, borrowing string
+  receivers, and an `ignore` annotation.
+- Named `vector<bool>`, constants appended to collections, and optional,
+  positional, nonintegral, Boolean, or character counters.
+- Required positions after optional positions, multiple ordinary positional
+  collections, and a required tail after a variadic position.
+- Optional textual values for flags, multi-value named occurrences, comma
+  splitting, and separate raw forwarding triggered by `--`.
+- Automatic cross-field dependencies or mutual-exclusion checks.
+
+See [CAPABILITIES.md](CAPABILITIES.md) for the full behavior, declaration
+restrictions, and remaining decisions. In particular, the proposed
+`converter<T>`, `convert_with`, and `validate` interfaces are **not approved API**.
+
+## Usage
+
+Each standalone example below uses its own argument schema and the default
+settings unless stated otherwise. Later fragments omit common includes and
+`main`. Commands use `app` as the executable; static help uses the declared or
+inferred command name, not runtime `argv[0]`.
+
+### Parse and handle the result
+
+```cpp
+#include <clap/clap.h>
+
+#include <iostream>
+#include <string>
+#include <utility>
+#include <variant>
+
+struct [[=clap::command_name("app"),
+         =clap::description("Process an input file.")]] Args {
+    [[=clap::description("Input file."),
+      =clap::value_name("FILE")]]
+    std::string input;
+
+    [[=clap::short_arg('o'), =clap::long_arg,
+      =clap::long_arg("out"),
+      =clap::description("Output file."),
+      =clap::value_name("PATH")]]
+    std::string output = "result.txt";
+};
+
+int main(int argc, char** argv) {
+    auto result = clap::parse<Args>(argc, argv);
+
+    if (!result) {
+        std::cerr << result.error().message << '\n';
+        return 2;
+    }
+    if (auto* help = std::get_if<clap::help_request>(&*result)) {
+        std::cout << help->text;
+        return 0;
+    }
+    if (auto* version = std::get_if<clap::version_request>(&*result)) {
+        std::cout << version->text << '\n';
+        return 0;
+    }
+
+    Args args = std::get<Args>(std::move(*result));
+    std::cout << args.input << " -> " << args.output << '\n';
+    return 0;
+}
+```
+
+The result type is:
+
+```cpp
+clap::parse_result<Args>
+// std::expected<
+//     std::variant<Args, clap::help_request, clap::version_request>,
+//     clap::parse_error>
+```
+
+Help and version are control outcomes, not errors or incomplete `Args`. The
+application chooses streams and exit codes; version handling remains a valid
+branch even when version reporting is disabled by default.
+
+| Invocation | Outcome |
+| --- | --- |
+| `app source.txt` | `input="source.txt"`, `output="result.txt"` |
+| `app source.txt -o report.txt` | `output="report.txt"` |
+| `app --out=a=b source.txt` | `output="a=b"` |
+| `app source.txt -o=file` | `output="=file"`; short forms do not strip `=` |
+| `app source.txt -o ""` | `output=""` |
+| `app source.txt --output --help` | `output="--help"`; no help request |
+| `app source.txt --output` | Missing-value error |
+| `app -- --help` | `input="--help"`, `output="result.txt"`; no help request |
+| `app` | Missing-required-input error |
+| `app --help` | Static root help |
+| `app source.txt --outp file` | Unknown option, not an abbreviation |
+
+### Required, defaulted, and optional named values
+
+```cpp
+struct Args {
+    [[=clap::long_arg]] unsigned jobs;
+    [[=clap::long_arg]] int retries = 3;
+    [[=clap::long_arg]] std::optional<int> limit;
+    [[=clap::long_arg]] std::optional<int> timeout = 10;
+};
+```
+
+| Invocation | `jobs` | `retries` | `limit` | `timeout` |
+| --- | --- | --- | --- | --- |
+| `app --jobs 2` | 2 | 3 | `nullopt` | 10 |
+| `app --jobs 2 --limit -10` | 2 | 3 | -10 | 10 |
+| `app --jobs=2 --retries 1 --limit 0 --timeout 20` | 2 | 1 | 0 | 20 |
+
+`app` fails because `jobs` is required, despite its C++ value-initialized zero.
+`--jobs -1`, `--retries ""`, and `--limit 1e3` fail conversion. In
+`--limit --help`, `"--help"` is the required value and fails as an integer,
+rather than requesting help.
+
+No field silently receives a type's empty value as a substitute for a required
+argument. `optional` or an explicit initializer changes that absence rule.
+
+### Scalar repetition and field overrides
+
+```cpp
+constexpr clap::settings strict{
+    .on_repeat = clap::repeat_policy::error,
+};
+
+struct Args {
+    [[=clap::short_arg('j'), =clap::long_arg,
+      =clap::on_repeat(clap::repeat_policy::last_wins)]]
+    unsigned jobs = 4;
+
+    [[=clap::long_arg]]
+    std::string output = "result.txt";
+
+    [[=clap::long_arg]]
+    std::vector<std::string> include;
+
+    [[=clap::short_arg('v'), =clap::count]]
+    unsigned verbosity;
+};
+
+auto result = clap::parse<Args, strict>(argc, argv);
+```
+
+| Invocation | Outcome |
+| --- | --- |
+| `app -j 2 --jobs 8` | `jobs=8`; aliases share the field override |
+| `app --output a --output b` | Repeated-argument error |
+| `app --include a --include b -vv` | `include={"a","b"}`, `verbosity=2` |
+
+Without `strict`, ordinary named values and flags default to last assignment.
+Collections and counters have their own accumulation semantics; global repeat
+rejection does not disable them. Explicit `on_repeat` on them or on positionals
+is a declaration error.
+
+### Short groups
+
+```cpp
+struct Args {
+    [[=clap::short_arg('v'), =clap::count]] unsigned verbosity;
+    [[=clap::short_arg('q')]] bool quiet;
+    [[=clap::short_arg('o')]] std::string output = "result.txt";
+};
+```
+
+| Invocation | `verbosity` | `quiet` | `output` |
+| --- | --- | --- | --- |
+| `app -vqo file` | 1 | true | `"file"` |
+| `app -vqofile` | 1 | true | `"file"` |
+| `app -o-vq` | 0 | false | `"-vq"` |
+| `app -vo --` | 1 | false | `"--"` |
+
+A value-taking member ends the group: its remaining suffix is a value, never
+more options. Without a suffix, it consumes the next token unconditionally.
+`app -q=false` is invalid because `=` is not another short name.
+
+### Boolean flags and inverse names
+
+```cpp
+struct Args {
+    [[=clap::short_arg('c'), =clap::long_arg,
+      =clap::negative_names(true)]]
+    bool color;
+
+    [[=clap::long_arg, =clap::negative_names(true)]]
+    bool cache = true;
+
+    [[=clap::long_arg,
+      =clap::long_arg("disable-progress", false),
+      =clap::short_arg('P', false),
+      =clap::negative_names(false)]]
+    std::optional<bool> progress;
+
+    [[=clap::long_arg, =clap::negative_names(true)]]
+    std::optional<bool> tracing = true;
+};
+```
+
+| Invocation | `color` | `cache` | `progress` | `tracing` |
+| --- | --- | --- | --- | --- |
+| `app` | false | true | `nullopt` | true |
+| `app -c --no-cache --progress --no-tracing` | true | false | true | false |
+| `app --disable-progress` | false | true | false | true |
+| `app --progress -P --color --no-color` | false | true | false | true |
+
+Flags assign constants; they never toggle or consume the next token.
+`--cache` keeps true rather than switching it off. `--color=false` is an
+unexpected-value error. With this schema, `--progress false` sets the flag and
+then fails on the unclaimed positional token `false`.
+
+Generation is off by default. Enabling it creates `no-` names for all positive
+long aliases, not short aliases. `negative_names(false)` preserves the explicit
+`--disable-progress`/`-P` names even if global generation is enabled, while
+preventing an automatic `--no-progress`.
+
+### Counters and constant assignments
+
+```cpp
+#include <limits>
+
+struct Args {
+    [[=clap::short_arg('v'), =clap::long_arg("verbose"),
+      =clap::count,
+      =clap::long_arg("quiet", 0),
+      =clap::long_arg("debug", 3),
+      =clap::long_arg("max-verbosity",
+                     std::numeric_limits<unsigned>::max())]]
+    unsigned verbosity = 3;
+};
+```
+
+| Invocation | `verbosity` |
+| --- | --- |
+| `app` | 0 |
+| `app -vv --verbose` | 3 |
+| `app -v --debug -v` | 4 |
+| `app --debug --quiet` | 0 |
+| `app --quiet -v` | 1 |
+
+The initializer executes, but its value is reset before parsing. Constant
+assignments and increments execute in input order. `--max-verbosity -v` is an
+overflow error, not wraparound. `--verbose=3` is invalid: the counter name
+does not take a value.
+
+Signed integral counters behave similarly within their ranges. `bool`, character
+types (including signed/unsigned `char`), enums, floating types, `optional`, and
+collections are not counters. This also excludes an 8-bit typedef if its
+underlying type is signed/unsigned `char`.
+
+### Enums and constant-only selectors
+
+```cpp
+enum class Format {
+    Text,
+    Json [[=clap::enum_name("json"),
+           =clap::enum_name("application/json"),
+           =clap::description("JSON output.")]],
+    Yaml [[=clap::enum_name, =clap::enum_name("yaml")]]
+};
+
+struct Args {
+    [[=clap::long_arg, =clap::value_name("FORMAT"),
+      =clap::long_arg("json", Format::Json),
+      =clap::long_arg("yaml", Format::Yaml)]]
+    Format format = Format::Text;
+
+    [[=clap::long_arg("fast", 3), =clap::long_arg("slow", 1)]]
+    unsigned speed;
+};
+```
+
+| Invocation | Outcome |
+| --- | --- |
+| `app --fast` | `speed=3`, `format=Text` |
+| `app --slow --format application/json` | `speed=1`, `format=Json` |
+| `app --fast --yaml --json` | `speed=3`, `format=Json` |
+| `app --fast --format Yaml` | `speed=3`, `format=Yaml` |
+| `app --fast --format yaml` | Same result |
+| `app --fast --format Json` | Invalid value: explicit aliases replaced `Json` |
+| `app --json` | Missing required `speed` |
+
+`speed` is required even though its names take no values: at least one must set
+the field. No cross-field alternative-group feature is involved.
+
+An unannotated enumerator keeps its exact identifier. Explicit `enum_name`
+annotations replace it; a bare `enum_name` includes the identifier as an alias.
+Enum constants in `long_arg` are C++ values, independent of these text aliases.
+
+Constant compatibility is checked at compile time. For example, integer `3`
+fits `unsigned`, while `-1` does not. `bool` requires `true`/`false`, enums
+require their own enum type, and `"Json"` is not converted to `Format::Json`
+inside an annotation. Numeric conversions cannot silently lose precision.
+
+### Numeric, character, and positional Boolean values
+
+```cpp
+#include <cstdint>
+
+struct Args {
+    int offset;
+    double scale;
+    bool enabled;
+    char delimiter;
+    std::uint8_t level;
+};
+```
+
+| Invocation | Values |
+| --- | --- |
+| `app -10 1e3 TRUE ";" 255` | `-10`, `1000.0`, true, `';'`, 255 |
+| `app 010 .5 f , 0` | `10`, `0.5`, false, `','`, 0 |
+
+Here `uint8_t`, when available, is an 8-bit unsigned numeric value, not a
+single-character receiver. `char` instead takes exactly one byte.
+
+Examples of errors:
+
+- `app -1e3 1 true , 0`: the first token is positional, but not an integer.
+- `app 0 1 yes , 0`: Boolean text must be `0`, `1`, `true`, `false`, `t`, or `f`,
+  case-insensitively.
+- `app 0 1 true ab 0`: more than one byte for `char`.
+- `app 0 1 true , 256`: outside `uint8_t`'s range.
+- `app 0 0x10 true , 0`: hexadecimal is not a built-in numeric format.
+
+Values must be consumed completely, without trimming or locale dependence.
+Leading zeroes are decimal. Unsigned receivers reject negative signs, including
+`-0`. UTF-8 multibyte characters do not fit `char`; use a string for such text.
+
+### Named and positional collections
+
+```cpp
+struct Args {
+    [[=clap::short_arg('I'),
+      =clap::long_arg("include"), =clap::long_arg("inc")]]
+    std::vector<std::string> include = {"system"};
+
+    [[=clap::long_arg]]
+    std::vector<int> number;
+
+    std::vector<std::string> files;
+};
+```
+
+| Invocation | `include` | `number` | `files` |
+| --- | --- | --- | --- |
+| `app` | `{"system"}` | `{}` | `{}` |
+| `app a.cpp -Iuser b.cpp --inc local --number -1 --number 2` | `{"user","local"}` | `{-1,2}` | `{"a.cpp","b.cpp"}` |
+| `app --include first second` | `{"first"}` | `{}` | `{"second"}` |
+| `app --include ""` | `{""}` | `{}` | `{}` |
+| `app --include a,b` | `{"a,b"}` | `{}` | `{}` |
+
+The first supplied element replaces defaults; later occurrences append.
+Neither a comma nor an empty string denotes multiple or zero elements.
+Invalid numeric elements fail immediately rather than falling back to `files`.
+
+Ordinary positional collections use the same default replacement:
+
+```cpp
+struct Args {
+    std::vector<std::string> files = {"default.txt"};
+};
+```
+
+`app` preserves `{"default.txt"}`; `app a b` returns `{"a","b"}`.
+`app -` returns `{"-"}` without interpreting stdin. `app -- -file --` returns
+`{"-file","--"}`: the first separator is removed, the second is literal.
+
+A positional Boolean collection is also valid:
+
+```cpp
+struct Args {
+    std::vector<bool> states;
+};
+```
+
+`app t 0 TRUE` yields `{true,false,true}`; `app` yields `{}`. Adding a named
+annotation to this `vector<bool>` is invalid.
+
+### Optional positions and greedy allocation
+
+```cpp
+struct Args {
+    std::string input;
+    int retries = 3;
+    std::optional<std::string> label;
+    std::vector<int> numbers;
+};
+```
+
+| Invocation | `input` | `retries` | `label` | `numbers` |
+| --- | --- | --- | --- | --- |
+| `app file` | `"file"` | 3 | `nullopt` | `{}` |
+| `app file 2` | `"file"` | 2 | `nullopt` | `{}` |
+| `app file 2 batch 10 -5` | `"file"` | 2 | `"batch"` | `{10,-5}` |
+| `app file 2 7` | `"file"` | 2 | `"7"` | `{}` |
+
+`app file batch` fails conversion of `retries`. The parser does not skip that
+position to try `label`. To set positions independently, expose them as names.
+Required singles precede optional singles; one ordinary variadic collection
+may appear last. A `sources... destination` layout is not supported.
+
+Optional positions can also have defaults:
+
+```cpp
+struct Args {
+    std::optional<int> first;
+    std::optional<std::string> second = "default";
+};
+```
+
+`app` returns `nullopt` and `"default"`; `app 5` returns 5 and `"default"`;
+`app 5 name` returns 5 and `"name"`. There is no syntax to skip `first` alone.
+
+### Commands, aliases, and local option scopes
+
+```cpp
+struct [[=clap::command_name("add"),
+         =clap::command_name("a"),
+         =clap::description("Add files.")]] Add {
+    [[=clap::long_arg]] bool force;
+    std::vector<std::string> files;
+};
+
+struct [[=clap::command_name,
+         =clap::command_name("ls")]] List {
+    [[=clap::short_arg('a'), =clap::long_arg]] bool all;
+};
+
+struct [[=clap::command_name("app")]] Args {
+    [[=clap::long_arg]] bool verbose;
+
+    [[=clap::subcommand, =clap::value_name("COMMAND")]]
+    std::variant<Add, List> command;
+};
+```
+
+| Invocation | Outcome |
+| --- | --- |
+| `app --verbose add a.txt b.txt` | Root `verbose=true`; `Add{force=false, files={"a.txt","b.txt"}}` |
+| `app a --force file` | Select `Add` through alias `a`; `force=true` |
+| `app list -a` | Select `List`; `all=true` |
+| `app ls --help` | Static help with canonical name `app list` |
+| `app add list` | `Add::files={"list"}`, not a second command |
+| `app add --verbose file` | Unknown child option; no parent fallback |
+| `app unknown` | Unknown-command error |
+| `app -- add` | Error: the separator disables command recognition |
+| `app` | Missing-command error, despite the initial C++ variant value |
+
+The first declared command name is canonical; the rest are aliases. Explicit
+names replace inference, unless a bare `command_name` includes the type-derived
+kebab-case name. Descriptions and names belong on type definitions.
+
+To permit no command, replace the selector above with:
+
+```cpp
+[[=clap::subcommand]]
+std::variant<std::monostate, Add, List> command;
+```
+
+Then `app` returns `monostate`; `app add` selects `Add` with an empty file list.
+An explicit initializer on the selector is forbidden. Defaults belong in each
+command's fields, not in a preselected variant.
+
+Parent and child may each declare `verbose`: in
+`app --verbose add --verbose`, the two spellings would address separate fields.
+Sibling commands also have independent namespaces.
+
+### Required prefixes and nested commands
+
+Using `Add` and `List` from above:
+
+```cpp
+struct [[=clap::command_name("app")]] Args {
+    std::string repository;
+
+    [[=clap::subcommand]]
+    std::variant<Add, List> command;
+};
+```
+
+`app repo add file` uses repository `"repo"` and selects `Add`.
+`app add list` uses repository `"add"` and selects `List`. Required positions
+are filled before the selector; names are not searched for out of position.
+Optional or variadic parent positions before the selector are invalid.
+
+Nested selection uses the same annotation:
+
+```cpp
+struct [[=clap::command_name("add")]] AddRemote {
+    std::string name;
+    std::string url;
+};
+
+struct Remote {
+    [[=clap::subcommand]]
+    std::variant<AddRemote> command;
+};
+
+struct [[=clap::command_name("app")]] Args {
+    [[=clap::subcommand]]
+    std::variant<Remote, List> command;
+};
+```
+
+`app remote add origin https://example.org/repo` selects `Remote` and then
+`AddRemote{name="origin", url="https://example.org/repo"}`.
+`app remote` fails because the nested command is still required.
+
+### Raw tails
+
+```cpp
+struct Run {
+    [[=clap::long_arg]]
+    std::string name = "";
+
+    std::string image;
+
+    [[=clap::remainder, =clap::value_name("ARG")]]
+    std::vector<std::string> command = {"--default"};
+};
+
+struct [[=clap::command_name("app")]] Args {
+    [[=clap::subcommand]]
+    std::variant<Run> command;
+};
+```
+
+| Invocation | `Run::name` | `Run::image` | `Run::command` |
+| --- | --- | --- | --- |
+| `app run --name demo ubuntu echo --help` | `"demo"` | `"ubuntu"` | `{"echo","--help"}` |
+| `app run ubuntu --name other` | `""` | `"ubuntu"` | `{"--name","other"}` |
+| `app run ubuntu -- echo` | `""` | `"ubuntu"` | `{"--","echo"}` |
+| `app run -- ubuntu echo --help` | `""` | `"ubuntu"` | `{"echo","--help"}` |
+| `app run --name -- ubuntu echo` | `"--"` | `"ubuntu"` | `{"echo"}` |
+| `app run ubuntu` | `""` | `"ubuntu"` | `{}` |
+
+Capture starts immediately after `image`, even if the next token is a known
+option. Its initializer's value is discarded. In raw mode, names, `=`, help,
+and additional separators are literal. Before capture, normal required-value
+and separator rules still apply.
+
+A standalone forwarding schema can have no prefix:
+
+```cpp
+struct Args {
+    [[=clap::remainder]]
+    std::vector<std::string> arguments;
+};
+
+constexpr clap::settings forwarding{
+    .help = false,
+};
+
+auto result = clap::parse<Args, forwarding>(argc, argv);
+```
+
+`app --help -x` returns `{"--help","-x"}`; `app -- --help` returns
+`{"--","--help"}`. Explicitly disabling help avoids the unresolved interaction
+between immediately active capture and built-in help names.
+
+Do not put named fields in such an immediately raw schema, or an ordinary
+variadic positional list before a raw tail. There is no initial
+`after_separator` marker: `--` does not switch to another receiving field.
+
+### Help, version, and global settings
+
+```cpp
+constexpr clap::settings options{
+    .on_repeat = clap::repeat_policy::error,
+    .negative_names = true,
+    .help_names = {
+        clap::short_arg('H'),
+        clap::long_arg("usage"),
+    },
+    .version = "app 1.2.3",
+    .version_names = {
+        clap::short_arg('V'),
+        clap::long_arg("version"),
+    },
+};
+
+auto result = clap::parse<Args, options>(argc, argv);
+```
+
+Global settings apply to the tree; applicable field annotations override them.
+There is no initial command-level settings layer. Name lists replace defaults,
+use explicit `short_arg`/`long_arg` entries, and require no `clap::names` wrapper.
+They cannot contain constant actions or collide with user-declared names.
+
+With the command schema above in **Commands, aliases, and local option scopes**:
+
+| Invocation | Outcome |
+| --- | --- |
+| `app --usage` | Root help |
+| `app list --usage` | `List` help |
+| `app --help` | Unknown option: the standard name was replaced |
+| `app -V` | Version text `"app 1.2.3"` |
+| `app --version add` | Version; do not process `add` |
+| `app list --version` | Unknown option: built-in version is root-only |
+
+Default help is enabled with `-h` and `--help` in each command. Set `.help=false`
+to disable it. Version is disabled until `.version` supplies text; its default
+name when enabled is only `--version`.
+
+Help text is compiled into static storage and returned as
+`help_request::text`; no `format_help` call is needed. The root name is inferred
+from its type or supplied by `command_name`, never taken from `argv[0]`.
+`description` supplies text; `value_name` supplies only a placeholder.
+Without a label, `outputFile` becomes `OUTPUT_FILE`.
+
+Placeholders appear only on consuming spellings (`--format FORMAT`, not
+`--json`); they may also label positions, collections, selectors, and raw tails.
+Labels on flags, counters, or other wholly zero-value fields are invalid.
+Runtime width changes and automatic display of computed defaults are not part
+of the initial help API.
+
+A help/version token is recognized in normal parse order, not by a prescan.
+Earlier errors remain errors; later tokens are ignored. A preceding option
+requiring a value, an ordinary `--`, or active raw capture prevents interpreting
+that token as help/version.
+
+### Programmatic input and diagnostics
+
+```cpp
+struct Args {
+    [[=clap::long_arg]]
+    unsigned threads;
+
+    [[=clap::long_arg,
+      =clap::on_repeat(clap::repeat_policy::error)]]
+    std::string output = "result.txt";
+
+    [[=clap::long_arg]]
+    bool color;
+};
+```
+
+The `argc` overload skips `argv[0]`. The span overload takes tokens only:
+
+```cpp
+std::string_view tokens[] = {"--threads", "bad"};
+auto result = clap::parse<Args>(tokens);
+// result.error().code == clap::parse_errc::invalid_value
+// result.error().argument_index == 1
+```
+
+There is no overload that splits a single command string. Both inputs are
+read-only, and built-in string results outlive the input sequence.
+
+For the schema above, errors from full `argv` use its original indices:
+
+| Invocation | `parse_errc` | `argument_index` |
+| --- | --- | --- |
+| `app --unknown` | `unknown_option` | 1 |
+| `app --threads bad` | `invalid_value` | 2 |
+| `app --threads=bad` | `invalid_value` | 1 |
+| `app --threads` | `missing_value` | 1 |
+| `app --color=false` | `unexpected_value` | 1 |
+| `app --threads 1 --output a --output b` | `repeated_argument` | 5 |
+| `app --threads 1 extra` | `unexpected_argument` | 3 |
+| `app` | `missing_required_argument` | `nullopt` |
+
+Use `code` and the index for structured handling; `message` supplies the
+human-readable explanation and context. Parsing stops at the first error,
+without a partial `Args`.
+
+### Initialization and exceptions
+
+Every command type is a public-field aggregate supporting `Args{}` and move
+construction; whole-structure copying/assignment is not required. Methods,
+static members, and nested types are not arguments.
+
+```cpp
+struct Args {
+    [[=clap::long_arg]] unsigned threads = 4;
+    [[=clap::long_arg]] unsigned queue = threads * 2;
+};
+```
+
+`app --threads 8` returns `threads=8`, `queue=8`, not sixteen:
+`Args{}` runs before parsing, then CLI assignments update fields without
+recalculating dependent defaults.
+
+Initializers execute even for overridden fields, help, version, or erroneous
+input. Counter/raw-tail values are reset after C++ initialization, so ignoring
+their values does not suppress initializer side effects.
+
+`parse` is **not `noexcept`**. Exceptions from initializers, constructors, or
+allocation propagate; they are not universally caught and relabeled as CLI
+errors. An initializer can throw before `--help` is read.
+
+Duplicate names, repeated singleton annotations, unsupported member types,
+incompatible constants, and annotations on inapplicable fields are compile-time
+schema errors, not `parse_error` outcomes. CLI repetition policies do not choose
+between conflicting declarations. See the complete restrictions and remaining
+work in [CAPABILITIES.md](CAPABILITIES.md).
