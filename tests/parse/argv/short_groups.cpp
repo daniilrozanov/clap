@@ -28,3 +28,18 @@ TEST_CASE("short group reports bad member at original index", "[parse][stage06][
         parse_test::error<Args>({"app", "-q=false"}, clap::parse_errc::unknown_option, 1, "=");
     }
 }
+TEST_CASE("short group value keeps the source token index", "[parse][stage06][short]") {
+    struct Number {
+        [[= clap::short_arg('q')]] bool quiet = false;
+        [[= clap::short_arg('n')]] int number = 0;
+    };
+    SECTION("attached") {
+        parse_test::error<Number>({"app", "-qnbad"}, clap::parse_errc::invalid_value, 1, "n");
+    }
+    SECTION("separate") {
+        parse_test::error<Number>({"app", "-qn", "bad"}, clap::parse_errc::invalid_value, 2, "n");
+    }
+    SECTION("missing") {
+        parse_test::error<Number>({"app", "-qn"}, clap::parse_errc::missing_value, 1, "n");
+    }
+}

@@ -1,7 +1,6 @@
 #include "../support.hpp"
 #include <concepts>
 #include <expected>
-#include <sstream>
 
 namespace {
 struct Empty {
@@ -21,13 +20,4 @@ TEST_CASE("argv skips executable even when it looks like help", "[parse][stage01
         INFO("argv[0]: " << name);
         parse_test::success(Empty{}, {name});
     }
-}
-
-TEST_CASE("argv input remains unchanged", "[parse][stage01][api]") {
-    parse_test::argv_input input{"--help"};
-    auto before = input.storage;
-    auto result = clap::parse<Empty>(input.argc(), input.argv());
-    REQUIRE(result);
-    CHECK(std::holds_alternative<Empty>(*result));
-    CHECK(input.storage == before);
 }

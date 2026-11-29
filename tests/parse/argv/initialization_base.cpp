@@ -31,8 +31,18 @@ TEST_CASE("initializers run before an empty invocation returns",
 }
 
 TEST_CASE("initializer exceptions propagate", "[parse][stage01][initialization]") {
-    parse_test::argv_input input{"app"};
-    CHECK_THROWS_AS(clap::parse<Throwing>(input.argc(), input.argv()), std::runtime_error);
+    SECTION("empty invocation") {
+        parse_test::argv_input input{"app"};
+        CHECK_THROWS_AS(clap::parse<Throwing>(input.argc(), input.argv()), std::runtime_error);
+    }
+    SECTION("before terminal request") {
+        parse_test::argv_input input{"app", "--help"};
+        CHECK_THROWS_AS(clap::parse<Throwing>(input.argc(), input.argv()), std::runtime_error);
+    }
+    SECTION("before invalid input") {
+        parse_test::argv_input input{"app", "--unknown"};
+        CHECK_THROWS_AS(clap::parse<Throwing>(input.argc(), input.argv()), std::runtime_error);
+    }
 }
 
 TEST_CASE("initialization resets counters and raw storage", "[parse][stage01][initialization]") {

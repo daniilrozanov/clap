@@ -1,0 +1,61 @@
+#include "../support.hpp"
+#include <vector>
+
+namespace {
+struct[[ = clap::command_name("tool"), = clap::description("Tool description") ]] Documented {
+    [[ = clap::description("Source description"),
+       = clap::value_name("SOURCE") ]] std::string source;
+    [[
+        = clap::short_arg('o'), = clap::long_arg("output"), = clap::long_arg("stdout", "-"),
+        = clap::description("Output description"), = clap::value_name("DESTINATION")
+    ]] std::string output = "private-runtime-default";
+    [[= clap::long_arg("quiet")]] bool quiet = false;
+    [[ = clap::long_arg("include"), = clap::value_name("DIRECTORY") ]] std::vector<std::string>
+        include;
+    [[ = clap::remainder, = clap::value_name("FORWARDED") ]] std::vector<std::string> rest;
+};
+struct[[= clap::command_name("tool")]] Required {
+    [[= clap::long_arg("value")]] int value;
+};
+struct[[= clap::command_name("tool")]] Defaulted {
+    [[= clap::long_arg("value")]] int value = 1;
+};
+struct[[= clap::command_name("tool")]] Collection {
+    [[= clap::long_arg("value")]] std::vector<int> value;
+};
+} // namespace
+
+TEST_CASE("root help describes names actions labels and descriptions", "[parse][stage16][help]") {
+    auto text = parse_test::help<Documented>({"ignored-executable", "--help"});
+    REQUIRE(text);
+    for (auto fragment :
+         {"tool", "Tool description", "Source description", "SOURCE", "-o", "--output", "--stdout",
+          "DESTINATION", "Output description", "--quiet", "--include", "DIRECTORY", "FORWARDED"}) {
+        INFO("fragment: " << fragment);
+        CHECK(text->find(fragment) != std::string_view::npos);
+    }
+    CHECK(text->find("private-runtime-default") == std::string_view::npos);
+    CHECK(text->find("ignored-executable") == std::string_view::npos);
+    CHECK(text->find("QUIET") == std::string_view::npos);
+}
+
+TEST_CASE("help distinguishes requiredness and collection repeatability",
+          "[parse][stage16][help]") {
+    auto required = parse_test::help<Required>({"app", "--help"});
+    auto defaulted = parse_test::help<Defaulted>({"app", "--help"});
+    auto collection = parse_test::help<Collection>({"app", "--help"});
+    REQUIRE(required);
+    REQUIRE(defaulted);
+    REQUIRE(collection);
+    CHECK(*required != *defaulted);
+    CHECK(*defaulted != *collection);
+}
+
+TEST_CASE("help text survives result and input destruction", "[parse][stage16][help]") {
+    auto text = parse_test::help<Documented>({"app", "-h"});
+    REQUIRE(text);
+    auto again = parse_test::help<Documented>({"different", "--help"});
+    REQUIRE(again);
+    CHECK(*text == *again);
+    CHECK(text->find("Tool description") != std::string_view::npos);
+}

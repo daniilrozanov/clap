@@ -45,17 +45,19 @@ TEMPLATE_TEST_CASE("integer conversion checks both type boundaries", "[parse][st
         parse_test::success(Args<T>{std::numeric_limits<T>::max()}, {"app", high});
     }
     SECTION("below minimum") {
-        parse_test::error<Args<T>>({"app", below}, clap::parse_errc::invalid_value, 1, below);
+        parse_test::error<Args<T>>({"app", below}, clap::parse_errc::invalid_value, 1, "value");
     }
     SECTION("above maximum") {
-        parse_test::error<Args<T>>({"app", above}, clap::parse_errc::invalid_value, 1, above);
+        parse_test::error<Args<T>>({"app", above}, clap::parse_errc::invalid_value, 1, "value");
     }
 }
 
 TEST_CASE("integers use complete decimal input", "[parse][stage03][integer]") {
     parse_test::success(Args<int>{10}, {"app", "010"});
     parse_test::success(Args<int>{10}, {"app", "+10"});
-    for (const auto text : {"", "12x", " 12", "12 ", "0x10", "1_0", "1e2"}) {
+    parse_test::success(Args<int>{0}, {"app", "-0"});
+    for (const auto text :
+         {"", "12x", " 12", "12 ", "0x10", "0b10", "1_0", "1'0", "1e2", "+", "++1", "1.0"}) {
         INFO("value: " << text);
         parse_test::error<Args<int>>({"app", text}, clap::parse_errc::invalid_value, 1, "value");
     }
