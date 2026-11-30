@@ -59,3 +59,23 @@ TEST_CASE("help text survives result and input destruction", "[parse][stage16][h
     CHECK(*text == *again);
     CHECK(text->find("Tool description") != std::string_view::npos);
 }
+
+TEST_CASE("help describes enum choices and labels only value-taking aliases",
+          "[parse][stage16][help]") {
+    enum class Format {
+        Json[[ = clap::enum_name("application/json"), = clap::description("JSON document") ]],
+        Text[[ = clap::enum_name("plain"), = clap::description("Plain document") ]]
+    };
+    struct Args {
+        [[
+            = clap::long_arg("format"), = clap::long_arg("json", Format::Json),
+            = clap::value_name("FORMAT")
+        ]] Format format = Format::Text;
+    };
+    auto text = parse_test::help<Args>({"app", "--help"});
+    REQUIRE(text);
+    for (auto fragment : {"application/json", "JSON document", "plain", "Plain document",
+                          "--format FORMAT", "--json"})
+        CHECK(text->find(fragment) != std::string_view::npos);
+    CHECK(text->find("--json FORMAT") == std::string_view::npos);
+}

@@ -75,3 +75,17 @@ TEST_CASE("version text owns independent mutable storage", "[parse][stage16][bui
     std::get<clap::version_request>(*result).text[0] = 'X';
     parse_test::version<Empty, versioned>({"app", "--version"}, "application 7.3");
 }
+
+TEST_CASE("terminal long names reject attached values before returning",
+          "[parse][stage16][builtins]") {
+    for (auto token : {"--usage=", "--usage=ignored", "--release=", "--release=ignored"}) {
+        parse_test::error<Empty, custom>({"app", token}, clap::parse_errc::unexpected_value, 1,
+                                         token);
+        const std::string_view tokens[]{token};
+        auto result = clap::parse<Empty, custom>(tokens);
+        REQUIRE_FALSE(result);
+        CHECK(result.error().code == clap::parse_errc::unexpected_value);
+        CHECK(result.error().argument_index == 0);
+        CHECK(parse_test::contains_context(result.error().message, token));
+    }
+}

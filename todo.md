@@ -82,12 +82,12 @@ not wait.
   paths, aliases, value labels, requiredness, repeatability, enum choices and
   descriptions. It does not evaluate or display runtime member defaults; no
   public help-layout customization API was added.
-- All stages 01–18 are enabled without changing test sources or assertions.
-  Only `DISABLED` registration markers were removed. The existing coverage
-  registry (767 concrete inputs) has not been edited as part of this
-  test-preserving implementation, so its status columns remain historical.
+- All stages 01–18 were enabled without changing existing test sources or
+  assertions. The subsequent coverage review added 13 permanent test cases
+  (127 inputs) for implementation decisions and edge interactions.
+  `tests/parse/coverage.md` now records all 894 passing runtime inputs.
 - Verification in the Nix GCC 16.2 development shell: the full build and all
-  387 CTest tests pass, with no disabled tests. Changed headers pass standalone
+  400 CTest tests pass, with no disabled tests. Parser headers pass standalone
   inclusion with warnings treated as errors and the formatting check.
 
 ## Deferred extensions
