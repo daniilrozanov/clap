@@ -9,22 +9,27 @@ implementation status, decisions and deferred extensions.
   for their text and initializer-list metadata.
 - [x] Infer field metadata and validate complete command schemas at compile time,
   including unselected alternatives, names, constants and positional layouts.
-- [x] Provide result types and both `parse` entry points as initialization-only
-  stubs: construct `Args{}` and reset counters and raw tails in active storage.
+- [x] Provide result types and both `parse` entry points: construct `Args{}` and
+  reset counters and raw tails in active storage before reading tokens.
 - [x] Cover declaration acceptance and rejection, field metadata, initialization
   and public compile-time diagnostics with tests.
 
 ## Initial parser implementation
 
-- [ ] Build runtime-usable static schema metadata, including enum text-to-value
-  tables, command aliases and canonical paths. Validation currently uses
-  temporary metadata; it does not retain a complete runtime schema.
-- [ ] Implement built-in string, character, Boolean, enum and decimal numeric
-  conversion, plus lexical recognition of negative numeric tokens.
-- [ ] Replace the initialization-only stub with a shared cursor and state for
+- [x] Generate specialized field/name dispatch from reflected members and stable
+  compile-time bindings. Keep consteval schema validation in `detail/schema.h`
+  and parsing in `parse.h`, with separate input and conversion helpers.
+- [ ] Extend static schema metadata with enum text-to-value tables, command
+  aliases, canonical paths and generated help.
+- [x] Implement built-in string, character, Boolean and decimal numeric
+  conversion, plus receiver-independent lexical recognition of negative numbers.
+- [ ] Implement enum text conversion.
+- [x] Replace the initialization-only stub with a shared cursor and state for
   both input overloads, preserving original input indices.
-- [ ] Implement positional and named routing, short groups, per-alias actions,
-  repetition, collections, counters and requiredness checks.
+- [x] Implement fixed positional and named routing, exact aliases, short groups,
+  Boolean actions, last-wins assignments and requiredness checks (stages 02–07).
+- [ ] Complete stages 08–13: optional/default interactions, collections, enum
+  conversion, non-Boolean constants, counters and repetition policies.
 - [ ] Implement command selection and nested scopes, ordinary separators and
   raw remainder capture.
 - [ ] Generate static help and route help/version outcomes in input order.
@@ -44,12 +49,9 @@ implementation status, decisions and deferred extensions.
 Resolve each item before implementing dependent behavior; unaffected work need
 not wait.
 
-- [ ] Specify remaining numeric lexical and kebab-case edge cases, including
-  unsigned leading `+` and floating-point underflow.
-- [ ] Decide whether selection of the already constructed first variant
-  alternative reuses it or reconstructs it, including initializer side effects.
-- [ ] Define error precedence when multiple errors apply to one token, and the
-  order for reporting multiple missing requirements.
+- [ ] Revisit unsigned leading `+` and floating-point underflow: the current
+  choices below are provisional; the user has not made a final decision and
+  intends to change them if needed. Other lexical/kebab-case edge cases remain open.
 - [ ] Decide when/how defaults undergo user validation with the deferred
   validator API.
 - [ ] Decide whether to expose an explicit separator-disable setting.
@@ -57,6 +59,25 @@ not wait.
   formatter or dynamic-default display API is currently approved.
 - [ ] Revisit command-level policy overrides only if needed; the initial
   hierarchy is global settings plus fields.
+
+## Parser decisions (2026-12-01)
+
+- Unsigned integers currently accept leading `+`; negative signs, including
+  `-0`, remain invalid. This numeric choice is provisional.
+- Floating-point underflow is currently accepted without a CLI error: preserve
+  representable subnormals, otherwise allow rounding to signed zero. Overflow
+  remains an error. This numeric choice is provisional too.
+- On command selection, reuse an already constructed matching first variant
+  alternative rather than reconstructing it. Selection tracking is separate
+  from storage state. Command routing will implement this in stage 17.
+- Stop at the first input error with minimal owned diagnostic text, argument
+  context and the original index. Within an occurrence, check syntax/value
+  availability, then repetition, then conversion. Report missing requirements
+  in field declaration order after normal input completion.
+- Stages 02–07 pass their unchanged runtime suites (322 concrete inputs,
+  64 CTest cases). Only their `DISABLED` registration markers were removed.
+  Stages 08–18 remain disabled and unverified. The existing coverage registry
+  has not been edited as part of this test-preserving implementation.
 
 ## Deferred extensions
 

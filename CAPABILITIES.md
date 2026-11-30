@@ -342,6 +342,8 @@ groups after parsing; these are outside the library's responsibility.
 Integers use decimal notation. Signed integers accept a sign. Leading zeroes do
 not select octal: `010` means ten. Unsigned values reject a minus sign, including
 `-0`; there is no modular conversion of negative or out-of-range input.
+Unsigned values currently accept leading `+`; this decision is provisional
+and will be revisited (see [todo.md](todo.md)).
 
 Floating-point values use a decimal point and decimal exponent, including forms
 such as `1.5`, `.5`, `1.`, `1e3`, and `-2.5e-2`.
@@ -349,6 +351,9 @@ such as `1.5`, `.5`, `1.`, `1e3`, and `-2.5e-2`.
 Hexadecimal, binary, digit separators, `inf`, and `nan` are not accepted by the
 initial standard converters. Arithmetic and conversion overflow are errors,
 not wrapping or saturating operations.
+Floating-point underflow currently does not produce a CLI error: representable
+subnormal results are retained and smaller values may round to signed zero.
+This decision is also provisional (see [todo.md](todo.md)).
 
 ## 5.3 Boolean Values
 
@@ -652,6 +657,8 @@ Absent selection returns `monostate`. No `optional<variant<...>>` selector is
 provided. An explicit member initializer on a selector is forbidden; defaults
 belong inside command types. The first alternative constructed by C++ for a
 required variant is storage state, not user selection or default dispatch.
+If that already constructed alternative is subsequently selected, reuse its
+instance rather than reconstructing it or rerunning its member initializers.
 
 ## 8.2 Parent Positions and Option Scope
 
@@ -875,6 +882,10 @@ to the original input sequence, or is `nullopt` when no specific token exists:
 | `argv = {"app", "--threads"}` | `"--threads"` (missing value) | 1 |
 | Token span `{"--threads", "bad"}` | `"bad"` | 1 |
 | Missing required argument with no responsible token | None | `nullopt` |
+
+Report only the first input error. Within one occurrence, check syntax and
+value availability before repetition policy, then perform conversion. Missing
+requirements are checked in field declaration order after normal input completion.
 
 ## 11.3 Exceptions and Side Effects
 

@@ -6,16 +6,19 @@ API and no runtime dependencies. Development and builds use Nix; see
 
 > **Design status:** this README records the agreed target API, not a completed
 > implementation. Annotation/settings declarations and compile-time schema
-> validation are implemented. Both `parse` overloads remain initialization-only
-> stubs: they validate the schema, construct `Args{}`, reset counters/raw tails,
-> and return it without reading tokens or checking runtime requiredness.
-> CLI outcomes below are future conformance examples, not working parsing behavior.
-> Help generation, value conversion, and help/version/error routing are not implemented.
+> validation are implemented. Both `parse` overloads support stages 01–07:
+> initialization, fixed positional values, built-in string/character/Boolean/decimal
+> conversion, exact long/short aliases, Boolean flags, short groups and mixed routing.
+> Requiredness, last-wins assignments and input diagnostics preserve original indices.
+> Later-stage features, including collections, enum conversion, counters, commands,
+> separators/raw capture and help/version requests, remain unfinished.
+> CLI outcomes below describe the full target, beyond this implemented subset.
 > User-defined converter and validator interfaces remain deferred.
 
 `<clap/clap.h>` remains the umbrella header. Annotations, compile-time settings,
 and field metadata can also be included separately through `<clap/annotations.h>`,
-`<clap/settings.h>`, and `<clap/argument.h>`. Field metadata remains in
+`<clap/settings.h>`, and `<clap/argument.h>`. Parsing and result types are available
+through `<clap/parse.h>`. Field metadata remains in
 `clap::detail`; splitting the headers does not introduce a new customization API.
 
 ## Capabilities
