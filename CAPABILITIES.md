@@ -772,6 +772,9 @@ formatting are not initial features. Generation does not evaluate member
 initializers, but calling `parse` still creates `Args{}` before recognizing help.
 Actual runtime defaults are not automatically inserted into help.
 
+The initial static layout uses Usage, Arguments, Options, and Commands sections
+as applicable. It has no public layout-customization interface.
+
 Each command gets `-h` and `--help` by default. `settings.help = false` disables
 the built-in request; `help_names` replaces its names:
 
@@ -886,6 +889,8 @@ to the original input sequence, or is `nullopt` when no specific token exists:
 Report only the first input error. Within one occurrence, check syntax and
 value availability before repetition policy, then perform conversion. Missing
 requirements are checked in field declaration order after normal input completion.
+For nested commands, finish the selected child before checking its parent.
+Terminal help/version outcomes bypass missing-requirement checks.
 
 ## 11.3 Exceptions and Side Effects
 

@@ -33,6 +33,7 @@ template <typename Source>
 struct token_cursor {
     Source source;
     std::size_t position;
+    bool recognize = true;
 
     bool empty() const { return position >= source.size(); }
     token_ref take() {

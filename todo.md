@@ -14,31 +14,33 @@ implementation status, decisions and deferred extensions.
 - [x] Cover declaration acceptance and rejection, field metadata, initialization
   and public compile-time diagnostics with tests.
 
-## Initial parser implementation
+## Parser implementation
 
 - [x] Generate specialized field/name dispatch from reflected members and stable
   compile-time bindings. Keep consteval schema validation in `detail/schema.h`
   and parsing in `parse.h`, with separate input and conversion helpers.
-- [ ] Extend static schema metadata with enum text-to-value tables, command
+- [x] Extend static schema metadata with enum text-to-value tables, command
   aliases, canonical paths and generated help.
 - [x] Implement built-in string, character, Boolean and decimal numeric
   conversion, plus receiver-independent lexical recognition of negative numbers.
-- [ ] Implement enum text conversion.
+- [x] Implement enum text conversion.
 - [x] Replace the initialization-only stub with a shared cursor and state for
   both input overloads, preserving original input indices.
 - [x] Implement fixed positional and named routing, exact aliases, short groups,
   Boolean actions, last-wins assignments and requiredness checks (stages 02–07).
-- [ ] Complete stages 08–13: optional/default interactions, collections, enum
+- [x] Complete stages 08–13: optional/default interactions, collections, enum
   conversion, non-Boolean constants, counters and repetition policies.
-- [ ] Implement command selection and nested scopes, ordinary separators and
+- [x] Implement command selection and nested scopes, ordinary separators and
   raw remainder capture.
-- [ ] Generate static help and route help/version outcomes in input order.
-- [ ] Complete runtime diagnostics, owned results, exception boundaries and
+- [x] Generate static help and route help/version outcomes in input order.
+- [x] Complete runtime diagnostics, owned results, exception boundaries and
   tests for input lifetime and initializer side effects.
-- [ ] Add runtime and README conformance coverage for supported and rejected
+- [x] Enable the complete existing runtime conformance matrix for supported and rejected
   inputs, including aliases, repetition, invalid-then-valid assignments,
   option-looking values, short groups, command scopes, help/errors and
   separators versus raw capture.
+- [ ] Add dedicated compilation/execution coverage for README snippets. The runtime
+  matrix covers the features, but is not a snippet-by-snippet README check.
 - [ ] Return an error for obviously invalid `argc`/`argv` inputs, including
   negative `argc` and null pointers where the corresponding arguments are
   required. Specify the error representation and exact valid-input preconditions
@@ -69,15 +71,24 @@ not wait.
   remains an error. This numeric choice is provisional too.
 - On command selection, reuse an already constructed matching first variant
   alternative rather than reconstructing it. Selection tracking is separate
-  from storage state. Command routing will implement this in stage 17.
+  from storage state. Stage 17 command routing implements this; newly selected
+  alternatives are initialized and their counters/raw tails reset exactly once.
 - Stop at the first input error with minimal owned diagnostic text, argument
   context and the original index. Within an occurrence, check syntax/value
   availability, then repetition, then conversion. Report missing requirements
-  in field declaration order after normal input completion.
-- Stages 02–07 pass their unchanged runtime suites (322 concrete inputs,
-  64 CTest cases). Only their `DISABLED` registration markers were removed.
-  Stages 08–18 remain disabled and unverified. The existing coverage registry
-  has not been edited as part of this test-preserving implementation.
+  in field declaration order after normal input completion, finishing the
+  selected child before checking its parent. Terminal outcomes bypass these checks.
+- Static help uses Usage / Arguments / Options / Commands sections with canonical
+  paths, aliases, value labels, requiredness, repeatability, enum choices and
+  descriptions. It does not evaluate or display runtime member defaults; no
+  public help-layout customization API was added.
+- All stages 01–18 are enabled without changing test sources or assertions.
+  Only `DISABLED` registration markers were removed. The existing coverage
+  registry (767 concrete inputs) has not been edited as part of this
+  test-preserving implementation, so its status columns remain historical.
+- Verification in the Nix GCC 16.2 development shell: the full build and all
+  387 CTest tests pass, with no disabled tests. Changed headers pass standalone
+  inclusion with warnings treated as errors and the formatting check.
 
 ## Deferred extensions
 

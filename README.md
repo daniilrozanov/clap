@@ -4,16 +4,14 @@ A C++26 reflection-based command-line argument library with a header-based publi
 API and no runtime dependencies. Development and builds use Nix; see
 [BUILD.md](BUILD.md).
 
-> **Design status:** this README records the agreed target API, not a completed
-> implementation. Annotation/settings declarations and compile-time schema
-> validation are implemented. Both `parse` overloads support stages 01–07:
-> initialization, fixed positional values, built-in string/character/Boolean/decimal
-> conversion, exact long/short aliases, Boolean flags, short groups and mixed routing.
-> Requiredness, last-wins assignments and input diagnostics preserve original indices.
-> Later-stage features, including collections, enum conversion, counters, commands,
-> separators/raw capture and help/version requests, remain unfinished.
-> CLI outcomes below describe the full target, beyond this implemented subset.
-> User-defined converter and validator interfaces remain deferred.
+> **Implementation status:** the initial parser feature set is implemented,
+> with all runtime stages 01–18 enabled. Both `parse` overloads support built-in
+> conversion (including enums), optional values, collections, constant actions,
+> counters, repetition policies, nested commands, separators and raw capture.
+> Help is generated at compile time using canonical command paths; help/version
+> requests and errors are processed in input order with original token indices.
+> User-defined converter and validator interfaces remain deferred. Unsigned `+`
+> and floating-point underflow rules remain provisional (see [todo.md](todo.md)).
 
 `<clap/clap.h>` remains the umbrella header. Annotations, compile-time settings,
 and field metadata can also be included separately through `<clap/annotations.h>`,

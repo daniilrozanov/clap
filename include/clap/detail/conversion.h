@@ -2,18 +2,38 @@
 #define CLAP_DETAIL_CONVERSION_H
 
 #include <clap/argument.h>
+#include <clap/detail/schema.h>
 
 #include <charconv>
 #include <concepts>
 #include <cstddef>
 #include <locale>
+#include <meta>
 #include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <type_traits>
+#include <vector>
 
 namespace clap::detail {
+
+template <typename T>
+struct enum_entry {
+    static_text name;
+    T value;
+};
+
+// Store typed values, not reflected local declarations, in the retained lookup table.
+template <typename T>
+consteval auto enum_entries() {
+    std::vector<enum_entry<T>> result;
+    for (auto enumerator : std::meta::enumerators_of(^^T))
+        for (const auto &name : read_named_metadata(enumerator, annotation_kind::enum_name).names)
+            result.push_back({static_text{name}, std::meta::extract<T>(enumerator)});
+    return std::define_static_array(result);
+}
 
 // Decimal grammar only: classification must not depend on receiver type or numeric range.
 inline bool decimal_number(std::string_view text) {
@@ -110,8 +130,12 @@ std::optional<T> convert_value(std::string_view text) {
             return value;
     } else if constexpr (std::floating_point<T>) {
         return convert_floating<T>(text);
+    } else if constexpr (std::is_enum_v<T>) {
+        static constexpr auto entries = enum_entries<T>();
+        for (const auto &entry : entries)
+            if (text == entry.name.view())
+                return entry.value;
     }
-    // Enum text conversion is introduced in stage 10.
     return std::nullopt;
 }
 
