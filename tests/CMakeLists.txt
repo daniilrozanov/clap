@@ -9,6 +9,7 @@ clap_add_test(positional positional.cpp)
 clap_add_test(shortnames shortnames.cpp)
 clap_add_test(api "api.cpp;api_other.cpp")
 clap_add_test(schema schema.cpp)
+clap_add_test(example_support example_support.cpp)
 
 clap_add_test(parse_api_contract parse/argv/api_contract.cpp)
 clap_add_test(parse_initialization_base parse/argv/initialization_base.cpp)

@@ -58,6 +58,10 @@ restrictions, and [todo.md](todo.md) for remaining work and decisions. In partic
 
 ## Usage
 
+Eight buildable examples progress from basic fields to Git/Docker command
+subsets. See [examples/README.md](examples/README.md) for build instructions and
+an overview of each example. Enable them with `-DCLAP_BUILD_EXAMPLES=ON`.
+
 Each standalone example below uses its own argument schema and the default
 settings unless stated otherwise. Later fragments omit common includes and
 `main`. Commands use `app` as the executable; static help uses the declared or

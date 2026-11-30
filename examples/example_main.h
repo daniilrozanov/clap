@@ -1,0 +1,137 @@
+#ifndef CLAP_EXAMPLES_EXAMPLE_MAIN_H
+#define CLAP_EXAMPLES_EXAMPLE_MAIN_H
+
+#include <clap/parse.h>
+#include <clap/settings.h>
+
+#include <concepts>
+#include <cstddef>
+#include <format>
+#include <iostream>
+#include <meta>
+#include <optional>
+#include <ostream>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace example {
+
+// Use C++ enumerator identifiers, never clap::enum_name aliases. The first
+// declaration wins when several enumerators have the same underlying value.
+template <typename E, bool Enumerable = std::meta::is_enumerable_type(^^E)>
+    requires std::is_enum_v<E>
+constexpr std::string_view enum_to_string(E value) {
+    if constexpr (Enumerable) {
+        template for (constexpr auto enumerator :
+                      std::define_static_array(std::meta::enumerators_of(^^E))) {
+            if (value == [:enumerator:])
+                return std::meta::identifier_of(enumerator);
+        }
+    }
+    return "<unnamed>";
+}
+
+template <typename T, template <typename...> typename Template>
+inline constexpr bool is_specialization = false;
+
+template <template <typename...> typename Template, typename... Ts>
+inline constexpr bool is_specialization<Template<Ts...>, Template> = true;
+
+template <typename T>
+consteval std::string_view type_name() {
+    constexpr auto type = std::meta::dealias(^^T);
+    if constexpr (std::meta::has_identifier(type))
+        return std::meta::identifier_of(type);
+    else
+        return "(unnamed)";
+}
+
+inline void indent(std::ostream &out, std::size_t depth) {
+    for (std::size_t i = 0; i < depth; ++i)
+        out << "    ";
+}
+
+// Only inspect public aggregate fields. Standard wrappers are handled before
+// reflection, so their implementation details never appear in the output.
+template <typename T>
+void print_value(std::ostream &out, const T &value, std::size_t depth = 0) {
+    using U = std::remove_cvref_t<T>;
+    if constexpr (std::same_as<U, std::string> || std::same_as<U, std::string_view> ||
+                  std::same_as<U, char>) {
+        out << std::format("{:?}", value);
+    } else if constexpr (std::is_enum_v<U>) {
+        const auto name = enum_to_string(value);
+        out << type_name<U>() << "::" << name;
+        if (name == "<unnamed>")
+            out << '(' << std::format("{}", std::to_underlying(value)) << ')';
+    } else if constexpr (std::is_arithmetic_v<U>) {
+        out << std::format("{}", value);
+    } else if constexpr (std::same_as<U, std::monostate>) {
+        out << "monostate";
+    } else if constexpr (is_specialization<U, std::optional>) {
+        if (value)
+            print_value(out, *value, depth);
+        else
+            out << "nullopt";
+    } else if constexpr (is_specialization<U, std::variant>) {
+        std::visit([&](const auto &child) { print_value(out, child, depth); }, value);
+    } else if constexpr (is_specialization<U, std::vector>) {
+        out << '[';
+        bool first = true;
+        for (const auto &element : value) {
+            if (!first)
+                out << ", ";
+            first = false;
+            if constexpr (std::same_as<typename U::value_type, bool>)
+                print_value(out, static_cast<bool>(element), depth);
+            else
+                print_value(out, element, depth);
+        }
+        out << ']';
+    } else {
+        static_assert(std::is_aggregate_v<U>, "Example printer requires a supported value type");
+        out << type_name<U>() << " {\n";
+        template for (constexpr auto member :
+                      std::define_static_array(std::meta::nonstatic_data_members_of(
+                          ^^U, std::meta::access_context::current()))) {
+            indent(out, depth + 1);
+            out << '.' << std::meta::identifier_of(member) << " = ";
+            print_value(out, value.[:member:], depth + 1);
+            out << '\n';
+        }
+        indent(out, depth);
+        out << '}';
+    }
+}
+
+} // namespace example
+
+// Every executable has the same behavior: print parsed values or a diagnostic
+// to stdout, except that help/version outcomes print only their supplied text.
+template <typename Args, clap::settings Options = clap::settings{}>
+int example_main(int argc, const char *const *argv) {
+    const auto result = clap::parse<Args, Options>(argc, argv);
+    if (!result) {
+        std::cout << "error = ";
+        example::print_value(std::cout, result.error());
+        std::cout << '\n';
+        return 2;
+    }
+    if (const auto *help = std::get_if<clap::help_request>(&*result)) {
+        std::cout << help->text;
+        return 0;
+    }
+    if (const auto *version = std::get_if<clap::version_request>(&*result)) {
+        std::cout << version->text << '\n';
+        return 0;
+    }
+    example::print_value(std::cout, std::get<Args>(*result));
+    std::cout << '\n';
+    return 0;
+}
+
+#endif
