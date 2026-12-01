@@ -37,7 +37,7 @@ argument fields gives you defaults, required-argument checks, type conversion,
 errors, and `--help`.
 
 ```sh
-./build/examples/01_basic input.txt -j8 --format Json -nvv -o report.txt
+./build/examples/01_basic input.txt -j8 --format json -nvv -o report.txt
 ```
 
 ### `02_aliases` — Shortcuts and presets

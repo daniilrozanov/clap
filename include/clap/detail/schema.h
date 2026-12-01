@@ -34,6 +34,14 @@ consteval std::string_view declaration_identifier(std::meta::info declaration) {
     return {};
 }
 
+// Infer command and enumerator text from identifiers in kebab-case, like implicit long names.
+consteval std::string inferred_name(std::meta::info declaration, annotation_kind name_kind) {
+    const auto identifier = declaration_identifier(declaration);
+    if (name_kind == annotation_kind::command_name || name_kind == annotation_kind::enum_name)
+        return to_kebab_case(identifier);
+    return std::string(identifier);
+}
+
 // Collect command or enumerator aliases and descriptions using inference/replacement rules.
 // Preserve declaration order and reject invalid command names or duplicate aliases.
 consteval named_metadata read_named_metadata(std::meta::info declaration,
@@ -45,19 +53,14 @@ consteval named_metadata read_named_metadata(std::meta::info declaration,
             result.description = a.text.view();
         } else if (a.kind == name_kind) {
             explicit_names = true;
-            result.names.push_back(a.inferred
-                                       ? name_kind == annotation_kind::command_name
-                                             ? to_kebab_case(declaration_identifier(declaration))
-                                             : std::string(declaration_identifier(declaration))
-                                       : std::string(a.text.view()));
+            result.names.push_back(a.inferred ? inferred_name(declaration, name_kind)
+                                              : std::string(a.text.view()));
         } else {
             reject("clap: annotation is not applicable to this declaration", declaration);
         }
     }
     if (!explicit_names)
-        result.names.push_back(name_kind == annotation_kind::command_name
-                                   ? to_kebab_case(declaration_identifier(declaration))
-                                   : std::string(declaration_identifier(declaration)));
+        result.names.push_back(inferred_name(declaration, name_kind));
     for (std::size_t i = 0; i < result.names.size(); ++i) {
         if (name_kind == annotation_kind::command_name && !valid_long_name(result.names[i]))
             reject("clap: invalid command name", declaration);

@@ -63,8 +63,13 @@ TEST_CASE("help text survives result and input destruction", "[parse][stage16][h
 TEST_CASE("help describes enum choices and labels only value-taking aliases",
           "[parse][stage16][help]") {
     enum class Format {
-        Json[[ = clap::enum_name("application/json"), = clap::description("JSON document") ]],
-        Text[[ = clap::enum_name("plain"), = clap::description("Plain document") ]]
+        Json[[
+            = clap::enum_name, = clap::enum_name("application/json"),
+            = clap::description("JSON document")
+        ]],
+        Text[[
+            = clap::enum_name, = clap::enum_name("plain"), = clap::description("Plain document")
+        ]]
     };
     struct Args {
         [[
@@ -77,5 +82,8 @@ TEST_CASE("help describes enum choices and labels only value-taking aliases",
     for (auto fragment : {"application/json", "JSON document", "plain", "Plain document",
                           "--format FORMAT", "--json"})
         CHECK(text->find(fragment) != std::string_view::npos);
+    CHECK(
+        text->find("Choices: json application/json (JSON document) text plain (Plain document)") !=
+        std::string_view::npos);
     CHECK(text->find("--json FORMAT") == std::string_view::npos);
 }

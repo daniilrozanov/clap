@@ -7,7 +7,7 @@
 
 // No file is opened: these examples only print the resulting argument values.
 // 01_basic input.txt
-// 01_basic input.txt -j 8 --offset=-3 -r1.5 -d : --format Json -nvvo report.txt
+// 01_basic input.txt -j 8 --offset=-3 -r1.5 -d : --format json -nvvo report.txt
 // 01_basic input.txt --jobs invalid
 // 01_basic --help
 
@@ -30,7 +30,7 @@ struct[[= clap::command_name("basic")]] Basic {
     [[ = clap::short_arg('d'), = clap::long_arg ]] char delimiter = ',';
 
     [[ = clap::short_arg('f'), = clap::long_arg ]] Format format =
-        Format::Text; // Exact enumerator names: Text, Json, Yaml.
+        Format::Text; // Inferred enumerator names: text, json, yaml.
 
     [[ = clap::short_arg('n'),
        = clap::long_arg ]] bool dryRun; // --dry-run assigns true; absence produces false.

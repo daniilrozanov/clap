@@ -181,6 +181,8 @@ clap_add_test(compile_fail_enum_4 compile/fail_enum_4.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate enum alias")
 clap_add_test(compile_fail_enum_5 compile/fail_enum_5.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate enum alias")
+clap_add_test(compile_fail_enum_6 compile/fail_enum_6.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate enum alias")
 clap_add_test(compile_fail_member_2 compile/fail_member_2.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: unsupported member type")
 clap_add_test(compile_fail_member_3 compile/fail_member_3.cpp COMPILE_ONLY

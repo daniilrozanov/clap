@@ -15,9 +15,9 @@
 // 08_docker run --help                     # Help before the image.
 
 enum class PullPolicy {
-    Always[[= clap::enum_name("always")]],
-    Missing[[= clap::enum_name("missing")]],
-    Never[[= clap::enum_name("never")]]
+    Always,
+    Missing,
+    Never
 };
 
 struct Run {

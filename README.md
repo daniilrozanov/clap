@@ -299,10 +299,10 @@ underlying type is signed/unsigned `char`.
 ```cpp
 enum class Format {
     Text,
-    Json [[=clap::enum_name("json"),
+    Json [[=clap::enum_name,
            =clap::enum_name("application/json"),
            =clap::description("JSON output.")]],
-    Yaml [[=clap::enum_name, =clap::enum_name("yaml")]]
+    Yaml
 };
 
 struct Args {
@@ -321,17 +321,18 @@ struct Args {
 | `app --fast` | `speed=3`, `format=Text` |
 | `app --slow --format application/json` | `speed=1`, `format=Json` |
 | `app --fast --yaml --json` | `speed=3`, `format=Json` |
-| `app --fast --format Yaml` | `speed=3`, `format=Yaml` |
-| `app --fast --format yaml` | Same result |
-| `app --fast --format Json` | Invalid value: explicit aliases replaced `Json` |
+| `app --fast --format yaml` | `speed=3`, `format=Yaml` |
+| `app --fast --format json` | `speed=3`, `format=Json` |
+| `app --fast --format Yaml` | Invalid value: the inferred name is `yaml` |
 | `app --json` | Missing required `speed` |
 
 `speed` is required even though its names take no values: at least one must set
 the field. No cross-field alternative-group feature is involved.
 
-An unannotated enumerator keeps its exact identifier. Explicit `enum_name`
-annotations replace it; a bare `enum_name` includes the identifier as an alias.
-Enum constants in `long_arg` are C++ values, independent of these text aliases.
+An unannotated enumerator uses its identifier in kebab-case, like an implicit
+long name: `VeryVerbose` becomes `very-verbose`. Explicit `enum_name` annotations
+replace the inferred name; a bare `enum_name` includes it as an alias. Enum
+constants in `long_arg` are C++ values, independent of these text aliases.
 
 Constant compatibility is checked at compile time. For example, integer `3`
 fits `unsigned`, while `-1` does not. `bool` requires `true`/`false`, enums

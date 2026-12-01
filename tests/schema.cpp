@@ -23,8 +23,8 @@ consteval bool schema_accepts() {
 
 enum class Format {
     Text,
-    Json[[ = clap::enum_name("json"), = clap::enum_name("application/json") ]],
-    Yaml[[ = clap::enum_name, = clap::enum_name("yaml"), = clap::description("YAML output.") ]]
+    Json[[ = clap::enum_name, = clap::enum_name("application/json") ]],
+    Yaml[[= clap::description("YAML output.")]]
 };
 
 // clang-format off
@@ -549,12 +549,61 @@ TEST_CASE("command and enumerator aliases replace inference unless requested",
             ^^Format::Yaml, clap::detail::annotation_kind::enum_name);
         return command.names == std::vector<std::string>{"remove", "rm"} &&
                json.names == std::vector<std::string>{"json", "application/json"} &&
-               yaml.names == std::vector<std::string>{"Yaml", "yaml"};
+               yaml.names == std::vector<std::string>{"yaml"};
     }();
     CHECK(names);
     CHECK_FALSE(schema_accepts<DuplicateCommands>());
     CHECK_FALSE(schema_accepts<EmptyName>());
     CHECK_FALSE(schema_accepts<EnumField>());
+}
+
+TEST_CASE("enumerator names infer kebab-case and apply replacement rules",
+          "[schema][enum][names]") {
+    // clang-format off
+    enum class Implicit {
+        VeryVerbose,
+        HTTPServer,
+        __number_of_lines,
+        oneTwoTHREE
+    };
+    enum class Replacement {
+        First [[=clap::enum_name("one")]],
+        Second [[=clap::enum_name, =clap::enum_name("two")]]
+    };
+    enum class Duplicate {
+        SomeValue,
+        some_value
+    };
+    enum class DuplicateWithRenamed {
+        SomeValue,
+        AnotherValue [[=clap::enum_name("some-value")]],
+    };
+    struct ImplicitField { Implicit value; };
+    struct ReplacementField { Replacement value; };
+    struct DuplicateField { Duplicate value; };
+    struct DuplicateFieldWithRenamed { DuplicateWithRenamed value; };
+    // clang-format on
+    constexpr bool names = [] consteval {
+        using clap::detail::annotation_kind;
+        using clap::detail::read_named_metadata;
+        return read_named_metadata(^^Implicit::VeryVerbose, annotation_kind::enum_name).names ==
+                   std::vector<std::string>{"very-verbose"} &&
+               read_named_metadata(^^Implicit::HTTPServer, annotation_kind::enum_name).names ==
+                   std::vector<std::string>{"http-server"} &&
+               read_named_metadata(^^Implicit::__number_of_lines, annotation_kind::enum_name)
+                       .names == std::vector<std::string>{"number-of-lines"} &&
+               read_named_metadata(^^Implicit::oneTwoTHREE, annotation_kind::enum_name).names ==
+                   std::vector<std::string>{"one-two-three"} &&
+               read_named_metadata(^^Replacement::First, annotation_kind::enum_name).names ==
+                   std::vector<std::string>{"one"} &&
+               read_named_metadata(^^Replacement::Second, annotation_kind::enum_name).names ==
+                   std::vector<std::string>{"second", "two"};
+    }();
+    CHECK(names);
+    CHECK(schema_accepts<ImplicitField>());
+    CHECK(schema_accepts<ReplacementField>());
+    CHECK_FALSE(schema_accepts<DuplicateField>());
+    CHECK_FALSE(schema_accepts<DuplicateFieldWithRenamed>());
 }
 
 TEST_CASE("command names use the long-name alphabet but enum text does not", "[schema][names]") {

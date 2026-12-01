@@ -13,8 +13,8 @@ against independent expectations, including original error indices.
 rows and template instantiations. An argv/span pair counts as two inputs.
 These are neither assertion counts nor CTest test counts.
 
-Verified in the Nix GCC 16.2 development environment: **894 / 894 runtime inputs**
-pass. The full project has **400 passing CTest tests**, with none disabled.
+Verified in the Nix GCC 16.2 development environment: **905 / 905 runtime inputs**
+pass. The full project has **405 passing CTest tests**, with none disabled.
 This includes declaration, metadata and compile-only tests outside this registry.
 
 The implementation follow-up adds **13 test cases / 127 parse inputs** to the
@@ -36,7 +36,7 @@ already cover the reflection issues encountered during implementation.
 | 07 | Mixed positional and named routing | 46 / 46 ✅ |
 | 08 | Presence, defaults and optional receivers | 78 / 78 ✅ |
 | 09 | Positional and named collections | 83 / 83 ✅ |
-| 10 | Enum conversion | 25 / 25 ✅ |
+| 10 | Enum conversion | 36 / 36 ✅ |
 | 11 | Constant actions | 47 / 47 ✅ |
 | 12 | Counters and overflow | 41 / 41 ✅ |
 | 13 | Repetition and negative-name policies | 49 / 49 ✅ |
@@ -45,7 +45,7 @@ already cover the reflection issues encountered during implementation.
 | 16 | Root help, version and terminal ordering | 58 / 58 ✅ |
 | 17 | Command selection, scope, nesting and interactions | 68 / 68 ✅ |
 | 18 | Integration workflows | 5 / 5 ✅ |
-| **Total** | | **894 / 894 ✅** |
+| **Total** | | **905 / 905 ✅** |
 
 ## Cases
 
@@ -129,8 +129,8 @@ Paths are relative to this directory. Section references refer to
 | 09 / 2.2, 6.4 | argv/collections_named.cpp | named collection supports permitted builtin elements | 30 / 30 ✅ |
 | 09 / 2.2, 11.1 | argv/collections_named.cpp | collection strings survive input destruction | 1 / 1 ✅ |
 | 09 / 6.4, 7, 11.1–11.2 | span/collections.cpp | span collections share allocation and default replacement | 6 / 6 ✅ |
-| 10 / 5.4 | argv/conversion_enum.cpp | enum aliases replace or retain identifiers explicitly | 5 / 5 ✅ |
-| 10 / 5.4 | argv/conversion_enum.cpp | enum lookup is exact and not numeric | 3 / 3 ✅ |
+| 10 / 5.4 | argv/conversion_enum.cpp | enum names infer kebab-case and explicit aliases extend or replace them | 12 / 12 ✅ |
+| 10 / 5.4 | argv/conversion_enum.cpp | enum lookup is exact and not numeric | 7 / 7 ✅ |
 | 10 / 5.4 | argv/conversion_enum.cpp | distinct enumerators may share an underlying value | 2 / 2 ✅ |
 | 10 / 2.2, 5.4 | argv/conversion_enum.cpp | enum conversion works with each receiver shape | 6 / 6 ✅ |
 | 10 / 5.1, 5.4 | argv/conversion_enum.cpp | enum errors are not rerouted or repaired by later assignments | 2 / 2 ✅ |

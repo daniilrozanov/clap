@@ -366,7 +366,8 @@ forms. Named Boolean fields instead use the zero-value actions in Section 6.2.
 
 ## 5.4 Enums and User-Defined Values
 
-Enums match exact enumerator identifiers by default, case-sensitively:
+Enums match enumerator text aliases exactly and case-sensitively. By default an
+enumerator alias is its identifier in kebab-case, like an implicit long name:
 
 ```cpp
 enum class LogLevel { Error, Info, VeryVerbose };
@@ -377,24 +378,24 @@ struct Args {
 };
 ```
 
-`app --level VeryVerbose` selects `LogLevel::VeryVerbose`. Underlying integers
+`app --level very-verbose` selects `LogLevel::VeryVerbose`. Underlying integers
 are not automatic text alternatives. Customize enumerators with `enum_name`:
 
 ```cpp
 enum class Format {
     Text,
-    Json [[=clap::enum_name("json"),
+    Json [[=clap::enum_name,
            =clap::enum_name("application/json"),
            =clap::description("JSON output.")]],
-    Yaml [[=clap::enum_name, =clap::enum_name("yaml")]]
+    Yaml
 };
 ```
 
-Explicit aliases replace the identifier; a bare `enum_name` includes it. The
-example accepts `Text`, `json`, `application/json`, `Yaml`, and `yaml`, but not
-`Json`. Duplicate text aliases within an enum are schema errors, even if their
-underlying values coincide. Aliases are values, not option names, so the option
-alphabet does not restrict them.
+Explicit aliases replace the inferred name; a bare `enum_name` includes it. The
+example accepts `text`, `json`, `application/json`, and `yaml`, but not `Text`,
+`Json`, or `Yaml`. Duplicate text aliases within an enum are schema errors, even
+if their underlying values coincide. Aliases are values, not option names, so
+the option alphabet does not restrict them.
 
 User conversion remains intended to consume one complete value and produce an
 object or error, without consuming other tokens or selecting a different field.
@@ -430,16 +431,16 @@ struct Args {
 | Invocation | Result |
 | --- | --- |
 | `app` | `Format::Text` |
-| `app --format Json` | `Format::Json` |
+| `app --format json` | `Format::Json` |
 | `app --json --yaml` | `Format::Yaml` |
-| `app --yaml --format Text` | `Format::Text` |
+| `app --yaml --format text` | `Format::Text` |
 
 Consumption is fixed per spelling: one for `--format`, zero for `--json` and
 `--yaml`. `--json=false` is an error. Without a default, an ordinary single field
 remains required even if all its spellings assign constants.
 
 Constant actions on collections are forbidden. A `vector<Format>` receives
-elements through occurrences such as `--format Text --format Json`, not through
+elements through occurrences such as `--format text --format json`, not through
 zero-value `--json` actions.
 
 The second argument of `long_arg(name, constant)` or `short_arg(name, constant)`

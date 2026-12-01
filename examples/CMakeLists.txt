@@ -39,7 +39,7 @@ clap_example_check(basic_defaults 01_basic 0
     input.txt)
 clap_example_check(basic_values 01_basic 0
     "\\.offset = -3.*\\.ratio = 1.5.*\\.delimiter = ':'.*\\.format = Format::Json.*\\.dryRun = true.*\\.verbose = 2.*\\.output = \"report.txt\""
-    input.txt -j 8 --offset=-3 -r1.5 -d : --format Json -nvvo report.txt)
+    input.txt -j 8 --offset=-3 -r1.5 -d : --format json -nvvo report.txt)
 clap_example_check(basic_error 01_basic 2
     "error = parse_error .*parse_errc::invalid_value.*\\.argument_index = 3"
     input.txt --jobs invalid)

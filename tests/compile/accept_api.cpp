@@ -2,7 +2,7 @@
 
 enum class Format {
     Text,
-    Json[[ = clap::enum_name("json"), = clap::description("JSON output.") ]]
+    Json[[= clap::description("JSON output.")]]
 };
 
 // clang-format off

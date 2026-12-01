@@ -4,8 +4,8 @@
 enum class Format {
     Text = 1,
     Plain = 1,
-    Lower [[=clap::enum_name("text")]] = 1,
-    Json [[=clap::enum_name("json")]] = 2,
+    Lower [[=clap::enum_name("low")]] = 1,
+    Json = 2,
     Usage [[=clap::enum_name("help")]] = 3,
 };
 enum class Encoding {

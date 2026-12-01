@@ -14,8 +14,8 @@
 // 06_help_and_version --unknown --usage    # Earlier error is not hidden.
 
 enum class Format {
-    Text[[ = clap::enum_name("text"), = clap::description("Human-readable text.") ]],
-    Json[[ = clap::enum_name("json"), = clap::description("Machine-readable JSON.") ]]
+    Text[[= clap::description("Human-readable text.")]],
+    Json[[= clap::description("Machine-readable JSON.")]]
 };
 
 struct[[

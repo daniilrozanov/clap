@@ -4,7 +4,7 @@
 namespace {
 enum class Format {
     Text,
-    Json[[= clap::enum_name("json")]]
+    Json
 };
 struct Args {
     [[= clap::long_arg]] std::optional<Format> format;

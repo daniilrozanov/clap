@@ -11,9 +11,9 @@
 // 02_aliases --json=false                  # Error: constants take no value.
 
 enum class Format {
-    Text[[= clap::enum_name("text")]],
-    Json[[ = clap::enum_name, = clap::enum_name("json"), = clap::enum_name("application/json") ]],
-    Yaml[[= clap::enum_name("yaml")]]
+    Text,
+    Json[[ = clap::enum_name, = clap::enum_name("application/json") ]],
+    Yaml
 };
 
 constexpr clap::settings options{.negative_names = true};

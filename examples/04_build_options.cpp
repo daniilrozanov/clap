@@ -12,9 +12,9 @@
 // 04_build_options main.cpp --include a b                # b is not another include.
 
 enum class Warning {
-    All[[= clap::enum_name("all")]],
-    Extra[[= clap::enum_name("extra")]],
-    Pedantic[[= clap::enum_name("pedantic")]]
+    All,
+    Extra,
+    Pedantic
 };
 
 constexpr clap::settings options{.on_repeat = clap::repeat_policy::error};
