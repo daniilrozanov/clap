@@ -17,19 +17,19 @@ direnv allow .
 Configure a Debug build with tests and `compile_commands.json`.
 
 ```sh
-cmake -S . -B build/dev -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCLAP_BUILD_TESTS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCLAP_BUILD_TESTS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 ```
 
 Build the project and tests.
 
 ```sh
-cmake --build build/dev
+cmake --build build
 ```
 
 Install into a local prefix.
 
 ```sh
-cmake --install build/dev --prefix build/install
+cmake --install build --prefix build/install
 ```
 
 ### Build without tests
@@ -59,13 +59,13 @@ nix build .#default
 Run all tests.
 
 ```sh
-ctest --test-dir build/dev --output-on-failure
+ctest --test-dir build --output-on-failure
 ```
 
 Run one test.
 
 ```sh
-ctest --test-dir build/dev -R "longnames" --output-on-failure
+ctest --test-dir build -R "longnames" --output-on-failure
 ```
 
 Build the package and run the tests through Nix for the current aarch64 system.

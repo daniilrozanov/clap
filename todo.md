@@ -118,6 +118,6 @@ not implicit extension points.
 имён, длинные строки, дубликаты и недопустимые символы.
 
 ```sh
-cmake --build build/dev --target longnames
-ctest --test-dir build/dev -R "longnames::" --output-on-failure
+cmake --build build --target longnames
+ctest --test-dir build -R "longnames::" --output-on-failure
 ```

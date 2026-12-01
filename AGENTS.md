@@ -8,10 +8,10 @@ to be outside nix configuration, including build tools.
 - Toolchain: CMake >= 3.30, Ninja, a compiler with
   C++26 and module support (recent Clang, GCC)
 - Run commands inside the flake dev shell (`nix develop`, or your direnv setup).
-- Configure: `cmake -S . -B build/dev -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON`
-- Build: `cmake --build build/dev`
-- All tests (headers): `ctest --test-dir build/dev --output-on-failure`
-- One test: `ctest --test-dir build/dev -R "clap_checks::argument annotation inference" --output-on-failure`
+- Configure: `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON`
+- Build: `cmake --build build`
+- All tests (headers): `ctest --test-dir build --output-on-failure`
+- One test: `ctest --test-dir build -R "checks::argument annotation inference" --output-on-failure`
 - Never edit `build/` by hand; delete it to rebuild from scratch.
 
 # Layout
@@ -33,7 +33,7 @@ to be outside nix configuration, including build tools.
 - New public headers are installed by `install(DIRECTORY include/ ...)`; do not add per-file lists.
 - Every new test file must be registered with `clap_add_test(<name>)` in `tests/CMakeLists.txt`.
 - Do not touch `build/`, `vendor/`, or any `*.generated.*` file.
-- The dev build (`build/dev`) uses `-Wall -Wextra -Wpedantic`; `-Werror` is opt-in via `CLAP_WERROR=ON` (currently blocked by a warning in `clap.h`). Fix warnings; do not silence them without a comment.
+- The development build (`build`) uses `-Wall -Wextra -Wpedantic`; `-Werror` is opt-in via `CLAP_WERROR=ON` (currently blocked by a warning in `clap.h`). Fix warnings; do not silence them without a comment.
 - Module code must build on Clang, GCC, and MSVC without extensions. If a construct is
   unsupported, disable the module target for that compiler — never fork the header API.
 - Prefer `std::` and existing helpers from `clap/detail/` over new dependencies. A new dependency requires updating `README.md` and `flake.nix`.
@@ -45,5 +45,5 @@ to be outside nix configuration, including build tools.
 - Use Catch2 `REQUIRE`/`CHECK`; `assert` is compiled out in Release.
 
 # Done
-`cmake --build build/dev && ctest --test-dir build/dev --output-on-failure` passes, and
+`cmake --build build && ctest --test-dir build --output-on-failure` passes, and
 `clang-format --dry-run --Werror $(git diff --name-only -- '*.cpp' '*.cppm' '*.h' '*.hpp')` is clean.

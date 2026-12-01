@@ -7,7 +7,7 @@
 #include <variant>
 #include <vector>
 
-// Parsing-only subset, not a Docker client. Nothing connects to a daemon.
+// Parsing-only subset, not a Docker client.
 // 08_docker ps -aq --filter status=exited
 // 08_docker build -t demo:latest -t demo:v1 --build-arg MODE=release .
 // 08_docker run --rm -it -h demo -e MODE=test -p 8080:80 --pull never alpine sh -c "echo hi"
