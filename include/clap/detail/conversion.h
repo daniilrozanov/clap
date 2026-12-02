@@ -65,9 +65,7 @@ inline bool decimal_number(std::string_view text) {
     return i == text.size();
 }
 
-inline bool negative_number(std::string_view text) {
-    return text.starts_with('-') && decimal_number(text);
-}
+inline bool negative_number(std::string_view text) { return text.starts_with('-') && decimal_number(text); }
 
 inline bool ascii_equal_folded(std::string_view text, std::string_view expected) {
     if (text.size() != expected.size())
@@ -86,8 +84,7 @@ std::optional<T> convert_floating(std::string_view text) {
     if (text.front() == '+')
         text.remove_prefix(1);
     T value{};
-    const auto result =
-        std::from_chars(text.data(), text.data() + text.size(), value, std::chars_format::general);
+    const auto result = std::from_chars(text.data(), text.data() + text.size(), value, std::chars_format::general);
     if (result.ec == std::errc{} && result.ptr == text.data() + text.size())
         return value;
     if (result.ec == std::errc::result_out_of_range) {

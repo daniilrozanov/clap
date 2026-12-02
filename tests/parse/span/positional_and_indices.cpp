@@ -18,8 +18,6 @@ TEST_CASE("span starts parsing at the first supplied token", "[parse][stage03][s
 
 TEST_CASE("span positional errors adjust indices but retain context", "[parse][stage03][span]") {
     parse_test::equivalent_error<Args>({"app", "bad"}, clap::parse_errc::invalid_value, 1, "value");
-    parse_test::equivalent_error<Args>({"app"}, clap::parse_errc::missing_required_argument,
-                                       std::nullopt, "value");
-    parse_test::equivalent_error<Args>({"app", "1", "extra"}, clap::parse_errc::unexpected_argument,
-                                       2, "extra");
+    parse_test::equivalent_error<Args>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "value");
+    parse_test::equivalent_error<Args>({"app", "1", "extra"}, clap::parse_errc::unexpected_argument, 2, "extra");
 }

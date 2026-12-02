@@ -4,8 +4,7 @@
 #include <vector>
 namespace {
 struct Args {
-    [[ = clap::long_arg("include"), = clap::long_arg("inc") ]] std::vector<std::string> include = {
-        "default"};
+    [[ = clap::long_arg("include"), = clap::long_arg("inc") ]] std::vector<std::string> include = {"default"};
     bool operator==(const Args &) const = default;
 };
 } // namespace
@@ -16,12 +15,10 @@ TEST_CASE("named collections replace defaults then accumulate", "[parse][stage09
     parse_test::success(Args{{"a,b"}}, {"app", "--include", "a,b"});
 }
 TEST_CASE("named collections consume one value", "[parse][stage09][collection]") {
-    parse_test::error<Args>({"app", "--include", "a", "extra"},
-                            clap::parse_errc::unexpected_argument, 3, "extra");
+    parse_test::error<Args>({"app", "--include", "a", "extra"}, clap::parse_errc::unexpected_argument, 3, "extra");
 }
 
-TEST_CASE("named collection conversion stops on the first bad element",
-          "[parse][stage09][collection]") {
+TEST_CASE("named collection conversion stops on the first bad element", "[parse][stage09][collection]") {
     struct Integers {
         [[= clap::long_arg]] std::vector<int> values = {4, 5};
     };
@@ -29,10 +26,9 @@ TEST_CASE("named collection conversion stops on the first bad element",
                                 clap::parse_errc::invalid_value, 4, "values");
 }
 
-TEMPLATE_TEST_CASE("named collection supports permitted builtin elements",
-                   "[parse][stage09][collection]", short, unsigned short, int, unsigned, long,
-                   unsigned long, long long, unsigned long long, signed char, unsigned char, float,
-                   double, long double, char, std::string) {
+TEMPLATE_TEST_CASE("named collection supports permitted builtin elements", "[parse][stage09][collection]", short,
+                   unsigned short, int, unsigned, long, unsigned long, long long, unsigned long long, signed char,
+                   unsigned char, float, double, long double, char, std::string) {
     using T = TestType;
     struct Collection {
         [[= clap::long_arg]] std::vector<T> values;

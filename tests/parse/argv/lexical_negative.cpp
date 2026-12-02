@@ -15,11 +15,9 @@ TEST_CASE("negative decimals route to positional receivers", "[parse][stage03][l
         parse_test::success(Text{text}, {"app", text});
     }
 }
-TEST_CASE("negative numeric classification does not retry conversion",
-          "[parse][stage03][lexical]") {
+TEST_CASE("negative numeric classification does not retry conversion", "[parse][stage03][lexical]") {
     parse_test::error<Number>({"app", "-1e3"}, clap::parse_errc::invalid_value, 1, "value");
-    parse_test::error<Number>({"app", "-9999999999999999999999999"},
-                              clap::parse_errc::invalid_value, 1, "value");
+    parse_test::error<Number>({"app", "-9999999999999999999999999"}, clap::parse_errc::invalid_value, 1, "value");
 }
 
 TEST_CASE("malformed negative tokens have no positional fallback", "[parse][stage03][lexical]") {

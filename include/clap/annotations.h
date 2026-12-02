@@ -25,8 +25,7 @@ struct static_text {
     constexpr static_text() = default;
 
     // Promote text to static storage so reflected annotations and NTTPs never borrow input data.
-    consteval static_text(std::string_view value)
-        : data(std::define_static_string(value)), size(value.size()) {}
+    consteval static_text(std::string_view value) : data(std::define_static_string(value)), size(value.size()) {}
 
     constexpr std::string_view view() const { return data ? std::string_view{data, size} : ""; }
 };
@@ -61,8 +60,7 @@ struct annotation {
 template <typename T>
 consteval std::meta::info reflect_action_constant(const T &value) {
     if constexpr (std::is_array_v<T> && std::same_as<std::remove_extent_t<T>, char>)
-        return std::meta::reflect_constant(
-            static_text{std::string_view{value, std::extent_v<T> - 1}});
+        return std::meta::reflect_constant(static_text{std::string_view{value, std::extent_v<T> - 1}});
     else if constexpr (std::convertible_to<const T &, std::string_view>)
         return std::meta::reflect_constant(static_text{std::string_view{value}});
     else
@@ -107,8 +105,7 @@ struct name_factory {
     consteval annotation operator()(std::string_view name, const T &value) const
         requires(Kind == annotation_kind::long_name)
     {
-        return {
-            .kind = Kind, .text = static_text{name}, .constant = reflect_action_constant(value)};
+        return {.kind = Kind, .text = static_text{name}, .constant = reflect_action_constant(value)};
     }
 
     // Preserve the full literal spelling when creating a constant-assigning long alias.
@@ -124,9 +121,7 @@ struct name_factory {
 template <annotation_kind Kind>
 struct text_factory {
     // Store description or placeholder text in stable compile-time storage.
-    consteval annotation operator()(std::string_view value) const {
-        return {.kind = Kind, .text = static_text{value}};
-    }
+    consteval annotation operator()(std::string_view value) const { return {.kind = Kind, .text = static_text{value}}; }
     // Preserve the complete literal, including embedded nulls, in textual annotations.
     template <std::size_t N>
     consteval annotation operator()(const char (&value)[N]) const {
@@ -151,9 +146,7 @@ struct negative_factory {
 };
 
 // Raise a compile-time schema-validation error associated with the offending declaration.
-consteval void reject(std::string_view message, std::meta::info where) {
-    throw std::meta::exception(message, where);
-}
+consteval void reject(std::string_view message, std::meta::info where) { throw std::meta::exception(message, where); }
 
 } // namespace detail
 

@@ -32,9 +32,7 @@ struct[[= clap::command_name("build-options")]] BuildOptions {
     [[= clap::long_arg]] std::vector<int> priority; // --priority -2 --priority 5
 
     // Field overrides beat global policy; accumulation above is not repetition.
-    [[
-        = clap::short_arg('j'), = clap::long_arg, = clap::on_repeat(clap::repeat_policy::last_wins)
-    ]] unsigned jobs = 4;
+    [[ = clap::short_arg('j'), = clap::long_arg, = clap::on_repeat(clap::repeat_policy::last_wins) ]] unsigned jobs = 4;
 
     [[ = clap::short_arg('o'), = clap::long_arg ]] std::string output = "a.out";
 };

@@ -7,8 +7,7 @@ struct Args {
 };
 constexpr clap::settings options{.version = "span version"};
 } // namespace
-TEST_CASE("span help has the same content and independent input lifetime",
-          "[parse][stage16][span]") {
+TEST_CASE("span help has the same content and independent input lifetime", "[parse][stage16][span]") {
     auto argv_text = parse_test::help<Args>({"app", "--help"});
     auto result = [] {
         std::string request = "--help";
@@ -32,6 +31,5 @@ TEST_CASE("span version owns application text", "[parse][stage16][span]") {
     CHECK(std::get<clap::version_request>(*result).text == "span version");
 }
 TEST_CASE("span terminal requests do not hide earlier errors", "[parse][stage16][span]") {
-    parse_test::equivalent_error<Args>({"app", "--unknown", "--help"},
-                                       clap::parse_errc::unknown_option, 1, "unknown");
+    parse_test::equivalent_error<Args>({"app", "--unknown", "--help"}, clap::parse_errc::unknown_option, 1, "unknown");
 }

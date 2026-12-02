@@ -15,13 +15,11 @@
 namespace clap::detail {
 
 consteval static_text canonical_name(std::meta::info type) {
-    return static_text{
-        read_named_metadata(std::meta::dealias(type), annotation_kind::command_name).names.front()};
+    return static_text{read_named_metadata(std::meta::dealias(type), annotation_kind::command_name).names.front()};
 }
 
 consteval static_text child_path(static_text parent, std::meta::info child) {
-    return static_text{std::string(parent.view()) + " " +
-                       std::string(canonical_name(child).view())};
+    return static_text{std::string(parent.view()) + " " + std::string(canonical_name(child).view())};
 }
 
 consteval std::string option_spelling(const argument::binding &name, const argument &field) {
@@ -32,8 +30,7 @@ consteval std::string option_spelling(const argument::binding &name, const argum
 }
 
 consteval std::string field_usage(const argument &field) {
-    auto text = field.kind == argument::Kind::Named ? option_spelling(field.names.front(), field)
-                                                    : field.value_name;
+    auto text = field.kind == argument::Kind::Named ? option_spelling(field.names.front(), field) : field.value_name;
     if (field.appearance == argument::Appearance::Multiple)
         text += "...";
     if (field.requirement == argument::Requirement::Optional)
@@ -63,15 +60,13 @@ consteval void append_field_details(std::string &text, const argument &field) {
     }
 }
 
-consteval void append_builtin_help(std::string &text, builtin_names names,
-                                   std::string_view description) {
+consteval void append_builtin_help(std::string &text, builtin_names names, std::string_view description) {
     text += "  ";
     for (std::size_t i = 0; i < names.size; ++i) {
         if (i)
             text += ", ";
         const auto &name = names.data[i];
-        text += name.is_short ? "-" + std::string(1, name.short_name)
-                              : "--" + std::string(name.long_name.view());
+        text += name.is_short ? "-" + std::string(1, name.short_name) : "--" + std::string(name.long_name.view());
     }
     text += "  ";
     text += description;
@@ -79,8 +74,7 @@ consteval void append_builtin_help(std::string &text, builtin_names names,
 }
 
 // Generate only schema-derived text; member initializers are never evaluated here.
-consteval static_text make_help(std::meta::info type, settings options, static_text path,
-                                bool root) {
+consteval static_text make_help(std::meta::info type, settings options, static_text path, bool root) {
     const auto metadata = read_named_metadata(type, annotation_kind::command_name);
     const auto fields = collect_schema_fields(type, options);
     std::string text = "Usage: " + std::string(path.view());
@@ -107,13 +101,11 @@ consteval static_text make_help(std::meta::info type, settings options, static_t
             append_field_details(positions, field);
         }
         if (field.kind == argument::Kind::Selector) {
-            for (auto child : std::meta::template_arguments_of(
-                     std::meta::dealias(std::meta::type_of(field.member)))) {
+            for (auto child : std::meta::template_arguments_of(std::meta::dealias(std::meta::type_of(field.member)))) {
                 child = std::meta::dealias(child);
                 if (child == ^^std::monostate)
                     continue;
-                const auto child_metadata =
-                    read_named_metadata(child, annotation_kind::command_name);
+                const auto child_metadata = read_named_metadata(child, annotation_kind::command_name);
                 commands += "  ";
                 bool first = true;
                 for (const auto &name : child_metadata.names) {

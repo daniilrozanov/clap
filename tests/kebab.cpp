@@ -21,8 +21,7 @@ TEST_CASE("to_kebab_case converts identifiers", "[kebab]") {
     }
 
     SECTION("acronyms and mixed separators") {
-        CHECK(to_kebab_case("oneTwoTHREE_four_FIVE_SixSeven") ==
-              "one-two-three-four-five-six-seven");
+        CHECK(to_kebab_case("oneTwoTHREE_four_FIVE_SixSeven") == "one-two-three-four-five-six-seven");
     }
 
     SECTION("already kebab-case and empty results") {

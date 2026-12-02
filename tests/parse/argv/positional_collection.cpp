@@ -11,15 +11,13 @@ struct Args {
     bool operator==(const Args &) const = default;
 };
 } // namespace
-TEST_CASE("positional collection preserves defaults until first element",
-          "[parse][stage09][collection]") {
+TEST_CASE("positional collection preserves defaults until first element", "[parse][stage09][collection]") {
     parse_test::success(Args{"a", false, {"default"}}, {"app", "a"});
     parse_test::success(Args{"a", false, {""}}, {"app", "a", ""});
     parse_test::success(Args{"a", true, {"b", "c"}}, {"app", "a", "b", "--quiet", "c"});
 }
 
-TEST_CASE("optional positional singles fill before the trailing collection",
-          "[parse][stage09][collection]") {
+TEST_CASE("optional positional singles fill before the trailing collection", "[parse][stage09][collection]") {
     struct Layout {
         std::string required;
         std::optional<std::string> optional;
@@ -38,14 +36,12 @@ TEST_CASE("positional collections still recognize value options", "[parse][stage
         bool operator==(const Layout &) const = default;
     };
     parse_test::success(Layout{{1, 2}, "file"}, {"app", "1", "--output", "file", "2"});
-    parse_test::error<Layout>({"app", "1", "bad", "2"}, clap::parse_errc::invalid_value, 2,
-                              "values");
+    parse_test::error<Layout>({"app", "1", "bad", "2"}, clap::parse_errc::invalid_value, 2, "values");
 }
 
-TEMPLATE_TEST_CASE("positional collection supports every builtin element",
-                   "[parse][stage09][collection]", short, unsigned short, int, unsigned, long,
-                   unsigned long, long long, unsigned long long, signed char, unsigned char, float,
-                   double, long double, char, bool, std::string) {
+TEMPLATE_TEST_CASE("positional collection supports every builtin element", "[parse][stage09][collection]", short,
+                   unsigned short, int, unsigned, long, unsigned long, long long, unsigned long long, signed char,
+                   unsigned char, float, double, long double, char, bool, std::string) {
     using T = TestType;
     struct Collection {
         std::vector<T> values;

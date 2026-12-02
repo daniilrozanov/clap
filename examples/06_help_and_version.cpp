@@ -45,10 +45,8 @@ struct[[
     = clap::command_name("help-and-version"),
     = clap::description("Custom help/version names and generated command documentation.")
 ]] HelpAndVersion {
-    [[
-        = clap::subcommand, = clap::value_name("ACTION"),
-        = clap::description("Operation to describe.")
-    ]] std::variant<Export, Check>
+    [[ = clap::subcommand, = clap::value_name("ACTION"),
+       = clap::description("Operation to describe.") ]] std::variant<Export, Check>
         command;
 };
 

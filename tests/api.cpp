@@ -35,11 +35,9 @@ struct Args {
 
 static_assert(
     std::same_as<clap::parse_result<Args>,
-                 std::expected<std::variant<Args, clap::help_request, clap::version_request>,
-                               clap::parse_error>>);
+                 std::expected<std::variant<Args, clap::help_request, clap::version_request>, clap::parse_error>>);
 static_assert(std::same_as<decltype(clap::parse<Args>(0, nullptr)), clap::parse_result<Args>>);
-static_assert(std::same_as<decltype(clap::parse<Args>(std::span<const std::string_view>{})),
-                           clap::parse_result<Args>>);
+static_assert(std::same_as<decltype(clap::parse<Args>(std::span<const std::string_view>{})), clap::parse_result<Args>>);
 static_assert(!noexcept(clap::parse<Args>(0, nullptr)));
 
 template <clap::settings Settings>
@@ -70,8 +68,7 @@ TEST_CASE("settings are structural and own compile-time data", "[api][settings]"
 }
 
 TEST_CASE("annotation and settings storage works across translation units", "[api][odr]") {
-    auto here =
-        clap::parse<api_fixture::Args, api_fixture::options>(std::span<const std::string_view>{});
+    auto here = clap::parse<api_fixture::Args, api_fixture::options>(std::span<const std::string_view>{});
     auto elsewhere = api_fixture::parse_elsewhere();
     REQUIRE(here);
     REQUIRE(elsewhere);

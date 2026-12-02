@@ -32,15 +32,9 @@ TEST_CASE("short names and conversion errors preserve indices", "[parse][stage05
     struct Number {
         [[= clap::short_arg('n')]] int number = 0;
     };
-    SECTION("unknown name") {
-        parse_test::error<Number>({"app", "-z"}, clap::parse_errc::unknown_option, 1, "z");
-    }
-    SECTION("separate") {
-        parse_test::error<Number>({"app", "-n", "bad"}, clap::parse_errc::invalid_value, 2, "n");
-    }
-    SECTION("attached") {
-        parse_test::error<Number>({"app", "-nbad"}, clap::parse_errc::invalid_value, 1, "n");
-    }
+    SECTION("unknown name") { parse_test::error<Number>({"app", "-z"}, clap::parse_errc::unknown_option, 1, "z"); }
+    SECTION("separate") { parse_test::error<Number>({"app", "-n", "bad"}, clap::parse_errc::invalid_value, 2, "n"); }
+    SECTION("attached") { parse_test::error<Number>({"app", "-nbad"}, clap::parse_errc::invalid_value, 1, "n"); }
 }
 TEST_CASE("short Boolean aliases assign explicit opposite values", "[parse][stage05][short]") {
     struct Flags {

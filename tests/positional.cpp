@@ -66,8 +66,7 @@ TEST_CASE("boolean multiarg validation", "[validation][positional]") {
     };
     // clang-format on
 
-    CHECK(argument_matches(^^PositionalBooleans::values, Positional, None, Optional, Multiple,
-                           std::nullopt));
+    CHECK(argument_matches(^^PositionalBooleans::values, Positional, None, Optional, Multiple, std::nullopt));
     CHECK(valid_positional(^^PositionalBooleans));
     CHECK_FALSE(valid_positional(^^NamedBooleans));
     CHECK(argument_matches(^^NamedValues::values, Named, Value, Optional, Multiple, std::nullopt));

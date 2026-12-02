@@ -48,10 +48,8 @@ void inspect(std::initializer_list<std::string_view> values, Check check) {
         check(std::get<Args>(*result));
 }
 
-template <typename Args, clap::settings Options = clap::settings{},
-          typename Equal = std::equal_to<>>
-void success(const Args &expected, std::initializer_list<std::string_view> values,
-             Equal equal = {}) {
+template <typename Args, clap::settings Options = clap::settings{}, typename Equal = std::equal_to<>>
+void success(const Args &expected, std::initializer_list<std::string_view> values, Equal equal = {}) {
     inspect<Args, Options>(values, [&](const Args &actual) { CHECK(equal(actual, expected)); });
 }
 
@@ -67,8 +65,8 @@ inline bool contains_context(std::string_view message, std::string_view context)
 }
 
 template <typename Args, clap::settings Options = clap::settings{}>
-void error(std::initializer_list<std::string_view> values, clap::parse_errc code,
-           std::optional<std::size_t> index, std::string_view context) {
+void error(std::initializer_list<std::string_view> values, clap::parse_errc code, std::optional<std::size_t> index,
+           std::string_view context) {
     argv_input input(values);
     INFO("argv: " << Catch::StringMaker<std::vector<std::string>>::convert(input.storage));
     auto result = clap::parse<Args, Options>(input.argc(), input.argv());
@@ -137,8 +135,7 @@ void equivalent_error(std::initializer_list<std::string_view> command, clap::par
     if (result)
         return;
     CHECK(result.error().code == code);
-    CHECK(result.error().argument_index ==
-          (argv_index ? std::optional<std::size_t>(*argv_index - 1) : std::nullopt));
+    CHECK(result.error().argument_index == (argv_index ? std::optional<std::size_t>(*argv_index - 1) : std::nullopt));
     CHECK(contains_context(result.error().message, context));
 }
 

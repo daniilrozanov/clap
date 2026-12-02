@@ -13,11 +13,9 @@ TEST_CASE("explicit long names are matched exactly", "[parse][stage04][lookup]")
         parse_test::error<Args>({"app", name}, clap::parse_errc::unknown_option, 1, name);
     }
 }
-TEST_CASE("inferred long names and declared aliases address one field",
-          "[parse][stage04][lookup]") {
+TEST_CASE("inferred long names and declared aliases address one field", "[parse][stage04][lookup]") {
     struct Names {
-        [[ = clap::long_arg, = clap::long_arg("explicit_name"),
-           = clap::long_arg("3rd") ]] bool outputFile = false;
+        [[ = clap::long_arg, = clap::long_arg("explicit_name"), = clap::long_arg("3rd") ]] bool outputFile = false;
         bool operator==(const Names &) const = default;
     };
     for (auto name : {"--output-file", "--explicit_name", "--3rd"})

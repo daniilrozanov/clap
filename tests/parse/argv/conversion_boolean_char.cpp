@@ -11,8 +11,8 @@ struct Char {
 };
 } // namespace
 TEST_CASE("positional bool accepts all ASCII case variants", "[parse][stage03][boolean]") {
-    for (const auto &item : {std::pair{"true", true}, std::pair{"false", false},
-                             std::pair{"t", true}, std::pair{"f", false}}) {
+    for (const auto &item :
+         {std::pair{"true", true}, std::pair{"false", false}, std::pair{"t", true}, std::pair{"f", false}}) {
         const std::string base = item.first;
         for (std::size_t mask = 0; mask < (std::size_t{1} << base.size()); ++mask) {
             auto value = base;

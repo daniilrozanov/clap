@@ -19,8 +19,7 @@ struct Raw {
 };
 } // namespace
 
-TEST_CASE("initializers run before an empty invocation returns",
-          "[parse][stage01][initialization]") {
+TEST_CASE("initializers run before an empty invocation returns", "[parse][stage01][initialization]") {
     calls = 0;
     parse_test::argv_input input{"app"};
     auto result = clap::parse<Initialized>(input.argc(), input.argv());

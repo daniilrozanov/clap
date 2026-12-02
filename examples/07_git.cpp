@@ -47,9 +47,7 @@ struct Commit {
     [[ = clap::short_arg('a'), = clap::long_arg ]] bool all;
 
     // Real Git concatenates these as paragraphs; retain their values in order.
-    [[ = clap::short_arg('m'), = clap::long_arg,
-       = clap::value_name("MSG") ]] std::vector<std::string>
-        message;
+    [[ = clap::short_arg('m'), = clap::long_arg, = clap::value_name("MSG") ]] std::vector<std::string> message;
 
     [[= clap::long_arg]] bool amend;
 
@@ -65,8 +63,7 @@ namespace remote {
 struct Add {
     [[ = clap::short_arg('f'), = clap::long_arg ]] bool fetch;
 
-    [[ = clap::short_arg('t'), = clap::long_arg("track"),
-       = clap::value_name("BRANCH") ]] std::vector<std::string>
+    [[ = clap::short_arg('t'), = clap::long_arg("track"), = clap::value_name("BRANCH") ]] std::vector<std::string>
         branches;
 
     [[ = clap::long_arg, = clap::negative_names(true) ]] std::optional<bool> tags;
@@ -88,10 +85,8 @@ struct Remote {
     [[= clap::subcommand]] std::variant<std::monostate, remote::Add, remote::Remove> command;
 };
 
-struct[[
-    = clap::command_name("git"),
-    = clap::description("Parsing-only subset of Git: status, add, commit, remote.")
-]] Git {
+struct[[ = clap::command_name("git"), = clap::description("Parsing-only subset of Git: status, add, commit, remote.") ]]
+    Git {
     // Retain repeated -C values; real Git resolves them successively.
     [[ = clap::short_arg('C'), = clap::value_name("PATH") ]] std::vector<std::string> directories;
 

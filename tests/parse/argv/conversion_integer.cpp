@@ -29,21 +29,17 @@ std::string decimal(T value) {
 }
 } // namespace
 
-TEMPLATE_TEST_CASE("integer conversion checks both type boundaries", "[parse][stage03][integer]",
-                   signed char, unsigned char, short, unsigned short, int, unsigned int, long,
-                   unsigned long, long long, unsigned long long) {
+TEMPLATE_TEST_CASE("integer conversion checks both type boundaries", "[parse][stage03][integer]", signed char,
+                   unsigned char, short, unsigned short, int, unsigned int, long, unsigned long, long long,
+                   unsigned long long) {
     using T = TestType;
     const auto low = decimal(std::numeric_limits<T>::min());
     const auto high = decimal(std::numeric_limits<T>::max());
     const auto below = std::is_signed_v<T> ? "-" + increment_decimal(low.substr(1)) : "-1";
     const auto above = increment_decimal(high);
     INFO("type: " << typeid(T).name());
-    SECTION("minimum") {
-        parse_test::success(Args<T>{std::numeric_limits<T>::min()}, {"app", low});
-    }
-    SECTION("maximum") {
-        parse_test::success(Args<T>{std::numeric_limits<T>::max()}, {"app", high});
-    }
+    SECTION("minimum") { parse_test::success(Args<T>{std::numeric_limits<T>::min()}, {"app", low}); }
+    SECTION("maximum") { parse_test::success(Args<T>{std::numeric_limits<T>::max()}, {"app", high}); }
     SECTION("below minimum") {
         parse_test::error<Args<T>>({"app", below}, clap::parse_errc::invalid_value, 1, "value");
     }
@@ -56,8 +52,7 @@ TEST_CASE("integers use complete decimal input", "[parse][stage03][integer]") {
     parse_test::success(Args<int>{10}, {"app", "010"});
     parse_test::success(Args<int>{10}, {"app", "+10"});
     parse_test::success(Args<int>{0}, {"app", "-0"});
-    for (const auto text :
-         {"", "12x", " 12", "12 ", "0x10", "0b10", "1_0", "1'0", "1e2", "+", "++1", "1.0"}) {
+    for (const auto text : {"", "12x", " 12", "12 ", "0x10", "0b10", "1_0", "1'0", "1e2", "+", "++1", "1.0"}) {
         INFO("value: " << text);
         parse_test::error<Args<int>>({"app", text}, clap::parse_errc::invalid_value, 1, "value");
     }

@@ -44,8 +44,7 @@ consteval std::string inferred_name(std::meta::info declaration, annotation_kind
 
 // Collect command or enumerator aliases and descriptions using inference/replacement rules.
 // Preserve declaration order and reject invalid command names or duplicate aliases.
-consteval named_metadata read_named_metadata(std::meta::info declaration,
-                                             annotation_kind name_kind) {
+consteval named_metadata read_named_metadata(std::meta::info declaration, annotation_kind name_kind) {
     named_metadata result;
     bool explicit_names = false;
     for (const auto &a : read_annotations(declaration)) {
@@ -53,8 +52,7 @@ consteval named_metadata read_named_metadata(std::meta::info declaration,
             result.description = a.text.view();
         } else if (a.kind == name_kind) {
             explicit_names = true;
-            result.names.push_back(a.inferred ? inferred_name(declaration, name_kind)
-                                              : std::string(a.text.view()));
+            result.names.push_back(a.inferred ? inferred_name(declaration, name_kind) : std::string(a.text.view()));
         } else {
             reject("clap: annotation is not applicable to this declaration", declaration);
         }
@@ -92,8 +90,7 @@ consteval void validate_schema(std::meta::info type, settings options = {}, bool
 
 // Validate the command type, global settings and command-level metadata.
 consteval void validate_command_type(std::meta::info type, settings options) {
-    if (!std::meta::is_class_type(type) || std::meta::is_union_type(type) ||
-        !std::meta::is_aggregate_type(type) ||
+    if (!std::meta::is_class_type(type) || std::meta::is_union_type(type) || !std::meta::is_aggregate_type(type) ||
         !std::meta::bases_of(type, std::meta::access_context::unchecked()).empty())
         reject("clap: command must be an aggregate without bases or unions", type);
     if (!std::meta::extract<bool>(std::meta::substitute(^^argument_type_valid, std::array{
@@ -112,10 +109,9 @@ consteval std::vector<argument> collect_schema_fields(std::meta::info type, sett
             fields.emplace_back(member, options);
         } else {
             for (const auto &a : read_annotations(member)) {
-                const bool command_metadata = std::meta::is_type(member) &&
-                                              std::meta::is_class_type(member) &&
-                                              (a.kind == annotation_kind::description ||
-                                               a.kind == annotation_kind::command_name);
+                const bool command_metadata =
+                    std::meta::is_type(member) && std::meta::is_class_type(member) &&
+                    (a.kind == annotation_kind::description || a.kind == annotation_kind::command_name);
                 if (!command_metadata)
                     reject("clap: annotation is not applicable to a non-argument member", member);
             }
@@ -126,8 +122,7 @@ consteval std::vector<argument> collect_schema_fields(std::meta::info type, sett
 
 // Validate every selector alternative, including unselected commands.
 consteval void validate_selector(const argument &field, settings options) {
-    const auto alternatives =
-        std::meta::template_arguments_of(std::meta::dealias(std::meta::type_of(field.member)));
+    const auto alternatives = std::meta::template_arguments_of(std::meta::dealias(std::meta::type_of(field.member)));
     std::vector<std::string> command_names;
     bool monostate = false;
     for (std::size_t i = 0; i < alternatives.size(); ++i) {
@@ -148,8 +143,7 @@ consteval void validate_selector(const argument &field, settings options) {
 }
 
 // Validate field layouts and nested schemas while collecting their bindings in declaration order.
-consteval std::vector<argument::binding> validate_schema_fields(const std::vector<argument> &fields,
-                                                                settings options) {
+consteval std::vector<argument::binding> validate_schema_fields(const std::vector<argument> &fields, settings options) {
     validate_positional_multiargs(fields);
     validate_optional_positional_args(fields);
     std::vector<argument::binding> names;
@@ -163,16 +157,13 @@ consteval std::vector<argument::binding> validate_schema_fields(const std::vecto
                 reject("clap: selector requires a required single positional prefix", field.member);
             validate_selector(field, options);
         } else if (field.kind == argument::Kind::Remainder && !positional_prefix) {
-            if (std::ranges::any_of(fields,
-                                    [](const auto &f) { return f.kind == argument::Kind::Named; }))
-                reject("clap: named fields are unreachable after immediate remainder",
-                       field.member);
+            if (std::ranges::any_of(fields, [](const auto &f) { return f.kind == argument::Kind::Named; }))
+                reject("clap: named fields are unreachable after immediate remainder", field.member);
             // Built-ins may be unreachable too; unlike user fields this is allowed.
         }
         if (field.kind != argument::Kind::Named) {
             positional_prefix = true;
-            optional_prefix = optional_prefix ||
-                              field.requirement == argument::Requirement::Optional ||
+            optional_prefix = optional_prefix || field.requirement == argument::Requirement::Optional ||
                               field.appearance == argument::Appearance::Multiple;
         }
     }

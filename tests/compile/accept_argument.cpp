@@ -40,6 +40,6 @@ static_assert([] consteval {
     return counter.names[0].action == Argument::Action::Increment &&
            counter.names[1].action == Argument::Action::Constant &&
            (number.arg_type == ^^int)&&color.names[1].name == "no-color" &&
-           input.requirement == Argument::Requirement::Required &&
-           tail.kind == Argument::Kind::Remainder && builtins.size() == 2;
+           input.requirement == Argument::Requirement::Required && tail.kind == Argument::Kind::Remainder &&
+           builtins.size() == 2;
 }());

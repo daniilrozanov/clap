@@ -15,17 +15,14 @@ struct Root {
     [[= clap::subcommand]] std::variant<std::monostate, Child> command;
 };
 struct Throwing {
-    [[= clap::long_arg]] int value = []() -> int {
-        throw std::runtime_error("child initializer");
-    }();
+    [[= clap::long_arg]] int value = []() -> int { throw std::runtime_error("child initializer"); }();
 };
 struct Exceptional {
     [[= clap::subcommand]] std::variant<std::monostate, Throwing> command;
 };
 } // namespace
 
-TEST_CASE("newly selected child initializes once and resets active storage",
-          "[parse][stage17][command]") {
+TEST_CASE("newly selected child initializes once and resets active storage", "[parse][stage17][command]") {
     child_calls = 0;
     parse_test::inspect<Root>({"app", "child", "-v", "image"}, [](const auto &actual) {
         REQUIRE(std::holds_alternative<Child>(actual.command));

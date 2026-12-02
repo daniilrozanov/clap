@@ -3,15 +3,13 @@
 
 namespace {
 struct[[ = clap::command_name("tool"), = clap::description("Tool description") ]] Documented {
-    [[ = clap::description("Source description"),
-       = clap::value_name("SOURCE") ]] std::string source;
+    [[ = clap::description("Source description"), = clap::value_name("SOURCE") ]] std::string source;
     [[
         = clap::short_arg('o'), = clap::long_arg("output"), = clap::long_arg("stdout", "-"),
         = clap::description("Output description"), = clap::value_name("DESTINATION")
     ]] std::string output = "private-runtime-default";
     [[= clap::long_arg("quiet")]] bool quiet = false;
-    [[ = clap::long_arg("include"), = clap::value_name("DIRECTORY") ]] std::vector<std::string>
-        include;
+    [[ = clap::long_arg("include"), = clap::value_name("DIRECTORY") ]] std::vector<std::string> include;
     [[ = clap::remainder, = clap::value_name("FORWARDED") ]] std::vector<std::string> rest;
 };
 struct[[= clap::command_name("tool")]] Required {
@@ -28,9 +26,8 @@ struct[[= clap::command_name("tool")]] Collection {
 TEST_CASE("root help describes names actions labels and descriptions", "[parse][stage16][help]") {
     auto text = parse_test::help<Documented>({"ignored-executable", "--help"});
     REQUIRE(text);
-    for (auto fragment :
-         {"tool", "Tool description", "Source description", "SOURCE", "-o", "--output", "--stdout",
-          "DESTINATION", "Output description", "--quiet", "--include", "DIRECTORY", "FORWARDED"}) {
+    for (auto fragment : {"tool", "Tool description", "Source description", "SOURCE", "-o", "--output", "--stdout",
+                          "DESTINATION", "Output description", "--quiet", "--include", "DIRECTORY", "FORWARDED"}) {
         INFO("fragment: " << fragment);
         CHECK(text->find(fragment) != std::string_view::npos);
     }
@@ -39,8 +36,7 @@ TEST_CASE("root help describes names actions labels and descriptions", "[parse][
     CHECK(text->find("QUIET") == std::string_view::npos);
 }
 
-TEST_CASE("help distinguishes requiredness and collection repeatability",
-          "[parse][stage16][help]") {
+TEST_CASE("help distinguishes requiredness and collection repeatability", "[parse][stage16][help]") {
     auto required = parse_test::help<Required>({"app", "--help"});
     auto defaulted = parse_test::help<Defaulted>({"app", "--help"});
     auto collection = parse_test::help<Collection>({"app", "--help"});
@@ -60,30 +56,20 @@ TEST_CASE("help text survives result and input destruction", "[parse][stage16][h
     CHECK(text->find("Tool description") != std::string_view::npos);
 }
 
-TEST_CASE("help describes enum choices and labels only value-taking aliases",
-          "[parse][stage16][help]") {
+TEST_CASE("help describes enum choices and labels only value-taking aliases", "[parse][stage16][help]") {
     enum class Format {
-        Json[[
-            = clap::enum_name, = clap::enum_name("application/json"),
-            = clap::description("JSON document")
-        ]],
-        Text[[
-            = clap::enum_name, = clap::enum_name("plain"), = clap::description("Plain document")
-        ]]
+        Json[[ = clap::enum_name, = clap::enum_name("application/json"), = clap::description("JSON document") ]],
+        Text[[ = clap::enum_name, = clap::enum_name("plain"), = clap::description("Plain document") ]]
     };
     struct Args {
-        [[
-            = clap::long_arg("format"), = clap::long_arg("json", Format::Json),
-            = clap::value_name("FORMAT")
-        ]] Format format = Format::Text;
+        [[ = clap::long_arg("format"), = clap::long_arg("json", Format::Json),
+           = clap::value_name("FORMAT") ]] Format format = Format::Text;
     };
     auto text = parse_test::help<Args>({"app", "--help"});
     REQUIRE(text);
-    for (auto fragment : {"application/json", "JSON document", "plain", "Plain document",
-                          "--format FORMAT", "--json"})
+    for (auto fragment : {"application/json", "JSON document", "plain", "Plain document", "--format FORMAT", "--json"})
         CHECK(text->find(fragment) != std::string_view::npos);
-    CHECK(
-        text->find("Choices: json application/json (JSON document) text plain (Plain document)") !=
-        std::string_view::npos);
+    CHECK(text->find("Choices: json application/json (JSON document) text plain (Plain document)") !=
+          std::string_view::npos);
     CHECK(text->find("--json FORMAT") == std::string_view::npos);
 }

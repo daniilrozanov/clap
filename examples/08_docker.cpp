@@ -75,10 +75,8 @@ struct Ps {
     [[ = clap::short_arg('n'), = clap::long_arg ]] int last = -1;
 };
 
-struct[[
-    = clap::command_name("docker"),
-    = clap::description("Parsing-only subset of Docker: run, build, ps.")
-]] Docker {
+struct[[ = clap::command_name("docker"), = clap::description("Parsing-only subset of Docker: run, build, ps.") ]]
+    Docker {
     // Keep this subset command-local: Docker's inherited global options cannot
     // be represented by clap's disjoint parent/child option scopes.
     [[= clap::subcommand]] std::variant<Run, Build, Ps> command;

@@ -16,13 +16,11 @@ TEST_CASE("help settings replace rather than extend names", "[parse][stage16][bu
     parse_test::help<Empty, custom>({"app", "-H"});
     parse_test::help<Empty, custom>({"app", "--usage"});
     parse_test::error<Empty, custom>({"app", "-h"}, clap::parse_errc::unknown_option, 1, "h");
-    parse_test::error<Empty, custom>({"app", "--help"}, clap::parse_errc::unknown_option, 1,
-                                     "help");
+    parse_test::error<Empty, custom>({"app", "--help"}, clap::parse_errc::unknown_option, 1, "help");
 }
 
 TEST_CASE("disabled help names may be used by user fields", "[parse][stage16][builtins]") {
-    parse_test::error<Empty, disabled>({"app", "--help"}, clap::parse_errc::unknown_option, 1,
-                                       "help");
+    parse_test::error<Empty, disabled>({"app", "--help"}, clap::parse_errc::unknown_option, 1, "help");
     struct UserHelp {
         [[ = clap::long_arg("help"), = clap::short_arg('h') ]] bool requested = false;
         bool operator==(const UserHelp &) const = default;
@@ -39,8 +37,7 @@ TEST_CASE("version enablement distinguishes missing and empty text", "[parse][st
 TEST_CASE("custom version aliases replace default names", "[parse][stage16][builtins]") {
     parse_test::version<Empty, custom>({"app", "-V"}, "application 7.3");
     parse_test::version<Empty, custom>({"app", "--release"}, "application 7.3");
-    parse_test::error<Empty, custom>({"app", "--version"}, clap::parse_errc::unknown_option, 1,
-                                     "version");
+    parse_test::error<Empty, custom>({"app", "--version"}, clap::parse_errc::unknown_option, 1, "version");
 }
 
 TEST_CASE("first terminal request determines the outcome", "[parse][stage16][builtins]") {
@@ -48,10 +45,9 @@ TEST_CASE("first terminal request determines the outcome", "[parse][stage16][bui
         std::string input;
     };
     parse_test::help<Required, versioned>({"app", "--help", "--version"});
-    parse_test::version<Required, versioned>({"app", "--version", "--help", "--unknown"},
-                                             "application 7.3");
-    parse_test::error<Required, versioned>({"app", "--unknown", "--version"},
-                                           clap::parse_errc::unknown_option, 1, "unknown");
+    parse_test::version<Required, versioned>({"app", "--version", "--help", "--unknown"}, "application 7.3");
+    parse_test::error<Required, versioned>({"app", "--unknown", "--version"}, clap::parse_errc::unknown_option, 1,
+                                           "unknown");
 }
 
 TEST_CASE("version initialization precedes requests", "[parse][stage16][builtins]") {
@@ -76,11 +72,9 @@ TEST_CASE("version text owns independent mutable storage", "[parse][stage16][bui
     parse_test::version<Empty, versioned>({"app", "--version"}, "application 7.3");
 }
 
-TEST_CASE("terminal long names reject attached values before returning",
-          "[parse][stage16][builtins]") {
+TEST_CASE("terminal long names reject attached values before returning", "[parse][stage16][builtins]") {
     for (auto token : {"--usage=", "--usage=ignored", "--release=", "--release=ignored"}) {
-        parse_test::error<Empty, custom>({"app", token}, clap::parse_errc::unexpected_value, 1,
-                                         token);
+        parse_test::error<Empty, custom>({"app", token}, clap::parse_errc::unexpected_value, 1, token);
         const std::string_view tokens[]{token};
         auto result = clap::parse<Empty, custom>(tokens);
         REQUIRE_FALSE(result);

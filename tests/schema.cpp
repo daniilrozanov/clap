@@ -74,9 +74,8 @@ TEST_CASE("aliases retain individual actions and optional element types", "[sche
     constexpr bool correct = [] consteval {
         const clap::detail::argument field(^^Mixed::format);
         using Action = clap::detail::argument::Action;
-        return (field.arg_type == ^^Format) && field.names.size() == 3 &&
-               field.names[0].action == Action::Value && field.names[1].action == Action::Value &&
-               field.names[2].action == Action::Constant &&
+        return (field.arg_type == ^^Format) && field.names.size() == 3 && field.names[0].action == Action::Value &&
+               field.names[1].action == Action::Value && field.names[2].action == Action::Constant &&
                std::meta::extract<Format>(field.names[2].constant) == Format::Json &&
                field.description == "Output format." && field.value_name == "FORMAT";
     }();
@@ -86,8 +85,7 @@ TEST_CASE("aliases retain individual actions and optional element types", "[sche
     constexpr bool labels = [] consteval {
         const clap::detail::argument output(^^Labels::outputFile);
         const clap::detail::argument speed(^^Labels::speed);
-        return output.value_name == "OUTPUT_FILE" &&
-               speed.requirement == clap::detail::argument::Requirement::Required;
+        return output.value_name == "OUTPUT_FILE" && speed.requirement == clap::detail::argument::Requirement::Required;
     }();
     CHECK(labels);
 }
@@ -190,8 +188,7 @@ TEST_CASE("built-in and generated names participate in collision checks", "[sche
     CHECK(schema_accepts<Help, clap::settings{.help = false}>());
     CHECK_FALSE(schema_accepts<Collision>());
     CHECK_FALSE(schema_accepts<SameField>());
-    CHECK_FALSE(
-        schema_accepts<Flags, clap::settings{.help_names = {clap::long_arg("no-color")}}>());
+    CHECK_FALSE(schema_accepts<Flags, clap::settings{.help_names = {clap::long_arg("no-color")}}>());
 }
 
 TEST_CASE("command trees validate unselected alternatives and selectors", "[schema][commands]") {
@@ -304,8 +301,7 @@ TEST_CASE("structures reject unsupported members without ignoring them", "[schem
     CHECK(schema_accepts<IgnoredMembers>());
 }
 
-TEST_CASE("field settings override global policies without changing actions",
-          "[schema][policies]") {
+TEST_CASE("field settings override global policies without changing actions", "[schema][policies]") {
     // clang-format off
     struct Fields {
         [[=clap::long_arg, =clap::on_repeat(clap::repeat_policy::last_wins)]] int value;
@@ -331,16 +327,14 @@ TEST_CASE("field settings override global policies without changing actions",
     CHECK(correct);
     constexpr bool inverses = [] consteval {
         const clap::detail::argument field(^^Flags::color);
-        return field.names.size() == 5 && field.names[3].name == "no-color" &&
-               field.names[4].name == "no-colour" &&
+        return field.names.size() == 5 && field.names[3].name == "no-color" && field.names[4].name == "no-colour" &&
                !std::meta::extract<bool>(field.names[3].constant) && field.names[3].generated &&
                !field.names[2].generated;
     }();
     CHECK(inverses);
 }
 
-TEST_CASE("explicit empty labels and false overrides remain distinguishable",
-          "[schema][metadata]") {
+TEST_CASE("explicit empty labels and false overrides remain distinguishable", "[schema][metadata]") {
     // clang-format off
     struct Fields {
         [[=clap::value_name("")]] std::string input;
@@ -382,8 +376,7 @@ TEST_CASE("string constants and static annotation text preserve their lengths", 
     constexpr bool preserved = [] consteval {
         const clap::detail::argument field(^^Text::value);
         const auto text = std::meta::extract<clap::detail::static_text>(field.names[1].constant);
-        return text.size == 3 && text.view()[1] == '\0' && text.view()[2] == 'b' &&
-               field.description.size() > 50;
+        return text.size == 3 && text.view()[1] == '\0' && text.view()[2] == 'b' && field.description.size() > 50;
     }();
     CHECK(preserved);
 }
@@ -525,8 +518,7 @@ TEST_CASE("positional layouts distinguish selectors and raw tails", "[schema][la
     CHECK(optional);
 }
 
-TEST_CASE("command and enumerator aliases replace inference unless requested",
-          "[schema][aliases]") {
+TEST_CASE("command and enumerator aliases replace inference unless requested", "[schema][aliases]") {
     // clang-format off
     struct [[=clap::command_name("remove"), =clap::command_name("rm")]] Remove {};
     struct [[=clap::command_name("remove")]] Other {};
@@ -541,12 +533,9 @@ TEST_CASE("command and enumerator aliases replace inference unless requested",
     struct EnumField { DuplicateText value; };
     // clang-format on
     constexpr bool names = [] consteval {
-        const auto command = clap::detail::read_named_metadata(
-            ^^Remove, clap::detail::annotation_kind::command_name);
-        const auto json = clap::detail::read_named_metadata(
-            ^^Format::Json, clap::detail::annotation_kind::enum_name);
-        const auto yaml = clap::detail::read_named_metadata(
-            ^^Format::Yaml, clap::detail::annotation_kind::enum_name);
+        const auto command = clap::detail::read_named_metadata(^^Remove, clap::detail::annotation_kind::command_name);
+        const auto json = clap::detail::read_named_metadata(^^Format::Json, clap::detail::annotation_kind::enum_name);
+        const auto yaml = clap::detail::read_named_metadata(^^Format::Yaml, clap::detail::annotation_kind::enum_name);
         return command.names == std::vector<std::string>{"remove", "rm"} &&
                json.names == std::vector<std::string>{"json", "application/json"} &&
                yaml.names == std::vector<std::string>{"yaml"};
@@ -557,8 +546,7 @@ TEST_CASE("command and enumerator aliases replace inference unless requested",
     CHECK_FALSE(schema_accepts<EnumField>());
 }
 
-TEST_CASE("enumerator names infer kebab-case and apply replacement rules",
-          "[schema][enum][names]") {
+TEST_CASE("enumerator names infer kebab-case and apply replacement rules", "[schema][enum][names]") {
     // clang-format off
     enum class Implicit {
         VeryVerbose,
@@ -590,8 +578,8 @@ TEST_CASE("enumerator names infer kebab-case and apply replacement rules",
                    std::vector<std::string>{"very-verbose"} &&
                read_named_metadata(^^Implicit::HTTPServer, annotation_kind::enum_name).names ==
                    std::vector<std::string>{"http-server"} &&
-               read_named_metadata(^^Implicit::__number_of_lines, annotation_kind::enum_name)
-                       .names == std::vector<std::string>{"number-of-lines"} &&
+               read_named_metadata(^^Implicit::__number_of_lines, annotation_kind::enum_name).names ==
+                   std::vector<std::string>{"number-of-lines"} &&
                read_named_metadata(^^Implicit::oneTwoTHREE, annotation_kind::enum_name).names ==
                    std::vector<std::string>{"one-two-three"} &&
                read_named_metadata(^^Replacement::First, annotation_kind::enum_name).names ==
@@ -634,12 +622,9 @@ TEST_CASE("built-in settings validate enabled names and command scope", "[schema
     CHECK_FALSE(schema_accepts<Empty, clap::settings{.help_names = {}}>());
     CHECK_FALSE(schema_accepts<Empty, clap::settings{.version = "app", .version_names = {}}>());
     CHECK_FALSE(schema_accepts<Empty, clap::settings{.help_names = {clap::short_arg('1')}}>());
-    CHECK_FALSE(
-        schema_accepts<Empty, clap::settings{.help_names = {clap::long_arg("bad/name")}}>());
-    CHECK_FALSE(schema_accepts<Empty, clap::settings{.version = "app",
-                                                     .version_names = {clap::long_arg("help")}}>());
-    CHECK_FALSE(
-        schema_accepts<Empty, clap::settings{.on_repeat = static_cast<clap::repeat_policy>(42)}>());
+    CHECK_FALSE(schema_accepts<Empty, clap::settings{.help_names = {clap::long_arg("bad/name")}}>());
+    CHECK_FALSE(schema_accepts<Empty, clap::settings{.version = "app", .version_names = {clap::long_arg("help")}}>());
+    CHECK_FALSE(schema_accepts<Empty, clap::settings{.on_repeat = static_cast<clap::repeat_policy>(42)}>());
     // clang-format off
     struct Child { [[=clap::long_arg]] bool version; };
     struct Root { [[=clap::subcommand]] std::variant<Child> command; };

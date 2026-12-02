@@ -37,12 +37,11 @@ TEST_CASE("workflow forwards a raw child command", "[parse][stage18][integration
     parse_test::success(Root{1, Tools{Run{"image", {"--", "echo", "--help"}}}},
                         {"app", "-v", "tools", "run", "image", "--", "echo", "--help"});
 }
-TEST_CASE("workflow converts repeated values before terminal requests",
-          "[parse][stage18][integration]") {
+TEST_CASE("workflow converts repeated values before terminal requests", "[parse][stage18][integration]") {
     struct Limits {
         [[ = clap::long_arg("limit"), = clap::long_arg("unlimited", 0) ]] unsigned limit = 1;
     };
     parse_test::help<Limits>({"app", "--limit", "2", "--unlimited", "--help", "--limit", "bad"});
-    parse_test::error<Limits>({"app", "--limit", "bad", "--unlimited", "--help"},
-                              clap::parse_errc::invalid_value, 2, "limit");
+    parse_test::error<Limits>({"app", "--limit", "bad", "--unlimited", "--help"}, clap::parse_errc::invalid_value, 2,
+                              "limit");
 }

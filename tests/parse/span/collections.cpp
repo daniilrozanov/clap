@@ -9,9 +9,7 @@ struct Args {
 };
 } // namespace
 TEST_CASE("span collections share allocation and default replacement", "[parse][stage09][span]") {
-    parse_test::equivalent(Args{{1, 2}, {"a", "b"}},
-                           {"app", "1", "--include", "a", "2", "--include=b"});
+    parse_test::equivalent(Args{{1, 2}, {"a", "b"}}, {"app", "1", "--include", "a", "2", "--include=b"});
     parse_test::equivalent(Args{{}, {"default"}}, {"app"});
-    parse_test::equivalent_error<Args>({"app", "1", "bad", "2"}, clap::parse_errc::invalid_value, 2,
-                                       "positions");
+    parse_test::equivalent_error<Args>({"app", "1", "bad", "2"}, clap::parse_errc::invalid_value, 2, "positions");
 }

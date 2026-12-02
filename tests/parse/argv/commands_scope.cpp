@@ -32,11 +32,8 @@ TEST_CASE("command scope has no parent or future-child fallback", "[parse][stage
         [[= clap::subcommand]] std::variant<Leaf, Other> command;
         bool operator==(const Root &) const = default;
     };
-    parse_test::error<Root>({"app", "leaf", "--parent-only"}, clap::parse_errc::unknown_option, 2,
-                            "parent-only");
-    parse_test::error<Root>({"app", "--child-only", "leaf"}, clap::parse_errc::unknown_option, 1,
-                            "child-only");
-    parse_test::success(
-        Root{true, true, Leaf{true, 3, "other"}},
-        {"app", "--parent-only", "--shared", "leaf", "--shared", "3", "--child-only", "other"});
+    parse_test::error<Root>({"app", "leaf", "--parent-only"}, clap::parse_errc::unknown_option, 2, "parent-only");
+    parse_test::error<Root>({"app", "--child-only", "leaf"}, clap::parse_errc::unknown_option, 1, "child-only");
+    parse_test::success(Root{true, true, Leaf{true, 3, "other"}},
+                        {"app", "--parent-only", "--shared", "leaf", "--shared", "3", "--child-only", "other"});
 }

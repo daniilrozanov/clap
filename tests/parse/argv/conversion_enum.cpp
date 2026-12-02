@@ -32,8 +32,7 @@ struct ExplicitArgs {
     bool operator==(const ExplicitArgs &) const = default;
 };
 } // namespace
-TEST_CASE("enum names infer kebab-case and explicit aliases extend or replace them",
-          "[parse][stage10][enum]") {
+TEST_CASE("enum names infer kebab-case and explicit aliases extend or replace them", "[parse][stage10][enum]") {
     parse_test::success(Args{Format::Text}, {"app", "text"});
     parse_test::success(Args{Format::Json}, {"app", "json"});
     parse_test::success(Args{Format::Json}, {"app", "application/json"});
@@ -55,8 +54,7 @@ TEST_CASE("enum lookup is exact and not numeric", "[parse][stage10][enum]") {
     parse_test::error<ExplicitArgs>({"app", "first"}, clap::parse_errc::invalid_value, 1, "value");
     for (auto value : {"third", "mixed-case"}) {
         INFO("value: " << value);
-        parse_test::error<ExplicitArgs>({"app", value}, clap::parse_errc::invalid_value, 1,
-                                        "value");
+        parse_test::error<ExplicitArgs>({"app", value}, clap::parse_errc::invalid_value, 1, "value");
     }
 }
 
@@ -73,8 +71,8 @@ TEST_CASE("distinct enumerators may share an underlying value", "[parse][stage10
     parse_test::success(Receiver{Same::Other}, {"app", "other"});
 }
 
-TEMPLATE_TEST_CASE("enum conversion works with each receiver shape", "[parse][stage10][enum]",
-                   Format, std::optional<Format>, std::vector<Format>) {
+TEMPLATE_TEST_CASE("enum conversion works with each receiver shape", "[parse][stage10][enum]", Format,
+                   std::optional<Format>, std::vector<Format>) {
     struct Positional {
         TestType value;
         bool operator==(const Positional &) const = default;
@@ -88,13 +86,11 @@ TEMPLATE_TEST_CASE("enum conversion works with each receiver shape", "[parse][st
     parse_test::success(Named{value}, {"app", "--value", "application/json"});
 }
 
-TEST_CASE("enum errors are not rerouted or repaired by later assignments",
-          "[parse][stage10][enum]") {
+TEST_CASE("enum errors are not rerouted or repaired by later assignments", "[parse][stage10][enum]") {
     struct Named {
         [[= clap::long_arg]] Format value = Format::Text;
     };
-    parse_test::error<Named>({"app", "--value", "bad", "--value", "json"},
-                             clap::parse_errc::invalid_value, 2, "value");
+    parse_test::error<Named>({"app", "--value", "bad", "--value", "json"}, clap::parse_errc::invalid_value, 2, "value");
     struct Positional {
         Format value;
         std::optional<std::string> tail;

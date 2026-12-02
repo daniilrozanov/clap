@@ -33,8 +33,7 @@ TEST_CASE("enum aliases compare bytes beyond embedded nul", "[parse][stage10][sp
     CHECK(parse_test::contains_context(result.error().message, "value"));
 }
 
-TEST_CASE("constant text preserves embedded nul in independent optional storage",
-          "[parse][stage11][span]") {
+TEST_CASE("constant text preserves embedded nul in independent optional storage", "[parse][stage11][span]") {
     const std::string expected{"x\0y", 3};
     parse_test::inspect<Constant>({"app", "--preset"}, [&](const Constant &actual) {
         REQUIRE(actual.value);

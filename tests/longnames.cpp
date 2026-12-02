@@ -112,8 +112,7 @@ TEST_CASE("long name extraction", "[argument][long]") {
     CHECK(long_name_matches(^^OkFull::help, "help"));
     CHECK(long_name_matches(^^OkFull::Version, "ver"));
     CHECK(long_name_matches(^^OkFull::numberOfLines, "nl"));
-    CHECK(long_name_matches(^^OkLongExplicit::value,
-                            "this-name-is-longer-than-the-small-string-buffer"));
+    CHECK(long_name_matches(^^OkLongExplicit::value, "this-name-is-longer-than-the-small-string-buffer"));
 }
 
 TEST_CASE("long name alphabet and aliases", "[validation][long]") {

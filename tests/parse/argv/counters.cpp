@@ -3,17 +3,14 @@
 #include <limits>
 namespace {
 struct Args {
-    [[
-        = clap::short_arg('v'), = clap::long_arg("verbose"), = clap::long_arg("reset", 0),
-        = clap::count
-    ]] unsigned count = 9;
+    [[ = clap::short_arg('v'), = clap::long_arg("verbose"), = clap::long_arg("reset", 0),
+       = clap::count ]] unsigned count = 9;
     bool operator==(const Args &) const = default;
 };
 template <typename T>
 struct CounterLimits {
     [[
-        = clap::count, = clap::short_arg('v'),
-        = clap::long_arg("near", std::numeric_limits<T>::max() - 1),
+        = clap::count, = clap::short_arg('v'), = clap::long_arg("near", std::numeric_limits<T>::max() - 1),
         = clap::long_arg("max", std::numeric_limits<T>::max()), = clap::long_arg("reset", 0)
     ]] T value;
     bool operator==(const CounterLimits &) const = default;
@@ -25,9 +22,8 @@ TEST_CASE("counter aliases execute increment and reset in order", "[parse][stage
     parse_test::success(Args{1}, {"app", "-vv", "--reset", "-v"});
 }
 
-TEMPLATE_TEST_CASE("counter overflow is checked before each increment", "[parse][stage12][counter]",
-                   short, unsigned short, int, unsigned, long, unsigned long, long long,
-                   unsigned long long) {
+TEMPLATE_TEST_CASE("counter overflow is checked before each increment", "[parse][stage12][counter]", short,
+                   unsigned short, int, unsigned, long, unsigned long, long long, unsigned long long) {
     using T = TestType;
     using Counter = CounterLimits<T>;
     SECTION("maximum can be reached") {
@@ -37,12 +33,10 @@ TEMPLATE_TEST_CASE("counter overflow is checked before each increment", "[parse]
         parse_test::error<Counter>({"app", "--max", "-v"}, clap::parse_errc::invalid_value, 2, "v");
     }
     SECTION("later reset cannot repair overflow") {
-        parse_test::error<Counter>({"app", "--max", "-v", "--reset"},
-                                   clap::parse_errc::invalid_value, 2, "v");
+        parse_test::error<Counter>({"app", "--max", "-v", "--reset"}, clap::parse_errc::invalid_value, 2, "v");
     }
     SECTION("overflow inside a group") {
-        parse_test::error<Counter>({"app", "--near", "-vv"}, clap::parse_errc::invalid_value, 2,
-                                   "v");
+        parse_test::error<Counter>({"app", "--near", "-vv"}, clap::parse_errc::invalid_value, 2, "v");
     }
 }
 
@@ -66,8 +60,7 @@ TEST_CASE("counter initializer executes before reset and increment", "[parse][st
     });
 }
 
-TEST_CASE("counter groups continue through flags until a value-taking name",
-          "[parse][stage12][counter]") {
+TEST_CASE("counter groups continue through flags until a value-taking name", "[parse][stage12][counter]") {
     struct Group {
         [[ = clap::short_arg('v'), = clap::count ]] unsigned count = 0;
         [[= clap::short_arg('q')]] bool quiet = false;
@@ -76,10 +69,6 @@ TEST_CASE("counter groups continue through flags until a value-taking name",
     };
     SECTION("separate") { parse_test::success(Group{1, true, "file"}, {"app", "-vqo", "file"}); }
     SECTION("attached") { parse_test::success(Group{1, true, "file"}, {"app", "-vqofile"}); }
-    SECTION("value-looking actions") {
-        parse_test::success(Group{0, false, "-vq"}, {"app", "-o-vq"});
-    }
-    SECTION("separator-looking value") {
-        parse_test::success(Group{1, false, "--"}, {"app", "-vo", "--"});
-    }
+    SECTION("value-looking actions") { parse_test::success(Group{0, false, "-vq"}, {"app", "-o-vq"}); }
+    SECTION("separator-looking value") { parse_test::success(Group{1, false, "--"}, {"app", "-vo", "--"}); }
 }

@@ -26,9 +26,8 @@ struct builtin_name {
 
     // Convert explicit option annotations into structural built-in names, rejecting actions.
     consteval builtin_name(annotation value) : is_short(value.kind == annotation_kind::short_name) {
-        if ((value.kind != annotation_kind::short_name &&
-             value.kind != annotation_kind::long_name) ||
-            value.inferred || value.constant != std::meta::info{})
+        if ((value.kind != annotation_kind::short_name && value.kind != annotation_kind::long_name) || value.inferred ||
+            value.constant != std::meta::info{})
             reject("clap: built-in names require explicit names without actions", ^^builtin_name);
         short_name = value.letter;
         long_name = value.text;

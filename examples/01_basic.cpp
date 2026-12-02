@@ -38,8 +38,7 @@ struct[[= clap::command_name("basic")]] Basic {
     [[ = clap::short_arg('v'), = clap::long_arg,
        = clap::count ]] unsigned verbose; // -vvv produces 3.
 
-    [[ = clap::short_arg('o'), = clap::long_arg ]] std::optional<std::string>
-        output; // Absence produces nullopt.
+    [[ = clap::short_arg('o'), = clap::long_arg ]] std::optional<std::string> output; // Absence produces nullopt.
 
     [[ = clap::short_arg('l'), = clap::long_arg ]] std::optional<int> limit =
         10; // Absence preserves an explicit initializer.

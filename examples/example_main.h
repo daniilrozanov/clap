@@ -26,8 +26,7 @@ template <typename E, bool Enumerable = std::meta::is_enumerable_type(^^E)>
     requires std::is_enum_v<E>
 constexpr std::string_view enum_to_string(E value) {
     if constexpr (Enumerable) {
-        template for (constexpr auto enumerator :
-                      std::define_static_array(std::meta::enumerators_of(^^E))) {
+        template for (constexpr auto enumerator : std::define_static_array(std::meta::enumerators_of(^^E))) {
             if (value == [:enumerator:])
                 return std::meta::identifier_of(enumerator);
         }
@@ -60,8 +59,7 @@ inline void indent(std::ostream &out, std::size_t depth) {
 template <typename T>
 void print_value(std::ostream &out, const T &value, std::size_t depth = 0) {
     using U = std::remove_cvref_t<T>;
-    if constexpr (std::same_as<U, std::string> || std::same_as<U, std::string_view> ||
-                  std::same_as<U, char>) {
+    if constexpr (std::same_as<U, std::string> || std::same_as<U, std::string_view> || std::same_as<U, char>) {
         out << std::format("{:?}", value);
     } else if constexpr (std::is_enum_v<U>) {
         const auto name = enum_to_string(value);
@@ -95,9 +93,8 @@ void print_value(std::ostream &out, const T &value, std::size_t depth = 0) {
     } else {
         static_assert(std::is_aggregate_v<U>, "Example printer requires a supported value type");
         out << type_name<U>() << " {\n";
-        template for (constexpr auto member :
-                      std::define_static_array(std::meta::nonstatic_data_members_of(
-                          ^^U, std::meta::access_context::current()))) {
+        template for (constexpr auto member : std::define_static_array(
+                          std::meta::nonstatic_data_members_of(^^U, std::meta::access_context::current()))) {
             indent(out, depth + 1);
             out << '.' << std::meta::identifier_of(member) << " = ";
             print_value(out, value.[:member:], depth + 1);

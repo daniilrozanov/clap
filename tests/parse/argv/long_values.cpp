@@ -13,9 +13,7 @@ TEST_CASE("long value forms preserve supplied text", "[parse][stage04][long]") {
     SECTION("empty separate") { parse_test::success(Args{""}, {"app", "--output", ""}); }
     SECTION("empty attached") { parse_test::success(Args{""}, {"app", "--output="}); }
     SECTION("first equals") { parse_test::success(Args{"a=b"}, {"app", "--out=a=b"}); }
-    SECTION("option-looking value") {
-        parse_test::success(Args{"--help"}, {"app", "--output", "--help"});
-    }
+    SECTION("option-looking value") { parse_test::success(Args{"--help"}, {"app", "--output", "--help"}); }
 }
 
 TEST_CASE("long aliases share last wins", "[parse][stage04][long]") {
@@ -23,8 +21,7 @@ TEST_CASE("long aliases share last wins", "[parse][stage04][long]") {
 }
 
 TEST_CASE("long value consumes one token per occurrence", "[parse][stage04][long]") {
-    parse_test::error<Args>({"app", "--output", "a", "extra"},
-                            clap::parse_errc::unexpected_argument, 3, "extra");
+    parse_test::error<Args>({"app", "--output", "a", "extra"}, clap::parse_errc::unexpected_argument, 3, "extra");
 }
 
 TEST_CASE("long conversion errors preserve the original value index", "[parse][stage04][long]") {
@@ -32,16 +29,14 @@ TEST_CASE("long conversion errors preserve the original value index", "[parse][s
         [[= clap::long_arg]] int value;
     };
     SECTION("separate") {
-        parse_test::error<Number>({"app", "--value", "bad"}, clap::parse_errc::invalid_value, 2,
-                                  "value");
+        parse_test::error<Number>({"app", "--value", "bad"}, clap::parse_errc::invalid_value, 2, "value");
     }
     SECTION("attached") {
-        parse_test::error<Number>({"app", "--value=bad"}, clap::parse_errc::invalid_value, 1,
-                                  "value");
+        parse_test::error<Number>({"app", "--value=bad"}, clap::parse_errc::invalid_value, 1, "value");
     }
     SECTION("later assignment cannot repair earlier input") {
-        parse_test::error<Number>({"app", "--value", "bad", "--value", "2"},
-                                  clap::parse_errc::invalid_value, 2, "value");
+        parse_test::error<Number>({"app", "--value", "bad", "--value", "2"}, clap::parse_errc::invalid_value, 2,
+                                  "value");
     }
 }
 
@@ -58,8 +53,7 @@ TEST_CASE("long assignments run initializers before updating storage", "[parse][
         });
     }
     SECTION("input error") {
-        parse_test::error<Initialized>({"app", "--unknown"}, clap::parse_errc::unknown_option, 1,
-                                       "unknown");
+        parse_test::error<Initialized>({"app", "--unknown"}, clap::parse_errc::unknown_option, 1, "unknown");
         CHECK(calls == 1);
     }
 }
@@ -90,7 +84,6 @@ TEST_CASE("long value errors preserve indices", "[parse][stage04][long]") {
         parse_test::error<Args>({"app", "--output"}, clap::parse_errc::missing_value, 1, "output");
     }
     SECTION("required field") {
-        parse_test::error<Args>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt,
-                                "output");
+        parse_test::error<Args>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "output");
     }
 }

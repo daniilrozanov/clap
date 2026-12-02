@@ -17,27 +17,21 @@ TEST_CASE("span named values agree with argv for each spelling", "[parse][stage0
 
 TEST_CASE("span named value errors use zero-based original indices", "[parse][stage07][span]") {
     SECTION("separate long") {
-        parse_test::equivalent_error<Args>({"app", "--count", "bad"},
-                                           clap::parse_errc::invalid_value, 2, "count");
+        parse_test::equivalent_error<Args>({"app", "--count", "bad"}, clap::parse_errc::invalid_value, 2, "count");
     }
     SECTION("attached long") {
-        parse_test::equivalent_error<Args>({"app", "--count=bad"}, clap::parse_errc::invalid_value,
-                                           1, "count");
+        parse_test::equivalent_error<Args>({"app", "--count=bad"}, clap::parse_errc::invalid_value, 1, "count");
     }
     SECTION("separate short") {
-        parse_test::equivalent_error<Args>({"app", "-c", "bad"}, clap::parse_errc::invalid_value, 2,
-                                           "c");
+        parse_test::equivalent_error<Args>({"app", "-c", "bad"}, clap::parse_errc::invalid_value, 2, "c");
     }
     SECTION("attached short") {
-        parse_test::equivalent_error<Args>({"app", "-cbad"}, clap::parse_errc::invalid_value, 1,
-                                           "c");
+        parse_test::equivalent_error<Args>({"app", "-cbad"}, clap::parse_errc::invalid_value, 1, "c");
     }
     SECTION("short group") {
-        parse_test::equivalent_error<Args>({"app", "--count", "1", "-qz"},
-                                           clap::parse_errc::unknown_option, 3, "z");
+        parse_test::equivalent_error<Args>({"app", "--count", "1", "-qz"}, clap::parse_errc::unknown_option, 3, "z");
     }
     SECTION("missing value") {
-        parse_test::equivalent_error<Args>({"app", "--count"}, clap::parse_errc::missing_value, 1,
-                                           "count");
+        parse_test::equivalent_error<Args>({"app", "--count"}, clap::parse_errc::missing_value, 1, "count");
     }
 }

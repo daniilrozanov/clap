@@ -25,8 +25,7 @@ static_assert([] consteval {
     return counter.names[0].action == Argument::Action::Increment &&
            counter.names[1].action == Argument::Action::Constant &&
            counter.names[2].action == Argument::Action::Constant &&
-           format.names[0].action == Argument::Action::Constant &&
-           format.names[1].action == Argument::Action::Constant;
+           format.names[0].action == Argument::Action::Constant && format.names[1].action == Argument::Action::Constant;
 }());
 
 auto probe() { return clap::parse<Args>(std::span<const std::string_view>{}); }

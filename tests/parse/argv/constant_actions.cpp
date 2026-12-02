@@ -4,8 +4,7 @@
 #include <type_traits>
 namespace {
 struct Args {
-    [[ = clap::long_arg("value"), = clap::long_arg("default", 4),
-       = clap::short_arg('z', 0) ]] int value;
+    [[ = clap::long_arg("value"), = clap::long_arg("default", 4), = clap::short_arg('z', 0) ]] int value;
     bool operator==(const Args &) const = default;
 };
 } // namespace
@@ -17,16 +16,13 @@ TEST_CASE("constant and value aliases execute in order", "[parse][stage11][const
 }
 TEST_CASE("constant aliases are required zero-value actions", "[parse][stage11][constant]") {
     SECTION("absent") {
-        parse_test::error<Args>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt,
-                                "value");
+        parse_test::error<Args>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "value");
     }
     SECTION("attached value") {
-        parse_test::error<Args>({"app", "--default=1"}, clap::parse_errc::unexpected_value, 1,
-                                "default");
+        parse_test::error<Args>({"app", "--default=1"}, clap::parse_errc::unexpected_value, 1, "default");
     }
     SECTION("next token") {
-        parse_test::error<Args>({"app", "--default", "extra"},
-                                clap::parse_errc::unexpected_argument, 2, "extra");
+        parse_test::error<Args>({"app", "--default", "extra"}, clap::parse_errc::unexpected_argument, 2, "extra");
     }
 }
 
@@ -36,12 +32,10 @@ TEST_CASE("constant-only fields still require an occurrence", "[parse][stage11][
         bool operator==(const Only &) const = default;
     };
     parse_test::success(Only{4}, {"app", "--preset"});
-    parse_test::error<Only>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt,
-                            "preset");
+    parse_test::error<Only>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "preset");
 }
 
-TEST_CASE("typed constants engage optional storage without text conversion",
-          "[parse][stage11][constant]") {
+TEST_CASE("typed constants engage optional storage without text conversion", "[parse][stage11][constant]") {
     enum class Format {
         Text,
         Json[[= clap::enum_name("application/json")]]
@@ -52,8 +46,7 @@ TEST_CASE("typed constants engage optional storage without text conversion",
         [[= clap::long_arg("text", "result.txt")]] std::string text = "";
         bool operator==(const Constants &) const = default;
     };
-    parse_test::success(Constants{3.0, Format::Json, "result.txt"},
-                        {"app", "--number", "-j", "--text"});
+    parse_test::success(Constants{3.0, Format::Json, "result.txt"}, {"app", "--number", "-j", "--text"});
 }
 
 TEST_CASE("constant strings have independent mutable storage", "[parse][stage11][constant]") {
@@ -66,14 +59,12 @@ TEST_CASE("constant strings have independent mutable storage", "[parse][stage11]
     REQUIRE(std::holds_alternative<Text>(*first));
     CHECK(std::get<Text>(*first).value == "constant text");
     std::get<Text>(*first).value[0] = 'X';
-    parse_test::inspect<Text>({"app", "--preset"},
-                              [](const auto &actual) { CHECK(actual.value == "constant text"); });
+    parse_test::inspect<Text>({"app", "--preset"}, [](const auto &actual) { CHECK(actual.value == "constant text"); });
 }
 
-TEMPLATE_TEST_CASE("constant actions support scalar and optional builtin receivers",
-                   "[parse][stage11][constant]", short, unsigned short, int, unsigned, long,
-                   unsigned long, long long, unsigned long long, signed char, unsigned char, float,
-                   double, long double, char, bool, std::string) {
+TEMPLATE_TEST_CASE("constant actions support scalar and optional builtin receivers", "[parse][stage11][constant]",
+                   short, unsigned short, int, unsigned, long, unsigned long, long long, unsigned long long,
+                   signed char, unsigned char, float, double, long double, char, bool, std::string) {
     using T = TestType;
     constexpr auto value = [] {
         if constexpr (std::is_same_v<T, std::string>)

@@ -20,12 +20,11 @@ TEST_CASE("negative names are generated only when enabled", "[parse][stage13][po
     parse_test::success<Args, enabled>(Args{false}, {"app", "--no-colour"});
 }
 TEST_CASE("field negative names override global policy", "[parse][stage13][policy]") {
-    parse_test::error<Override, enabled>({"app", "--no-color"}, clap::parse_errc::unknown_option, 1,
-                                         "no-color");
+    parse_test::error<Override, enabled>({"app", "--no-color"}, clap::parse_errc::unknown_option, 1, "no-color");
 }
 
-TEMPLATE_TEST_CASE("negative name policy resolves global and field settings",
-                   "[parse][stage13][policy]", std::true_type, std::false_type) {
+TEMPLATE_TEST_CASE("negative name policy resolves global and field settings", "[parse][stage13][policy]",
+                   std::true_type, std::false_type) {
     constexpr clap::settings global{.negative_names = TestType::value};
     struct Policies {
         [[= clap::long_arg("inherited")]] bool inherited = true;
@@ -35,23 +34,21 @@ TEMPLATE_TEST_CASE("negative name policy resolves global and field settings",
     };
     SECTION("no override") {
         if constexpr (TestType::value)
-            parse_test::success<Policies, global>(Policies{false, true, true},
-                                                  {"app", "--no-inherited"});
+            parse_test::success<Policies, global>(Policies{false, true, true}, {"app", "--no-inherited"});
         else
-            parse_test::error<Policies, global>(
-                {"app", "--no-inherited"}, clap::parse_errc::unknown_option, 1, "no-inherited");
+            parse_test::error<Policies, global>({"app", "--no-inherited"}, clap::parse_errc::unknown_option, 1,
+                                                "no-inherited");
     }
     SECTION("enable override") {
         parse_test::success<Policies, global>(Policies{true, false, true}, {"app", "--no-enabled"});
     }
     SECTION("disable override") {
-        parse_test::error<Policies, global>({"app", "--no-disabled"},
-                                            clap::parse_errc::unknown_option, 1, "no-disabled");
+        parse_test::error<Policies, global>({"app", "--no-disabled"}, clap::parse_errc::unknown_option, 1,
+                                            "no-disabled");
     }
 }
 
-TEST_CASE("negative generation keeps explicit aliases without guessing actions",
-          "[parse][stage13][policy]") {
+TEST_CASE("negative generation keeps explicit aliases without guessing actions", "[parse][stage13][policy]") {
     struct Names {
         [[
             = clap::short_arg('c'), = clap::short_arg('C', false), = clap::long_arg("color"),
@@ -66,21 +63,18 @@ TEST_CASE("negative generation keeps explicit aliases without guessing actions",
         [[= clap::short_arg('c')]] bool color = false;
     };
     parse_test::error<ShortOnly, enabled>({"app", "-C"}, clap::parse_errc::unknown_option, 1, "C");
-    parse_test::error<ShortOnly, enabled>({"app", "--no-color"}, clap::parse_errc::unknown_option,
-                                          1, "no-color");
+    parse_test::error<ShortOnly, enabled>({"app", "--no-color"}, clap::parse_errc::unknown_option, 1, "no-color");
 }
 
-TEMPLATE_TEST_CASE("generated opposite names share repetition policy", "[parse][stage13][policy]",
-                   bool, std::optional<bool>) {
+TEMPLATE_TEST_CASE("generated opposite names share repetition policy", "[parse][stage13][policy]", bool,
+                   std::optional<bool>) {
     struct Receiver {
         [[ = clap::long_arg("color"), = clap::long_arg("colour") ]] TestType color{};
         bool operator==(const Receiver &) const = default;
     };
-    SECTION("last wins") {
-        parse_test::success<Receiver, enabled>(Receiver{false}, {"app", "--color", "--no-colour"});
-    }
+    SECTION("last wins") { parse_test::success<Receiver, enabled>(Receiver{false}, {"app", "--color", "--no-colour"}); }
     SECTION("rejected across opposite aliases") {
-        parse_test::error<Receiver, strict>({"app", "--color", "--no-colour"},
-                                            clap::parse_errc::repeated_argument, 2, "no-colour");
+        parse_test::error<Receiver, strict>({"app", "--color", "--no-colour"}, clap::parse_errc::repeated_argument, 2,
+                                            "no-colour");
     }
 }
