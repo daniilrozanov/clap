@@ -1,5 +1,9 @@
 #include "../support.hpp"
 
+#include <type_traits>
+
+static_assert(std::is_same_v<decltype(clap::version_request::text), std::string_view>);
+
 namespace {
 struct Empty {};
 constexpr clap::settings disabled{.help = false};
@@ -60,16 +64,21 @@ TEST_CASE("version initialization precedes requests", "[parse][stage16][builtins
     CHECK(calls == 1);
 }
 
-TEST_CASE("version text owns independent mutable storage", "[parse][stage16][builtins]") {
-    auto result = [] {
+TEST_CASE("version text has static immutable storage", "[parse][stage16][builtins]") {
+    const auto text = [] {
         parse_test::argv_input input{"app", "--version"};
-        return clap::parse<Empty, versioned>(input.argc(), input.argv());
+        auto result = clap::parse<Empty, versioned>(input.argc(), input.argv());
+        REQUIRE(result);
+        REQUIRE(std::holds_alternative<clap::version_request>(*result));
+        return std::get<clap::version_request>(*result).text;
     }();
+    CHECK(text == "application 7.3");
+    parse_test::argv_input input{"app", "--version"};
+    auto result = clap::parse<Empty, versioned>(input.argc(), input.argv());
     REQUIRE(result);
     REQUIRE(std::holds_alternative<clap::version_request>(*result));
     CHECK(std::get<clap::version_request>(*result).text == "application 7.3");
-    std::get<clap::version_request>(*result).text[0] = 'X';
-    parse_test::version<Empty, versioned>({"app", "--version"}, "application 7.3");
+    CHECK(std::get<clap::version_request>(*result).text.data() == text.data());
 }
 
 TEST_CASE("terminal long names reject attached values before returning", "[parse][stage16][builtins]") {
@@ -80,6 +89,6 @@ TEST_CASE("terminal long names reject attached values before returning", "[parse
         REQUIRE_FALSE(result);
         CHECK(result.error().code == clap::parse_errc::unexpected_value);
         CHECK(result.error().argument_index == 0);
-        CHECK(parse_test::contains_context(result.error().message, token));
+        CHECK(parse_test::contains_context(result.error().to_string(), token));
     }
 }

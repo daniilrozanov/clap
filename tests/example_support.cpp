@@ -87,3 +87,18 @@ TEST_CASE("example printer escapes text and retains numeric character values", "
     CHECK(printed(false) == "false");
     CHECK(printed(std::string_view{"hello"}) == "\"hello\"");
 }
+
+TEST_CASE("example diagnostics expose structured fields and rendered text", "[examples]") {
+    const clap::parse_error error{.code = clap::parse_errc::unknown_option,
+                                  .argument_index = 1,
+                                  .reason = "Unknown option",
+                                  .context = "--unknown"};
+    CHECK(printed(error) == "parse_error {\n"
+                            "    .code = parse_errc::unknown_option\n"
+                            "    .argument_index = 1\n"
+                            "    .reason = \"Unknown option\"\n"
+                            "    .context = \"--unknown\"\n"
+                            "}");
+    CHECK(error.to_string() == "Unknown option: --unknown");
+    CHECK(printed(error.to_string()) == "\"Unknown option: --unknown\"");
+}

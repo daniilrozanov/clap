@@ -13,15 +13,11 @@ against independent expectations, including original error indices.
 rows and template instantiations. An argv/span pair counts as two inputs.
 These are neither assertion counts nor CTest test counts.
 
-Verified in the Nix GCC 16.2 development environment: **905 / 905 runtime inputs**
-pass. The full project has **405 passing CTest tests**, with none disabled.
-This includes declaration, metadata and compile-only tests outside this registry.
-
-The implementation follow-up adds **13 test cases / 127 parse inputs** to the
-original 767-input matrix. They cover provisional numeric boundaries, command
-storage lifetime, diagnostic precedence, terminal syntax, metadata byte lengths,
-and enum help content. Existing canonical-path and local-template-type tests
-already cover the reflection issues encountered during implementation.
+Counts describe the current Nix GCC 16.2 development environment, with additional
+diagnostic and exception-boundary groups recorded separately from stages 01–18.
+The full build and all **556 CTest tests** pass with examples enabled. CTest also
+includes declaration, metadata, compile-only and example tests outside this
+runtime registry.
 
 ## Stages
 
@@ -29,7 +25,7 @@ already cover the reflection issues encountered during implementation.
 |---|---|---|
 | 01 | Entry points and initialization | 11 / 11 ✅ |
 | 02 | Fixed positional strings | 17 / 17 ✅ |
-| 03 | Built-in conversion and negative-token classification | 287 / 287 ✅ |
+| 03 | Built-in conversion and negative-token classification | 759 / 759 ✅ |
 | 04 | Long values, flags and exact lookup | 31 / 31 ✅ |
 | 05 | Individual short options | 15 / 15 ✅ |
 | 06 | Short groups | 10 / 10 ✅ |
@@ -42,10 +38,10 @@ already cover the reflection issues encountered during implementation.
 | 13 | Repetition and negative-name policies | 49 / 49 ✅ |
 | 14 | Ordinary separator | 9 / 9 ✅ |
 | 15 | Raw remainder | 14 / 14 ✅ |
-| 16 | Root help, version and terminal ordering | 58 / 58 ✅ |
+| 16 | Root help, version and terminal ordering | 60 / 60 ✅ |
 | 17 | Command selection, scope, nesting and interactions | 68 / 68 ✅ |
 | 18 | Integration workflows | 5 / 5 ✅ |
-| **Total** | | **905 / 905 ✅** |
+| **Stage total** | | **1379 / 1379 ✅** |
 
 ## Cases
 
@@ -66,10 +62,10 @@ Paths are relative to this directory. Section references refer to
 | 02 / 2.4 | argv/positional_fixed.cpp | positional parsing does not require aggregate assignment | 1 / 1 ✅ |
 | 03 / 5.1–5.2 | argv/conversion_integer.cpp | integer conversion checks both type boundaries | 40 / 40 ✅ |
 | 03 / 5.1–5.2 | argv/conversion_integer.cpp | integers use complete decimal input | 16 / 16 ✅ |
-| 03 / 5.2 | argv/conversion_floating.cpp | floating conversion accepts decimal notation | 18 / 18 ✅ |
-| 03 / 5.1–5.2 | argv/conversion_floating.cpp | floating conversion rejects nondecimal and incomplete values | 39 / 39 ✅ |
-| 03 / 5.2 | argv/conversion_floating.cpp | floating conversion retains the receiver range | 6 / 6 ✅ |
-| 03 / 5.2 | argv/conversion_floating.cpp | long double conversion retains precision beyond double | 1 / 1 ✅ |
+| 03 / 5.2 | argv/conversion_floating.cpp | floating conversion accepts decimal notation | 54 / 54 ✅ |
+| 03 / 5.1–5.2 | argv/conversion_floating.cpp | floating conversion rejects nondecimal and incomplete values | 198 / 198 ✅ |
+| 03 / 5.2 | argv/conversion_floating.cpp | floating conversion retains the receiver range | 12 / 12 ✅ |
+| 03 / 5.2 | argv/conversion_floating.cpp | long double conversion retains precision beyond double | 2 / 2 ✅ |
 | 03 / 5.3 | argv/conversion_boolean_char.cpp | positional bool accepts all ASCII case variants | 54 / 54 ✅ |
 | 03 / 5.3 | argv/conversion_boolean_char.cpp | positional bool rejects other words | 8 / 8 ✅ |
 | 03 / 2.2 | argv/conversion_boolean_char.cpp | char means exactly one byte | 6 / 6 ✅ |
@@ -81,14 +77,15 @@ Paths are relative to this directory. Section references refer to
 | 03 / 2.2, 11.1 | span/text_bytes.cpp | span string preserves and owns embedded nul | 1 / 1 ✅ |
 | 03 / 2.2 | span/text_bytes.cpp | span char accepts a nul byte | 1 / 1 ✅ |
 | 03 / 5.1–5.2 | argv/numeric_edges.cpp | provisional unsigned plus preserves range and sign validation | 40 / 40 ✅ |
-| 03 / 5.2 | argv/numeric_edges.cpp | provisional underflow preserves subnormals and signed zero | 36 / 36 ✅ |
+| 03 / 5.2 | argv/numeric_edges.cpp | floating boundaries follow from_chars range and preserve signed zero | 252 / 252 ✅ |
+| 03 / 5.2 | argv/numeric_edges.cpp | floating halfway boundaries round to the nearest even value | 54 / 54 ✅ |
 | 04 / 4.1 | argv/long_values.cpp | long value forms preserve supplied text | 6 / 6 ✅ |
 | 04 / 6.1 | argv/long_values.cpp | long aliases share last wins | 1 / 1 ✅ |
 | 04 / 4.1 | argv/long_values.cpp | long value consumes one token per occurrence | 1 / 1 ✅ |
 | 04 / 5.1, 11.2 | argv/long_values.cpp | long conversion errors preserve the original value index | 3 / 3 ✅ |
 | 04 / 2.4 | argv/long_values.cpp | long assignments run initializers before updating storage | 2 / 2 ✅ |
 | 04 / 2.2, 11.1 | argv/long_values.cpp | long value strings own their storage | 1 / 1 ✅ |
-| 04 / 11.1–11.2 | argv/long_values.cpp | diagnostic strings own their storage | 1 / 1 ✅ |
+| 04 / 11.1–11.2 | argv/long_values.cpp | diagnostic context borrows live input across error copies and moves | 1 / 1 ✅ |
 | 04 / 2.3, 4.1, 11.2 | argv/long_values.cpp | long value errors preserve indices | 2 / 2 ✅ |
 | 04 / 6.2 | argv/long_flags.cpp | long flags assign rather than toggle | 5 / 5 ✅ |
 | 04 / 4.2 | argv/long_flags.cpp | long flag rejects attached value | 1 / 1 ✅ |
@@ -186,15 +183,16 @@ Paths are relative to this directory. Section references refer to
 | 16 / 10 | argv/builtin_settings.cpp | custom version aliases replace default names | 3 / 3 ✅ |
 | 16 / 10 | argv/builtin_settings.cpp | first terminal request determines the outcome | 3 / 3 ✅ |
 | 16 / 2.4, 10 | argv/builtin_settings.cpp | version initialization precedes requests | 1 / 1 ✅ |
-| 16 / 10, 11.1 | argv/builtin_settings.cpp | version text owns independent mutable storage | 2 / 2 ✅ |
+| 16 / 10, 11.1 | argv/builtin_settings.cpp | version text has static immutable storage | 2 / 2 ✅ |
 | 16 / 4.2, 10, 11.2 | argv/builtin_settings.cpp | terminal long names reject attached values before returning | 8 / 8 ✅ |
 | 16 / 4.1, 10 | argv/terminal_modes.cpp | terminal spellings may be ordinary named values | 2 / 2 ✅ |
 | 16 / 9.1–9.3, 10 | argv/terminal_modes.cpp | separator and raw capture suppress terminal recognition | 3 / 3 ✅ |
 | 16 / 6.1, 6.3, 10 | argv/terminal_modes.cpp | terminal requests do not mask repetition or overflow errors | 2 / 2 ✅ |
 | 16 / 10, 11.1 | span/outcomes.cpp | span help has the same content and independent input lifetime | 2 / 2 ✅ |
-| 16 / 10, 11.1 | span/outcomes.cpp | span version owns application text | 2 / 2 ✅ |
+| 16 / 10, 11.1 | span/outcomes.cpp | span version views static application text | 2 / 2 ✅ |
 | 16 / 10, 11.2 | span/outcomes.cpp | span terminal requests do not hide earlier errors | 2 / 2 ✅ |
-| 16 / 10, 11.1 | span/metadata_bytes.cpp | version text preserves embedded nul and owns all bytes | 2 / 2 ✅ |
+| 16 / 10, 11.1 | span/metadata_bytes.cpp | version text preserves embedded nul in static storage | 3 / 3 ✅ |
+| 16 / 10, 11.1 | span/metadata_bytes.cpp | long version text outlives settings input and result | 1 / 1 ✅ |
 | 17 / 8.1 | argv/commands_selection.cpp | command selection uses canonical names and aliases | 4 / 4 ✅ |
 | 17 / 3.2, 8.1 | argv/commands_selection.cpp | command aliases replace inferred names unless explicitly included | 6 / 6 ✅ |
 | 17 / 4.1, 8.2 | argv/commands_selection.cpp | selection follows the required positional prefix | 4 / 4 ✅ |
@@ -229,28 +227,95 @@ Paths are relative to this directory. Section references refer to
 | 18 / 8, 9.2–9.3 | argv/integration.cpp | workflow forwards a raw child command | 1 / 1 ✅ |
 | 18 / 5.1, 6.1, 10 | argv/integration.cpp | workflow converts repeated values before terminal requests | 2 / 2 ✅ |
 
+## Diagnostic and exception-boundary groups
+
+These groups count runtime parse inputs only. Unevaluated `noexcept` expressions,
+type traits, concepts and reflection-driven exception-specification checks add
+no parse inputs. Template rows include every instantiated receiver type.
+`noexcept/schema.cpp` has 78 expanded Catch tests, `noexcept/allocations.cpp` has
+7, and `noexcept/commands.cpp` has 2; those are not the input totals below.
+
+| Group | Passed / total |
+|---|---|
+| errors.cpp | 40 / 40 ✅ |
+| noexcept/schema.cpp | 234 / 234 ✅ |
+| noexcept/allocations.cpp | 27 / 27 ✅ |
+| noexcept/commands.cpp | 8 / 8 ✅ |
+| **Additional group total** | **309 / 309 ✅** |
+| **Stages and additional groups** | **1688 / 1688 ✅** |
+
+| File | Test case | Passed / total |
+|---|---|---|
+| errors.cpp | structured diagnostics preserve exact option messages | 18 / 18 ✅ |
+| errors.cpp | structured diagnostics preserve exact positional and command messages | 18 / 18 ✅ |
+| errors.cpp | structured errors expose nonthrowing metadata and defer formatting | 1 / 1 ✅ |
+| errors.cpp | static diagnostic context survives input destruction | 1 / 1 ✅ |
+| errors.cpp | borrowed diagnostics retain bytes independently of the input view array | 1 / 1 ✅ |
+| errors.cpp | borrowed diagnostics preserve embedded nul bytes | 1 / 1 ✅ |
+| noexcept/schema.cpp | empty schemas are nothrow parseable | 2 / 2 ✅ |
+| noexcept/schema.cpp | builtin scalar schemas are nothrow parseable | 32 / 32 ✅ |
+| noexcept/schema.cpp | optional builtin scalar schemas are nothrow parseable | 64 / 64 ✅ |
+| noexcept/schema.cpp | named flags with negative names are nothrow parseable | 12 / 12 ✅ |
+| noexcept/schema.cpp | counter reset increment and constant actions are nothrow parseable | 4 / 4 ✅ |
+| noexcept/schema.cpp | numeric and enum constant-only schemas are nothrow parseable | 32 / 32 ✅ |
+| noexcept/schema.cpp | nothrow default member initializers retain a nothrow specification | 2 / 2 ✅ |
+| noexcept/schema.cpp | required nested commands are nothrow when every child is nothrow | 2 / 2 ✅ |
+| noexcept/schema.cpp | optional nested commands are nothrow when every child is nothrow | 4 / 4 ✅ |
+| noexcept/schema.cpp | help version and repetition settings preserve nothrow parsing | 10 / 10 ✅ |
+| noexcept/schema.cpp | root version settings do not reserve child option names during noexcept analysis | 4 / 4 ✅ |
+| noexcept/schema.cpp | deleted whole aggregate assignment does not prevent nothrow parsing | 2 / 2 ✅ |
+| noexcept/schema.cpp | copy fallback during whole result movement remains nothrow | 2 / 2 ✅ |
+| noexcept/schema.cpp | string scalar and optional schemas are potentially throwing | 4 / 4 ✅ |
+| noexcept/schema.cpp | positional vectors are potentially throwing | 6 / 6 ✅ |
+| noexcept/schema.cpp | named vectors are potentially throwing | 4 / 4 ✅ |
+| noexcept/schema.cpp | raw remainder strings are potentially throwing | 2 / 2 ✅ |
+| noexcept/schema.cpp | constant-only string schemas remain potentially throwing | 4 / 4 ✅ |
+| noexcept/schema.cpp | potentially throwing int initialization makes parsing potentially throwing | 2 / 2 ✅ |
+| noexcept/schema.cpp | initialization exceptions propagate before ordinary help and version outcomes | 6 / 6 ✅ |
+| noexcept/schema.cpp | counter initialization exceptions propagate before reset | 6 / 6 ✅ |
+| noexcept/schema.cpp | later required children affect noexcept even when unselected | 6 / 6 ✅ |
+| noexcept/schema.cpp | later optional children affect noexcept even with monostate initially active | 6 / 6 ✅ |
+| noexcept/schema.cpp | nested throwing children affect noexcept without throwing at root construction | 6 / 6 ✅ |
+| noexcept/schema.cpp | unused allocating children still make parsing potentially throwing | 8 / 8 ✅ |
+| noexcept/schema.cpp | potentially throwing aggregate destruction prevents nothrow parsing | 2 / 2 ✅ |
+| noexcept/allocations.cpp | parser error construction survives allocation failure | 10 / 10 ✅ |
+| noexcept/allocations.cpp | terminal requests and nested scalar results survive allocation failure | 6 / 6 ✅ |
+| noexcept/allocations.cpp | string conversion allocation failures propagate | 4 / 4 ✅ |
+| noexcept/allocations.cpp | collection insertion allocation failures propagate | 2 / 2 ✅ |
+| noexcept/allocations.cpp | raw capture allocation failures propagate | 2 / 2 ✅ |
+| noexcept/allocations.cpp | constant string allocation failures propagate | 2 / 2 ✅ |
+| noexcept/allocations.cpp | diagnostic formatting allocation failures occur outside parsing | 1 / 1 ✅ |
+| noexcept/commands.cpp | reset handles valueless command storage left by a nonthrowing initializer | 0 / 0 ✅ |
+| noexcept/commands.cpp | valueless command storage does not prevent terminal or error outcomes | 8 / 8 ✅ |
+
+The reset-only command case exercises `reset_fields`, not `parse`. Diagnostic
+formatting fault injection counts its initial parse once, not subsequent
+`to_string()` calls.
+
 ## Platform-dependent counts
 
-The extra-precision `long double` input is counted for the current platform.
+The extra-precision `long double` argv/span pair is counted for the current platform.
 The case explicitly skips on platforms where `long double` has no more precision
-than `double`; it must not be recorded as a passing input there.
+than `double`; those two inputs must not be recorded as passing there.
 
-The underflow case counts six inputs per floating type through each overload:
-positive/negative underflow, positive/negative zero with a large positive exponent,
-and positive/negative minimum subnormal. The four subnormal inputs per type are
-executed only when that type supports subnormals; omit them from counts otherwise.
-All three floating types support them in the verified environment.
+Floating-point boundary tests cover both overloads and all three floating types.
+Underflow and overflow follow `std::from_chars`; subnormal acceptance is checked
+against the standard library's conversion capability for the receiving type.
+All three types have subnormal support in the recorded environment. The boundary
+row counts `(6 + 8 + 4 + 5 × 3 + 3 × 3) × 3 × 2 = 252` inputs; the halfway row
+counts `(2 × 3 + 3) × 3 × 2 = 54`.
 
 ## Contract boundaries
 
-Diagnostics check the error outcome, agreed category, original index and
-case-insensitive semantic context without prescribing sentence layout or
-punctuation. The separator-before-selector case with a remaining command-looking
+The staged diagnostic matrix checks the error outcome, agreed category,
+original index and case-insensitive semantic context. `errors.cpp` additionally
+fixes the exact `to_string()` wording while inspecting the structured fields.
+The separator-before-selector case with a remaining command-looking
 token checks rejection without choosing between competing error categories.
 Help checks schema content, canonical names and lifetime without a full layout
-snapshot; the new help case also checks which alias consumes a value.
+snapshot; enum help also checks which alias consumes a value.
 
-The follow-up cases now enforce the agreed choices:
+The cases enforce the agreed choices:
 
 - Reuse an already constructed matching command alternative; initialize a newly
   selected alternative once and reset its counters/raw tails.
@@ -259,9 +324,8 @@ The follow-up cases now enforce the agreed choices:
   selected child before its parent.
 - Preserve embedded NUL bytes in enum aliases, constant strings and version text.
 
-Unsigned leading `+` and floating-point underflow tests explicitly carry the
-`[provisional]` tag: they protect the current agreed behavior, while the final
-policy remains open in [`todo.md`](../../todo.md).
+Unsigned leading `+` tests carry the `[provisional]` tag: they protect the current
+agreed behavior, while the final policy remains open in [`todo.md`](../../todo.md).
 
 Exact valid `argc`/`argv` preconditions and invalid-input error representation
 still need agreement; these cases do not invent that contract.

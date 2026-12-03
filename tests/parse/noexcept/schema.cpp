@@ -1,0 +1,463 @@
+#include <clap/parse.h>
+
+#include "../support.hpp"
+#include <catch2/catch_template_test_macros.hpp>
+
+#include <initializer_list>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace {
+template <typename Args, bool Expected, clap::settings Options = clap::settings{}>
+void specification() {
+    STATIC_REQUIRE(clap::nothrow_parseable<Args, Options> == Expected);
+    STATIC_REQUIRE(noexcept(clap::parse<Args, Options>(0, static_cast<const char *const *>(nullptr))) == Expected);
+    STATIC_REQUIRE(noexcept(clap::parse<Args, Options>(std::span<const std::string_view>{})) == Expected);
+}
+
+template <typename Args, clap::settings Options = clap::settings{}, typename Check>
+void both(std::initializer_list<std::string_view> arguments, Check check) {
+    parse_test::argv_input input(arguments);
+    check([&] { return clap::parse<Args, Options>(input.argc(), input.argv()); });
+    check([&] {
+        return clap::parse<Args, Options>(
+            std::span<const std::string_view>{arguments.begin() + 1, arguments.size() - 1});
+    });
+}
+
+template <typename Args, clap::settings Options = clap::settings{}, typename Check>
+void success(std::initializer_list<std::string_view> arguments, Check check) {
+    both<Args, Options>(arguments, [&](auto parse) {
+        auto result = parse();
+        REQUIRE(result);
+        REQUIRE(std::holds_alternative<Args>(*result));
+        check(std::get<Args>(*result));
+    });
+}
+
+struct initializer_error {};
+
+int initialize(bool fail) {
+    if (fail)
+        throw initializer_error{};
+    return 7;
+}
+
+template <typename Args, clap::settings Options = clap::settings{}>
+void throws(std::initializer_list<std::string_view> arguments) {
+    both<Args, Options>(arguments, [](auto parse) { REQUIRE_THROWS_AS(parse(), initializer_error); });
+}
+
+enum class mode : unsigned {
+    ready
+};
+
+template <typename T>
+constexpr T scalar_value() {
+    if constexpr (std::is_same_v<T, char>)
+        return '3';
+    else if constexpr (std::is_same_v<T, bool>)
+        return true;
+    else if constexpr (std::is_same_v<T, mode>)
+        return mode::ready;
+    else
+        return T{3};
+}
+
+template <typename T>
+constexpr std::string_view scalar_text() {
+    if constexpr (std::is_same_v<T, bool>)
+        return "true";
+    else if constexpr (std::is_same_v<T, mode>)
+        return "ready";
+    else
+        return "3";
+}
+
+struct empty {};
+
+struct[[= clap::command_name("leaf")]] leaf {
+    [[= clap::long_arg]] int value = 0;
+};
+
+struct[[= clap::command_name("branch")]] branch {
+    [[= clap::subcommand]] std::variant<leaf> command;
+};
+
+struct[[= clap::command_name("safe")]] safe {};
+
+struct[[= clap::command_name("throwing")]] throwing_child {
+    int value = initialize(true);
+};
+
+struct[[= clap::command_name("nested")]] throwing_branch {
+    [[= clap::subcommand]] std::variant<std::monostate, throwing_child> command;
+};
+
+template <typename T>
+struct positional_vector {
+    std::vector<T> values;
+};
+
+template <typename T>
+struct named_vector {
+    [[= clap::long_arg]] std::vector<T> values;
+};
+
+template <typename T>
+struct[[= clap::command_name("allocating")]] allocating_child {
+    T value;
+};
+
+template <typename T>
+struct allocating_commands {
+    [[= clap::subcommand]] std::variant<std::monostate, safe, allocating_child<T>> command;
+};
+
+constexpr clap::settings versioned{.version = "noexcept schema"};
+// GCC ICEs when settings template arguments are local to a template test.
+constexpr clap::settings negative_names{.negative_names = true};
+} // namespace
+
+TEST_CASE("empty schemas are nothrow parseable", "[parse][noexcept]") {
+    specification<empty, true>();
+    success<empty>({"app"}, [](const auto &) {});
+}
+
+TEMPLATE_TEST_CASE("builtin scalar schemas are nothrow parseable", "[parse][noexcept]", short, unsigned short, int,
+                   unsigned, long, unsigned long, long long, unsigned long long, signed char, unsigned char, float,
+                   double, long double, char, bool, mode) {
+    struct args {
+        TestType value;
+    };
+    specification<args, true>();
+    success<args>({"app", scalar_text<TestType>()},
+                  [](const auto &actual) { CHECK(actual.value == scalar_value<TestType>()); });
+}
+
+TEMPLATE_TEST_CASE("optional builtin scalar schemas are nothrow parseable", "[parse][noexcept]", short, unsigned short,
+                   int, unsigned, long, unsigned long, long long, unsigned long long, signed char, unsigned char, float,
+                   double, long double, char, bool, mode) {
+    struct args {
+        std::optional<TestType> value;
+    };
+    specification<args, true>();
+    success<args>({"app"}, [](const auto &actual) { CHECK_FALSE(actual.value); });
+    success<args>({"app", scalar_text<TestType>()}, [](const auto &actual) {
+        REQUIRE(actual.value);
+        CHECK(*actual.value == scalar_value<TestType>());
+    });
+}
+
+TEMPLATE_TEST_CASE("named flags with negative names are nothrow parseable", "[parse][noexcept]", bool,
+                   std::optional<bool>) {
+    struct args {
+        [[= clap::long_arg]] TestType color;
+    };
+    specification<args, true, negative_names>();
+    success<args, negative_names>({"app"}, [](const auto &actual) { CHECK_FALSE(actual.color); });
+    success<args, negative_names>({"app", "--color"}, [](const auto &actual) { CHECK(actual.color == true); });
+    success<args, negative_names>({"app", "--color", "--no-color"},
+                                  [](const auto &actual) { CHECK(actual.color == false); });
+}
+
+TEST_CASE("counter reset increment and constant actions are nothrow parseable", "[parse][noexcept]") {
+    struct args {
+        [[ = clap::short_arg('v'), = clap::long_arg("quiet", 0), = clap::count ]] unsigned count = 9;
+    };
+    specification<args, true>();
+    success<args>({"app"}, [](const auto &actual) { CHECK(actual.count == 0); });
+    success<args>({"app", "-vv", "--quiet", "-v"}, [](const auto &actual) { CHECK(actual.count == 1); });
+}
+
+TEMPLATE_TEST_CASE("numeric and enum constant-only schemas are nothrow parseable", "[parse][noexcept]", short,
+                   unsigned short, int, unsigned, long, unsigned long, long long, unsigned long long, signed char,
+                   unsigned char, float, double, long double, char, bool, mode) {
+    constexpr auto value = scalar_value<TestType>();
+    struct args {
+        [[= clap::long_arg("preset", value)]] TestType scalar;
+        [[= clap::long_arg("optional", value)]] std::optional<TestType> optional;
+    };
+    specification<args, true>();
+    success<args>({"app", "--preset", "--optional"}, [](const auto &actual) {
+        CHECK(actual.scalar == scalar_value<TestType>());
+        REQUIRE(actual.optional);
+        CHECK(*actual.optional == scalar_value<TestType>());
+    });
+}
+
+TEST_CASE("nothrow default member initializers retain a nothrow specification", "[parse][noexcept]") {
+    struct args {
+        int value = []() noexcept { return 7; }();
+    };
+    specification<args, true>();
+    success<args>({"app"}, [](const auto &actual) { CHECK(actual.value == 7); });
+}
+
+TEST_CASE("required nested commands are nothrow when every child is nothrow", "[parse][noexcept]") {
+    struct required_commands {
+        [[= clap::subcommand]] std::variant<branch> command;
+    };
+    using args = required_commands;
+    specification<args, true>();
+    success<args>({"app", "branch", "leaf", "--value", "3"}, [](const auto &actual) {
+        CHECK(std::get<leaf>(std::get<branch>(actual.command).command).value == 3);
+    });
+}
+
+TEST_CASE("optional nested commands are nothrow when every child is nothrow", "[parse][noexcept]") {
+    struct optional_commands {
+        [[= clap::subcommand]] std::variant<std::monostate, branch> command;
+    };
+    using args = optional_commands;
+    specification<args, true>();
+    success<args>({"app"}, [](const auto &actual) { CHECK(std::holds_alternative<std::monostate>(actual.command)); });
+    success<args>({"app", "branch", "leaf", "--value", "3"}, [](const auto &actual) {
+        CHECK(std::get<leaf>(std::get<branch>(actual.command).command).value == 3);
+    });
+}
+
+TEST_CASE("help version and repetition settings preserve nothrow parsing", "[parse][noexcept]") {
+    struct args {
+        [[= clap::long_arg]] int value = 0;
+    };
+    constexpr clap::settings disabled{.help = false};
+    constexpr clap::settings strict{.on_repeat = clap::repeat_policy::error,
+                                    .negative_names = true,
+                                    .help_names = {clap::long_arg("usage")},
+                                    .version = "noexcept schema",
+                                    .version_names = {clap::short_arg('V')}};
+    specification<args, true>();
+    specification<args, true, disabled>();
+    specification<args, true, strict>();
+    success<args>({"app", "--value", "1", "--value", "2"}, [](const auto &actual) { CHECK(actual.value == 2); });
+    both<args, disabled>({"app", "--help"}, [](auto parse) {
+        const auto result = parse();
+        REQUIRE_FALSE(result);
+        CHECK(result.error().code == clap::parse_errc::unknown_option);
+    });
+    both<args, strict>({"app", "--usage"}, [](auto parse) {
+        const auto result = parse();
+        REQUIRE(result);
+        CHECK(std::holds_alternative<clap::help_request>(*result));
+    });
+    both<args, strict>({"app", "-V"}, [](auto parse) {
+        const auto result = parse();
+        REQUIRE(result);
+        REQUIRE(std::holds_alternative<clap::version_request>(*result));
+        CHECK(std::get<clap::version_request>(*result).text == "noexcept schema");
+    });
+    both<args, strict>({"app", "--value", "1", "--value", "2"}, [](auto parse) {
+        const auto result = parse();
+        REQUIRE_FALSE(result);
+        CHECK(result.error().code == clap::parse_errc::repeated_argument);
+    });
+}
+
+TEST_CASE("root version settings do not reserve child option names during noexcept analysis", "[parse][noexcept]") {
+    struct[[= clap::command_name("child")]] child {
+        [[= clap::long_arg]] int version = 0;
+    };
+    struct version_commands {
+        [[= clap::subcommand]] std::variant<std::monostate, child> command;
+    };
+    using args = version_commands;
+    constexpr clap::settings options{.version = "app 1"};
+    specification<args, true, options>();
+    success<args, options>({"app", "child", "--version", "2"}, [](const auto &actual) {
+        REQUIRE(std::holds_alternative<child>(actual.command));
+        CHECK(std::get<child>(actual.command).version == 2);
+    });
+    both<args, options>({"app", "--version"}, [](auto parse) {
+        const auto result = parse();
+        REQUIRE(result);
+        REQUIRE(std::holds_alternative<clap::version_request>(*result));
+        CHECK(std::get<clap::version_request>(*result).text == "app 1");
+    });
+}
+
+TEST_CASE("deleted whole aggregate assignment does not prevent nothrow parsing", "[parse][noexcept]") {
+    struct args {
+        int value;
+        args &operator=(const args &) = delete;
+    };
+    STATIC_REQUIRE_FALSE(std::is_copy_assignable_v<args>);
+    specification<args, true>();
+    success<args>({"app", "3"}, [](const auto &actual) { CHECK(actual.value == 3); });
+}
+
+TEST_CASE("copy fallback during whole result movement remains nothrow", "[parse][noexcept]") {
+    struct args {
+        int value;
+        ~args() noexcept = default;
+    };
+    STATIC_REQUIRE(std::is_nothrow_copy_constructible_v<args>);
+    STATIC_REQUIRE(std::is_nothrow_move_constructible_v<clap::parse_result<args>>);
+    specification<args, true>();
+    both<args>({"app", "3"}, [](auto parse) {
+        auto result = parse();
+        auto moved = std::move(result);
+        REQUIRE(moved);
+        REQUIRE(std::holds_alternative<args>(*moved));
+        CHECK(std::get<args>(*moved).value == 3);
+    });
+}
+
+TEMPLATE_TEST_CASE("string scalar and optional schemas are potentially throwing", "[parse][noexcept]", std::string,
+                   std::optional<std::string>) {
+    struct args {
+        TestType value;
+    };
+    STATIC_REQUIRE(std::is_nothrow_default_constructible_v<args>);
+    specification<args, false>();
+    success<args>({"app", "text"}, [](const auto &actual) { CHECK(actual.value == "text"); });
+}
+
+TEMPLATE_TEST_CASE("positional vectors are potentially throwing", "[parse][noexcept]", int, bool, std::string) {
+    using args = positional_vector<TestType>;
+    specification<args, false>();
+    constexpr std::string_view text = [] {
+        if constexpr (std::is_same_v<TestType, std::string>)
+            return std::string_view{"text"};
+        else
+            return scalar_text<TestType>();
+    }();
+    success<args>({"app", text, text}, [](const auto &actual) {
+        REQUIRE(actual.values.size() == 2);
+        if constexpr (std::is_same_v<TestType, std::string>)
+            CHECK(actual.values == std::vector<std::string>{"text", "text"});
+        else {
+            CHECK(actual.values[0] == scalar_value<TestType>());
+            CHECK(actual.values[1] == scalar_value<TestType>());
+        }
+    });
+}
+
+TEMPLATE_TEST_CASE("named vectors are potentially throwing", "[parse][noexcept]", int, std::string) {
+    using args = named_vector<TestType>;
+    specification<args, false>();
+    constexpr std::string_view text = [] {
+        if constexpr (std::is_same_v<TestType, std::string>)
+            return std::string_view{"text"};
+        else
+            return scalar_text<TestType>();
+    }();
+    success<args>({"app", "--values", text}, [](const auto &actual) {
+        REQUIRE(actual.values.size() == 1);
+        if constexpr (std::is_same_v<TestType, std::string>)
+            CHECK(actual.values.front() == "text");
+        else
+            CHECK(actual.values.front() == scalar_value<TestType>());
+    });
+}
+
+TEST_CASE("raw remainder strings are potentially throwing", "[parse][noexcept]") {
+    struct raw_strings {
+        [[= clap::remainder]] std::vector<std::string> values;
+    };
+    using args = raw_strings;
+    specification<args, false>();
+    success<args>({"app", "--help", "--"},
+                  [](const auto &actual) { CHECK(actual.values == std::vector<std::string>{"--help", "--"}); });
+}
+
+TEMPLATE_TEST_CASE("constant-only string schemas remain potentially throwing", "[parse][noexcept]", std::string,
+                   std::optional<std::string>) {
+    struct args {
+        [[= clap::long_arg("preset", "constant text")]] TestType value;
+    };
+    specification<args, false>();
+    success<args>({"app", "--preset"}, [](const auto &actual) { CHECK(actual.value == "constant text"); });
+}
+
+TEST_CASE("potentially throwing int initialization makes parsing potentially throwing", "[parse][noexcept]") {
+    struct args {
+        int value = initialize(false);
+    };
+    STATIC_REQUIRE_FALSE(std::is_nothrow_default_constructible_v<args>);
+    specification<args, false>();
+    success<args>({"app"}, [](const auto &actual) { CHECK(actual.value == 7); });
+}
+
+TEST_CASE("initialization exceptions propagate before ordinary help and version outcomes", "[parse][noexcept]") {
+    struct args {
+        int value = initialize(true);
+    };
+    specification<args, false, versioned>();
+    throws<args, versioned>({"app", "3"});
+    throws<args, versioned>({"app", "--help"});
+    throws<args, versioned>({"app", "--version"});
+}
+
+TEST_CASE("counter initialization exceptions propagate before reset", "[parse][noexcept]") {
+    struct args {
+        [[ = clap::short_arg('v'), = clap::count ]] int value = initialize(true);
+    };
+    specification<args, false, versioned>();
+    throws<args, versioned>({"app", "-v"});
+    throws<args, versioned>({"app", "--help"});
+    throws<args, versioned>({"app", "--version"});
+}
+
+TEST_CASE("later required children affect noexcept even when unselected", "[parse][noexcept]") {
+    struct required_throwing_commands {
+        [[= clap::subcommand]] std::variant<safe, throwing_child> command;
+    };
+    using args = required_throwing_commands;
+    STATIC_REQUIRE(std::is_nothrow_default_constructible_v<args>);
+    specification<args, false>();
+    success<args>({"app", "safe"}, [](const auto &actual) { CHECK(std::holds_alternative<safe>(actual.command)); });
+    throws<args>({"app", "throwing"});
+    throws<args>({"app", "throwing", "--help"});
+}
+
+TEST_CASE("later optional children affect noexcept even with monostate initially active", "[parse][noexcept]") {
+    struct optional_throwing_commands {
+        [[= clap::subcommand]] std::variant<std::monostate, safe, throwing_child> command;
+    };
+    using args = optional_throwing_commands;
+    STATIC_REQUIRE(std::is_nothrow_default_constructible_v<args>);
+    specification<args, false>();
+    success<args>({"app"}, [](const auto &actual) { CHECK(std::holds_alternative<std::monostate>(actual.command)); });
+    success<args>({"app", "safe"}, [](const auto &actual) { CHECK(std::holds_alternative<safe>(actual.command)); });
+    throws<args>({"app", "throwing"});
+}
+
+TEST_CASE("nested throwing children affect noexcept without throwing at root construction", "[parse][noexcept]") {
+    struct nested_throwing_commands {
+        [[= clap::subcommand]] std::variant<std::monostate, throwing_branch> command;
+    };
+    using args = nested_throwing_commands;
+    STATIC_REQUIRE(std::is_nothrow_default_constructible_v<args>);
+    specification<args, false>();
+    success<args>({"app", "nested"}, [](const auto &actual) {
+        CHECK(std::holds_alternative<std::monostate>(std::get<throwing_branch>(actual.command).command));
+    });
+    throws<args>({"app", "nested", "throwing"});
+    throws<args>({"app", "nested", "throwing", "--help"});
+}
+
+TEMPLATE_TEST_CASE("unused allocating children still make parsing potentially throwing", "[parse][noexcept]",
+                   std::string, std::vector<int>) {
+    using args = allocating_commands<TestType>;
+    STATIC_REQUIRE(std::is_nothrow_default_constructible_v<args>);
+    specification<args, false>();
+    success<args>({"app"}, [](const auto &actual) { CHECK(std::holds_alternative<std::monostate>(actual.command)); });
+    success<args>({"app", "safe"}, [](const auto &actual) { CHECK(std::holds_alternative<safe>(actual.command)); });
+}
+
+TEST_CASE("potentially throwing aggregate destruction prevents nothrow parsing", "[parse][noexcept]") {
+    struct args {
+        int value = 7;
+        ~args() noexcept(false) {}
+    };
+    STATIC_REQUIRE_FALSE(std::is_nothrow_destructible_v<args>);
+    specification<args, false>();
+    success<args>({"app"}, [](const auto &actual) { CHECK(actual.value == 7); });
+}

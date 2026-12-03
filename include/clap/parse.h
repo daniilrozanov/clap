@@ -6,6 +6,7 @@
 #include <clap/detail/conversion.h>
 #include <clap/detail/help.h>
 #include <clap/detail/input.h>
+#include <clap/detail/nothrow.h>
 #include <clap/detail/schema.h>
 #include <clap/settings.h>
 
@@ -31,9 +32,9 @@ struct help_request {
     std::string_view text;
 };
 
-// Represent a terminal version outcome with its own copy of the configured text.
+// Represent a terminal version outcome whose configured text has static lifetime.
 struct version_request {
-    std::string text;
+    std::string_view text;
 };
 
 enum class parse_errc {
@@ -50,52 +51,18 @@ enum class parse_errc {
 
 struct parse_error {
     parse_errc code;
-    std::string message;
     std::optional<std::size_t> argument_index;
+    std::string_view reason;
+    // Schema context has static lifetime; token context borrows the input bytes.
+    std::string_view context;
+
+    std::string to_string() const { return std::string(reason) + ": " + std::string(context); }
 };
 
 template <typename Args>
 using parse_result = std::expected<std::variant<Args, help_request, version_request>, parse_error>;
 
 namespace detail {
-
-// Structural, stable metadata for expansion statements, never a runtime interpreter table.
-struct parse_binding {
-    bool is_short;
-    static_text name;
-    argument::Action action;
-    std::meta::info constant;
-};
-
-consteval auto parse_bindings(std::meta::info member, settings options) {
-    std::vector<parse_binding> result;
-    for (const auto &name : argument(member, options).names)
-        result.push_back({name.is_short, static_text{name.name}, name.action, name.constant});
-    return std::define_static_array(result);
-}
-
-struct parse_field {
-    std::meta::info member;
-    std::size_t index;
-    std::size_t position;
-};
-
-template <typename Args, settings Options>
-consteval auto parse_fields() {
-    constexpr auto count = std::meta::nonstatic_data_members_of(^^Args, std::meta::access_context::unchecked()).size();
-    std::array<parse_field, count> result{};
-    if constexpr (count != 0) {
-        std::size_t index = 0;
-        std::size_t position = 0;
-        for (const auto &field : collect_schema_fields(^^Args, Options)) {
-            result[index] = {field.member, index, position};
-            ++index;
-            if (field.kind != argument::Kind::Named)
-                ++position;
-        }
-    }
-    return result;
-}
 
 template <typename Args, settings Options>
 struct scope_state {
@@ -108,8 +75,8 @@ struct scope_state {
 using scope_result = std::expected<std::variant<std::monostate, help_request, version_request>, parse_error>;
 
 inline std::unexpected<parse_error> input_error(parse_errc code, std::string_view reason, std::string_view context,
-                                                std::optional<std::size_t> index) {
-    return std::unexpected(parse_error{code, std::string(reason) + ": " + std::string(context), index});
+                                                std::optional<std::size_t> index) noexcept {
+    return std::unexpected(parse_error{.code = code, .argument_index = index, .reason = reason, .context = context});
 }
 
 // Reset counters and raw tails after aggregate initialization, including active command storage.
@@ -122,20 +89,23 @@ void reset_fields(Args &args) {
         } else if constexpr (argument(member, Options).kind == argument::Kind::Remainder) {
             args.[:member:].clear();
         } else if constexpr (argument(member, Options).kind == argument::Kind::Selector) {
-            std::visit(
-                [](auto &child) {
-                    using Child = std::remove_cvref_t<decltype(child)>;
-                    if constexpr (!std::same_as<Child, std::monostate>)
-                        reset_fields<Child, Options>(child);
-                },
-                args.[:member:]);
+            auto &storage = args.[:member:];
+            if (!storage.valueless_by_exception())
+                std::visit(
+                    [](auto &child) {
+                        using Child = std::remove_cvref_t<decltype(child)>;
+                        if constexpr (!std::same_as<Child, std::monostate>)
+                            reset_fields<Child, Options>(child);
+                    },
+                    storage);
         }
     }
 }
 
 // Each specialization converts to the member's exact value type and splices direct access.
 template <std::meta::info Member, settings Options, typename Args>
-scope_result assign_text(Args &args, token_ref value, std::string_view context, bool &seen) {
+scope_result assign_text(Args &args, token_ref value, std::string_view context,
+                         bool &seen) noexcept(nothrow_text_assignment<Member, Options>) {
     using T = [:argument(Member, Options).arg_type:];
     auto converted = convert_value<T>(value.text);
     if (!converted)
@@ -163,7 +133,8 @@ bool repeat_rejected(bool seen) {
 // Consumption belongs to a spelling, not a field. Zero-value names keep scanning short groups.
 template <std::meta::info Member, parse_binding Binding, settings Options, typename Args, typename Source>
 scope_result apply_binding(Args &args, token_cursor<Source> &cursor, token_ref option,
-                           std::optional<token_ref> attached, bool &seen) {
+                           std::optional<token_ref> attached,
+                           bool &seen) noexcept(nothrow_binding<Member, Binding, Options>) {
     constexpr auto context = Binding.name.view();
     if constexpr (Binding.action == argument::Action::Value) {
         if (!attached && cursor.empty())
@@ -183,8 +154,8 @@ scope_result apply_binding(Args &args, token_cursor<Source> &cursor, token_ref o
                 return input_error(parse_errc::invalid_value, "Counter overflow", context, option.argument_index);
             ++args.[:Member:];
         } else {
-            if constexpr (std::same_as<T, std::string>)
-                args.[:Member:] = std::string{[:Binding.constant:].view()};
+            if constexpr (std::constructible_from<T, std::string_view>)
+                args.[:Member:] = T{[:Binding.constant:].view()};
             else
                 args.[:Member:] = static_cast<T>([:Binding.constant:]);
         }
@@ -228,7 +199,7 @@ scope_result terminal_request(builtin_request request, token_ref token, bool att
         static constexpr auto text = make_help(^^Args, Options, Path, Root);
         return help_request{text.view()};
     }
-    return version_request{std::string{Options.version.value.view()}};
+    return version_request{Options.version.value.view()};
 }
 
 template <typename Args, settings Options, static_text Path, bool Root, typename Source>
@@ -428,7 +399,7 @@ scope_result parse_scope(Args &args, token_cursor<Source> &cursor) {
 }
 
 template <typename Args, settings Options, typename Source>
-parse_result<Args> parse_input(token_cursor<Source> cursor) {
+parse_result<Args> parse_input(token_cursor<Source> cursor) noexcept(nothrow_parse_input<Args, Options>()) {
     static_assert(valid_schema<Args, Options>);
     Args args{};
     reset_fields<Args, Options>(args);
@@ -444,15 +415,15 @@ parse_result<Args> parse_input(token_cursor<Source> cursor) {
 
 } // namespace detail
 
-// argv[0] is the executable token; input strings are borrowed only for this call.
+// argv[0] is the executable token; error context may borrow the input strings.
 template <typename Args, settings Settings = settings{}>
-parse_result<Args> parse(int argc, const char *const *argv) {
+parse_result<Args> parse(int argc, const char *const *argv) noexcept(nothrow_parseable<Args, Settings>) {
     return detail::parse_input<Args, Settings>(detail::token_cursor{detail::argv_source{argc, argv}, std::size_t{1}});
 }
 
-// The span contains argument tokens only, including their explicit byte lengths.
+// The span contains argument tokens only; error context may borrow their bytes.
 template <typename Args, settings Settings = settings{}>
-parse_result<Args> parse(std::span<const std::string_view> arguments) {
+parse_result<Args> parse(std::span<const std::string_view> arguments) noexcept(nothrow_parseable<Args, Settings>) {
     return detail::parse_input<Args, Settings>(detail::token_cursor{detail::span_source{arguments}, std::size_t{0}});
 }
 

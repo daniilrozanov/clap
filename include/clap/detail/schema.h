@@ -17,6 +17,21 @@
 
 namespace clap::detail {
 
+// Structural, stable metadata for expansion statements, never a runtime interpreter table.
+struct parse_binding {
+    bool is_short;
+    static_text name;
+    argument::Action action;
+    std::meta::info constant;
+};
+
+consteval auto parse_bindings(std::meta::info member, settings options) {
+    std::vector<parse_binding> result;
+    for (const auto &name : argument(member, options).names)
+        result.push_back({name.is_short, static_text{name.name}, name.action, name.constant});
+    return std::define_static_array(result);
+}
+
 // Keep ordered command or enumerator aliases together with their help description.
 struct named_metadata {
     std::vector<std::string> names;
@@ -191,6 +206,29 @@ inline constexpr bool valid_schema = [] consteval {
     validate_schema(^^Args, Options);
     return true;
 }();
+
+struct parse_field {
+    std::meta::info member;
+    std::size_t index;
+    std::size_t position;
+};
+
+template <typename Args, settings Options>
+consteval auto parse_fields() {
+    constexpr auto count = std::meta::nonstatic_data_members_of(^^Args, std::meta::access_context::unchecked()).size();
+    std::array<parse_field, count> result{};
+    if constexpr (count != 0) {
+        std::size_t index = 0;
+        std::size_t position = 0;
+        for (const auto &field : collect_schema_fields(^^Args, Options)) {
+            result[index] = {field.member, index, position};
+            ++index;
+            if (field.kind != argument::Kind::Named)
+                ++position;
+        }
+    }
+    return result;
+}
 
 } // namespace clap::detail
 

@@ -2,15 +2,14 @@
 #define CLAP_DETAIL_CONVERSION_H
 
 #include <clap/argument.h>
+#include <clap/detail/nothrow.h>
 #include <clap/detail/schema.h>
 
 #include <charconv>
 #include <concepts>
 #include <cstddef>
-#include <locale>
 #include <meta>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -77,7 +76,7 @@ inline bool ascii_equal_folded(std::string_view text, std::string_view expected)
 }
 
 template <std::floating_point T>
-std::optional<T> convert_floating(std::string_view text) {
+std::optional<T> convert_floating(std::string_view text) noexcept {
     if (!decimal_number(text))
         return std::nullopt;
     // from_chars does not accept a leading plus, unlike the CLI decimal grammar.
@@ -87,24 +86,14 @@ std::optional<T> convert_floating(std::string_view text) {
     const auto result = std::from_chars(text.data(), text.data() + text.size(), value, std::chars_format::general);
     if (result.ec == std::errc{} && result.ptr == text.data() + text.size())
         return value;
-    if (result.ec == std::errc::result_out_of_range) {
-        // from_chars reports both overflow and underflow without storing a result.
-        // Classic-locale extraction into T preserves its precision and produces zero
-        // on underflow. Overflow fails with a nonzero saturated result and is rejected.
-        std::istringstream input{std::string(text)};
-        input.imbue(std::locale::classic());
-        input >> value;
-        if (!input.fail() || value == T{})
-            return value;
-    }
     return std::nullopt;
 }
 
 // Conversion sees exactly one complete value; it cannot consume or reroute tokens.
 template <typename T>
-std::optional<T> convert_value(std::string_view text) {
-    if constexpr (std::same_as<T, std::string>) {
-        return std::string(text);
+std::optional<T> convert_value(std::string_view text) noexcept(nothrow_conversion<T>) {
+    if constexpr (std::constructible_from<T, std::string_view>) {
+        return T{text};
     } else if constexpr (std::same_as<T, char>) {
         if (text.size() == 1)
             return text.front();

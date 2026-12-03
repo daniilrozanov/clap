@@ -115,6 +115,8 @@ int example_main(int argc, const char *const *argv) {
     if (!result) {
         std::cout << "error = ";
         example::print_value(std::cout, result.error());
+        std::cout << "\nmessage = ";
+        example::print_value(std::cout, result.error().to_string());
         std::cout << '\n';
         return 2;
     }

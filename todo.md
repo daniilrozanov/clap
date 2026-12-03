@@ -33,8 +33,13 @@ implementation status, decisions and deferred extensions.
 - [x] Implement command selection and nested scopes, ordinary separators and
   raw remainder capture.
 - [x] Generate static help and route help/version outcomes in input order.
-- [x] Complete runtime diagnostics, owned results, exception boundaries and
+- [x] Complete runtime diagnostics, owned argument results, exception boundaries and
   tests for input lifetime and initializer side effects.
+- [x] Return static version text and nonallocating structured errors with borrowed
+  context and deferred `to_string()` formatting.
+- [x] Use nonthrowing `std::from_chars` floating conversion without a stream fallback.
+- [x] Expose `nothrow_parseable<Args, Settings>` and conditional `noexcept` on both
+  entry points, including recursive command and field-operation analysis.
 - [x] Enable the complete existing runtime conformance matrix for supported and rejected
   inputs, including aliases, repetition, invalid-then-valid assignments,
   option-looking values, short groups, command scopes, help/errors and
@@ -51,9 +56,9 @@ implementation status, decisions and deferred extensions.
 Resolve each item before implementing dependent behavior; unaffected work need
 not wait.
 
-- [ ] Revisit unsigned leading `+` and floating-point underflow: the current
-  choices below are provisional; the user has not made a final decision and
-  intends to change them if needed. Other lexical/kebab-case edge cases remain open.
+- [ ] Revisit unsigned leading `+`: the current choice below is provisional;
+  the user has not made a final decision and intends to change it if needed.
+  Other lexical/kebab-case edge cases remain open.
 - [ ] Decide when/how defaults undergo user validation with the deferred
   validator API.
 - [ ] Decide whether to expose an explicit separator-disable setting.
@@ -66,15 +71,16 @@ not wait.
 
 - Unsigned integers currently accept leading `+`; negative signs, including
   `-0`, remain invalid. This numeric choice is provisional.
-- Floating-point underflow is currently accepted without a CLI error: preserve
-  representable subnormals, otherwise allow rounding to signed zero. Overflow
-  remains an error. This numeric choice is provisional too.
+- Floating-point conversion follows `std::from_chars` for the receiving type:
+  preserve successful results, including subnormals and signed zero, and report
+  any out-of-range result (overflow or underflow) as invalid input.
 - On command selection, reuse an already constructed matching first variant
   alternative rather than reconstructing it. Selection tracking is separate
   from storage state. Stage 17 command routing implements this; newly selected
   alternatives are initialized and their counters/raw tails reset exactly once.
-- Stop at the first input error with minimal owned diagnostic text, argument
-  context and the original index. Within an occurrence, check syntax/value
+- Stop at the first input error with static reason text, borrowed argument
+  context and the original index. Render owned diagnostic text on demand with
+  `parse_error::to_string()`. Within an occurrence, check syntax/value
   availability, then repetition, then conversion. Report missing requirements
   in field declaration order after normal input completion, finishing the
   selected child before checking its parent. Terminal outcomes bypass these checks.

@@ -51,6 +51,7 @@ struct annotation {
     static_text text{};
     char letter = '\0';
     bool inferred = false;
+    // TODO: try to delete std::meta::info member to make annotation non-consteval struct
     std::meta::info constant{};
     repeat_policy repetition = repeat_policy::last_wins;
     bool enabled = false;

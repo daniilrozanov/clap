@@ -7,12 +7,13 @@
 
 namespace clap::detail {
 
-// Views are borrowed only during parse; indices always refer to the original input.
+// Views borrow input bytes; indices always refer to the original input.
 struct token_ref {
     std::string_view text;
     std::size_t argument_index;
 };
 
+// TODO: simplify, there is no need in that level of abstraction
 struct argv_source {
     int argc;
     const char *const *argv;

@@ -133,6 +133,9 @@ struct Args {
 `app --threads 8` returns `threads == 8`, `queue == 8`, not sixteen.
 Defaults also execute before help, version, and input-error outcomes.
 Initializer exceptions are ordinary C++ exceptions (Section 11).
+Resetting traverses only active command storage. If an initializer leaves a
+selector valueless after catching an exception, there is no child to reset;
+explicit command selection can construct the requested alternative normally.
 
 # 3 Names and Aliases
 
@@ -351,9 +354,9 @@ such as `1.5`, `.5`, `1.`, `1e3`, and `-2.5e-2`.
 Hexadecimal, binary, digit separators, `inf`, and `nan` are not accepted by the
 initial standard converters. Arithmetic and conversion overflow are errors,
 not wrapping or saturating operations.
-Floating-point underflow currently does not produce a CLI error: representable
-subnormal results are retained and smaller values may round to signed zero.
-This decision is also provisional (see [todo.md](todo.md)).
+Floating-point conversion follows `std::from_chars` for the receiving type.
+Successful results, including subnormals and signed zero, are retained.
+An out-of-range result, whether overflow or underflow, is an invalid-value error.
 
 ## 5.3 Boolean Values
 
@@ -763,7 +766,7 @@ The text is generated at compile time into static storage:
 ```cpp
 namespace clap {
 struct help_request { std::string_view text; };
-struct version_request { std::string text; };
+struct version_request { std::string_view text; };
 }
 ```
 
@@ -837,16 +840,19 @@ using parse_result = std::expected<
     std::variant<Args, help_request, version_request>, parse_error>;
 
 template <typename Args, settings Settings = settings{}>
-parse_result<Args> parse(int argc, const char* const* argv);
+parse_result<Args> parse(int argc, const char* const* argv)
+    noexcept(nothrow_parseable<Args, Settings>);
 
 template <typename Args, settings Settings = settings{}>
-parse_result<Args> parse(std::span<const std::string_view> arguments);
+parse_result<Args> parse(std::span<const std::string_view> arguments)
+    noexcept(nothrow_parseable<Args, Settings>);
 ```
 
 The first overload skips `argv[0]`; the second receives argument tokens only.
-There is no single-command-string overload or shell tokenizer. Input is needed
-only during the call; built-in results own their strings. Help text has static
-lifetime, while version/error strings own their data.
+There is no single-command-string overload or shell tokenizer. Built-in argument
+results own their strings. Help and version text have static lifetime. Error
+context may borrow input token bytes, which must remain alive and unchanged
+while that context is used. The input pointer/view array need not remain alive.
 
 The result type is independent of enabled built-ins. Help/version are successful
 control outcomes, not `Args` with missing values or errors. On input error,
@@ -870,14 +876,22 @@ enum class parse_errc {
 
 struct parse_error {
     parse_errc code;
-    std::string message;
     std::optional<std::size_t> argument_index;
+    std::string_view reason;
+    std::string_view context;
+
+    std::string to_string() const;
 };
 }
 ```
 
-The message supplies human-readable argument/command context. The index refers
-to the original input sequence, or is `nullopt` when no specific token exists:
+Error construction is nonallocating and nonthrowing. `reason` refers to static
+human-readable text. `context` refers to static schema text or borrows the
+offending input token. `to_string()` returns an owned string containing
+`reason + ": " + context`, preserving the diagnostic wording and all context
+bytes; this formatting operation may allocate and throw.
+
+The index refers to the original input sequence, or is `nullopt` when no specific token exists:
 
 | Source | Error token | Index |
 | --- | --- | --- |
@@ -899,10 +913,33 @@ The core never prints, calls `exit`, or modifies `argv`. Rendering, streams, and
 exit behavior belong to the application; a future convenience layer may combine
 them without changing this contract.
 
-`parse` is not `noexcept`. Initializer/constructor failures, allocation failures,
-and other ordinary C++ exceptions propagate; they are not caught universally
-and relabeled as invalid CLI input. An initializer can therefore throw before
-even `--help` is read.
+For a valid schema, the public concept `nothrow_parseable<Args, Settings>` checks
+whether all operations required by parsing are nonthrowing. `Settings` defaults
+to `settings{}`. Both `parse` overloads are `noexcept` exactly when this concept
+is satisfied. Invalid schemas remain compile-time declaration errors, including
+when queried through the concept.
+
+The check includes `Args{}` with its member initializers and destruction,
+construction of the returned argument value from `Args&&`, textual conversion,
+field assignment, collection insertion and clearing, constant actions, and
+every selectable child command recursively. It does not depend on the input
+tokens or on which command will actually be selected.
+
+Nonallocating scalar/optional schemas with nonthrowing initialization and
+transfer satisfy the concept. String receivers, vector receivers and raw tails
+may allocate and do not satisfy it. Help, version and structured input errors
+introduce no throwing operations. `parse_error::to_string()` is separate and
+may throw.
+
+For conversions that construct the receiving value from `std::string_view`,
+the exception check follows that construction rather than a specific receiver
+type. Built-in numeric, Boolean, character and enum parsing remains nonthrowing.
+This does not extend the set of supported schema receiver types.
+
+For potentially throwing schemas, initializer/constructor failures, allocation
+failures, and other ordinary C++ exceptions propagate; they are not caught
+universally and relabeled as invalid CLI input. An initializer can therefore
+throw before even `--help` is read.
 
 Invalid declarations, including name conflicts and unsupported combinations,
 should be rejected at compile time wherever possible, separately from input

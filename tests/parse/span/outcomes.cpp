@@ -19,7 +19,7 @@ TEST_CASE("span help has the same content and independent input lifetime", "[par
     REQUIRE(std::holds_alternative<clap::help_request>(*result));
     CHECK(std::get<clap::help_request>(*result).text == *argv_text);
 }
-TEST_CASE("span version owns application text", "[parse][stage16][span]") {
+TEST_CASE("span version views static application text", "[parse][stage16][span]") {
     parse_test::version<Args, options>({"app", "--version"}, "span version");
     auto result = [] {
         std::string request = "--version";

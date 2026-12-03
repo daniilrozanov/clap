@@ -1,0 +1,133 @@
+#include <clap/parse.h>
+
+#include "support.hpp"
+
+#include <limits>
+#include <type_traits>
+
+namespace {
+struct Empty {};
+
+struct Named {
+    [[ = clap::long_arg, = clap::short_arg('v'), = clap::on_repeat(clap::repeat_policy::error) ]] int value;
+};
+
+struct Positional {
+    int value;
+};
+
+struct Flag {
+    [[= clap::long_arg]] bool flag;
+};
+
+struct Counter {
+    [[ = clap::long_arg, = clap::count, = clap::long_arg("max", std::numeric_limits<unsigned>::max()) ]] unsigned count;
+};
+
+struct Child {};
+
+struct Commands {
+    [[= clap::subcommand]] std::variant<Child> command;
+};
+
+template <typename Args>
+void diagnostic(std::initializer_list<std::string_view> command, clap::parse_errc code,
+                std::optional<std::size_t> index, std::string_view message) {
+    parse_test::argv_input input(command);
+    auto argv_result = clap::parse<Args>(input.argc(), input.argv());
+    REQUIRE_FALSE(argv_result);
+    CHECK(argv_result.error().code == code);
+    CHECK(argv_result.error().argument_index == index);
+    CHECK(argv_result.error().to_string() == message);
+
+    auto span_result = clap::parse<Args>(std::span(command.begin() + 1, command.size() - 1));
+    REQUIRE_FALSE(span_result);
+    CHECK(span_result.error().code == code);
+    CHECK(span_result.error().argument_index == (index ? std::optional<std::size_t>(*index - 1) : std::nullopt));
+    CHECK(span_result.error().reason == argv_result.error().reason);
+    CHECK(span_result.error().context == argv_result.error().context);
+    CHECK(span_result.error().to_string() == message);
+}
+} // namespace
+
+TEST_CASE("structured diagnostics preserve exact option messages", "[parse][errors]") {
+    diagnostic<Empty>({"app", "--unknown"}, clap::parse_errc::unknown_option, 1, "Unknown option: --unknown");
+    diagnostic<Empty>({"app", "-z"}, clap::parse_errc::unknown_option, 1, "Unknown option in: -z");
+    diagnostic<Named>({"app", "--value"}, clap::parse_errc::missing_value, 1, "Missing value: value");
+    diagnostic<Named>({"app", "-v"}, clap::parse_errc::missing_value, 1, "Missing value: v");
+    diagnostic<Flag>({"app", "--flag=false"}, clap::parse_errc::unexpected_value, 1, "Unexpected value: flag");
+    diagnostic<Named>({"app", "--value=bad"}, clap::parse_errc::invalid_value, 1, "Invalid value: value");
+    diagnostic<Named>({"app", "-v", "bad"}, clap::parse_errc::invalid_value, 2, "Invalid value: v");
+    diagnostic<Named>({"app", "--value", "1", "--value", "2"}, clap::parse_errc::repeated_argument, 3,
+                      "Repeated argument: value");
+    diagnostic<Counter>({"app", "--max", "--count"}, clap::parse_errc::invalid_value, 2, "Counter overflow: count");
+}
+
+TEST_CASE("structured diagnostics preserve exact positional and command messages", "[parse][errors]") {
+    diagnostic<Empty>({"app", "extra"}, clap::parse_errc::unexpected_argument, 1, "Unexpected argument: extra");
+    diagnostic<Empty>({"app", ""}, clap::parse_errc::unexpected_argument, 1, "Unexpected argument: ");
+    diagnostic<Positional>({"app", "bad"}, clap::parse_errc::invalid_value, 1, "Invalid value: value");
+    diagnostic<Commands>({"app", "unknown"}, clap::parse_errc::unknown_command, 1, "Unknown command: unknown");
+    diagnostic<Commands>({"app", "--", "child"}, clap::parse_errc::unexpected_argument, 2,
+                         "Command recognition disabled: child");
+    diagnostic<Named>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt,
+                      "Missing required argument: value (--value)");
+    diagnostic<Positional>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt,
+                           "Missing required argument: value");
+    diagnostic<Commands>({"app"}, clap::parse_errc::missing_command, std::nullopt,
+                         "Missing required argument: command");
+    diagnostic<Empty>({"app", "--help=value"}, clap::parse_errc::unexpected_value, 1, "Unexpected value: --help=value");
+}
+
+TEST_CASE("structured errors expose nonthrowing metadata and defer formatting", "[parse][errors]") {
+    STATIC_REQUIRE(std::is_aggregate_v<clap::parse_error>);
+    STATIC_REQUIRE(std::is_trivially_copyable_v<clap::parse_error>);
+    STATIC_REQUIRE(std::is_nothrow_move_constructible_v<clap::parse_error>);
+    STATIC_REQUIRE(noexcept(clap::detail::input_error(clap::parse_errc::invalid_value, "", "", std::nullopt)));
+    STATIC_REQUIRE_FALSE(noexcept(std::declval<const clap::parse_error &>().to_string()));
+    const std::string_view tokens[]{"--value=bad"};
+    auto result = clap::parse<Named>(tokens);
+    REQUIRE_FALSE(result);
+    CHECK(result.error().reason == "Invalid value");
+    CHECK(result.error().context == "value");
+    CHECK(result.error().argument_index == 0);
+    CHECK(result.error().to_string() == "Invalid value: value");
+}
+
+TEST_CASE("static diagnostic context survives input destruction", "[parse][errors]") {
+    auto result = [] {
+        parse_test::argv_input input{"app", "--value", "invalid"};
+        return clap::parse<Named>(input.argc(), input.argv());
+    }();
+    REQUIRE_FALSE(result);
+    CHECK(result.error().reason == "Invalid value");
+    CHECK(result.error().context == "value");
+    CHECK(result.error().to_string() == "Invalid value: value");
+}
+
+TEST_CASE("borrowed diagnostics retain bytes independently of the input view array", "[parse][errors]") {
+    const std::string token = "--unknown-" + std::string(512, 'x');
+    auto result = [&] {
+        const std::string_view tokens[]{token};
+        return clap::parse<Empty>(tokens);
+    }();
+    REQUIRE_FALSE(result);
+    CHECK(result.error().context.data() == token.data());
+    CHECK(result.error().context.size() == token.size());
+    const auto copy = result.error();
+    const auto moved = std::move(result.error());
+    CHECK(copy.context.data() == token.data());
+    CHECK(moved.context.data() == token.data());
+    CHECK(copy.to_string() == "Unknown option: " + token);
+    CHECK(moved.to_string() == copy.to_string());
+}
+
+TEST_CASE("borrowed diagnostics preserve embedded nul bytes", "[parse][errors][span]") {
+    const std::string token{"--unknown\0suffix", 16};
+    const std::string_view tokens[]{token};
+    auto result = clap::parse<Empty>(tokens);
+    REQUIRE_FALSE(result);
+    CHECK(result.error().context.data() == token.data());
+    CHECK(result.error().context == token);
+    CHECK(result.error().to_string() == "Unknown option: " + token);
+}

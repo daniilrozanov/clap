@@ -42,5 +42,5 @@ TEST_CASE("separator cannot satisfy required command selection", "[parse][stage1
     auto result = clap::parse<Root>(input.argc(), input.argv());
     CHECK_FALSE(result.has_value());
     if (!result)
-        CHECK_FALSE(result.error().message.empty());
+        CHECK_FALSE(result.error().to_string().empty());
 }

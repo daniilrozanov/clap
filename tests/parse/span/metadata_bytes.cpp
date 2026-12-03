@@ -30,7 +30,7 @@ TEST_CASE("enum aliases compare bytes beyond embedded nul", "[parse][stage10][sp
     REQUIRE_FALSE(result);
     CHECK(result.error().code == clap::parse_errc::invalid_value);
     CHECK(result.error().argument_index == 0);
-    CHECK(parse_test::contains_context(result.error().message, "value"));
+    CHECK(parse_test::contains_context(result.error().to_string(), "value"));
 }
 
 TEST_CASE("constant text preserves embedded nul in independent optional storage", "[parse][stage11][span]") {
@@ -57,18 +57,39 @@ TEST_CASE("constant text preserves embedded nul in independent optional storage"
     CHECK(std::get<Constant>(*second).value == expected);
 }
 
-TEST_CASE("version text preserves embedded nul and owns all bytes", "[parse][stage16][span]") {
+TEST_CASE("version text preserves embedded nul in static storage", "[parse][stage16][span]") {
     constexpr clap::settings options{.version = "v\0x"};
-    const std::string expected{"v\0x", 3};
-    auto first = [] {
+    constexpr std::string_view expected{"v\0x", 3};
+    const auto text = [] {
         const std::string request = "--version";
         const std::string_view tokens[]{request};
-        return clap::parse<Empty, options>(tokens);
+        auto result = clap::parse<Empty, options>(tokens);
+        REQUIRE(result);
+        REQUIRE(std::holds_alternative<clap::version_request>(*result));
+        return std::get<clap::version_request>(*result).text;
     }();
-    REQUIRE(first);
-    REQUIRE(std::holds_alternative<clap::version_request>(*first));
-    auto &text = std::get<clap::version_request>(*first).text;
     CHECK(text == expected);
-    text.back() = 'z';
+    const std::string_view tokens[]{"--version"};
+    auto result = clap::parse<Empty, options>(tokens);
+    REQUIRE(result);
+    REQUIRE(std::holds_alternative<clap::version_request>(*result));
+    CHECK(std::get<clap::version_request>(*result).text == expected);
+    CHECK(std::get<clap::version_request>(*result).text.data() == text.data());
     parse_test::version<Empty, options>({"app", "--version"}, expected);
+}
+
+TEST_CASE("long version text outlives settings input and result", "[parse][stage16][span]") {
+    constexpr std::string_view expected =
+        "application 7.3 with a version description longer than small-string storage, "
+        "including build metadata and the complete unmodified release description";
+    const auto text = [] {
+        constexpr clap::settings options{.version = expected};
+        const std::string request = "--version";
+        const std::string_view tokens[]{request};
+        auto result = clap::parse<Empty, options>(tokens);
+        REQUIRE(result);
+        REQUIRE(std::holds_alternative<clap::version_request>(*result));
+        return std::get<clap::version_request>(*result).text;
+    }();
+    CHECK(text == expected);
 }

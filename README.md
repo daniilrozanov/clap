@@ -11,7 +11,8 @@ API and no runtime dependencies. Development and builds use Nix; see
 > Help is generated at compile time using canonical command paths; help/version
 > requests and errors are processed in input order with original token indices.
 > User-defined converter and validator interfaces remain deferred. Unsigned `+`
-> and floating-point underflow rules remain provisional (see [todo.md](todo.md)).
+> remains provisional (see [todo.md](todo.md)). Floating-point range handling
+> follows `std::from_chars`, including errors for out-of-range underflow.
 
 `<clap/clap.h>` remains the umbrella header. Annotations, compile-time settings,
 and field metadata can also be included separately through `<clap/annotations.h>`,
@@ -94,7 +95,7 @@ int main(int argc, char** argv) {
     auto result = clap::parse<Args>(argc, argv);
 
     if (!result) {
-        std::cerr << result.error().message << '\n';
+        std::cerr << result.error().to_string() << '\n';
         return 2;
     }
     if (auto* help = std::get_if<clap::help_request>(&*result)) {
@@ -659,6 +660,9 @@ from its type or supplied by `command_name`, never taken from `argv[0]`.
 `description` supplies text; `value_name` supplies only a placeholder.
 Without a label, `outputFile` becomes `OUTPUT_FILE`.
 
+`version_request::text` is also a `std::string_view` into static storage.
+Both help and version text remain valid after the input is destroyed.
+
 Placeholders appear only on consuming spellings (`--format FORMAT`, not
 `--json`); they may also label positions, collections, selectors, and raw tails.
 Labels on flags, counters, or other wholly zero-value fields are invalid.
@@ -696,7 +700,10 @@ auto result = clap::parse<Args>(tokens);
 ```
 
 There is no overload that splits a single command string. Both inputs are
-read-only, and built-in string results outlive the input sequence.
+read-only, and parsed argument strings own their contents. An error's `context`
+may borrow an input token: keep the token strings alive and unchanged while
+using that context, including when calling `to_string()`. The pointer/view array
+itself need not remain alive.
 
 For the schema above, errors from full `argv` use its original indices:
 
@@ -711,9 +718,11 @@ For the schema above, errors from full `argv` use its original indices:
 | `app --threads 1 extra` | `unexpected_argument` | 3 |
 | `app` | `missing_required_argument` | `nullopt` |
 
-Use `code` and the index for structured handling; `message` supplies the
-human-readable explanation and context. Parsing stops at the first error,
-without a partial `Args`.
+Use `code` and `argument_index` for structured handling. `reason` is a static
+human-readable explanation; `context` is a view of static schema text or the
+offending input token. Error construction does not allocate.
+`error.to_string()` produces the owned diagnostic `"reason: context"` and may
+allocate and throw. Parsing stops at the first error, without a partial `Args`.
 
 ### Initialization and exceptions
 
@@ -736,9 +745,26 @@ Initializers execute even for overridden fields, help, version, or erroneous
 input. Counter/raw-tail values are reset after C++ initialization, so ignoring
 their values does not suppress initializer side effects.
 
-`parse` is **not `noexcept`**. Exceptions from initializers, constructors, or
-allocation propagate; they are not universally caught and relabeled as CLI
-errors. An initializer can throw before `--help` is read.
+Both overloads are conditionally `noexcept`, according to the public concept
+`clap::nothrow_parseable<Args, Settings>` (`Settings` defaults to `clap::settings{}`).
+For a valid schema, this checks initialization and destruction, result transfer,
+conversion, assignment, collection operations and every selectable child.
+Invalid schemas remain declaration errors when queried through the concept.
+
+```cpp
+struct Count {
+    [[=clap::long_arg]] int count = 0;
+};
+static_assert(clap::nothrow_parseable<Count>);
+static_assert(noexcept(clap::parse<Count>(std::span<const std::string_view>{})));
+```
+
+Nonallocating scalar and optional receivers can satisfy the concept; strings,
+vectors and raw tails cannot. A throwing initializer also prevents `noexcept`,
+even for a primitive field or an unselected child command. For potentially
+throwing schemas, exceptions propagate rather than being relabeled as CLI
+errors. An initializer can throw before `--help` is read. Error formatting with
+`to_string()` is outside this guarantee.
 
 Duplicate names, repeated singleton annotations, unsupported member types,
 incompatible constants, and annotations on inapplicable fields are compile-time

@@ -68,15 +68,33 @@ TEST_CASE("long value strings own their storage", "[parse][stage04][long]") {
     CHECK(std::get<Args>(*result).output == std::string(300, 'x'));
 }
 
-TEST_CASE("diagnostic strings own their storage", "[parse][stage04][long]") {
-    auto failure = [] {
-        parse_test::argv_input input{"app", "--unrecognized-name"};
-        return clap::parse<Args>(input.argc(), input.argv());
+TEST_CASE("diagnostic context borrows live input across error copies and moves", "[parse][stage04][long]") {
+    const std::string token = "--unrecognized-name";
+    auto failure = [&] {
+        const char *argv[]{"app", token.c_str()};
+        return clap::parse<Args>(2, argv);
     }();
     REQUIRE_FALSE(failure);
     CHECK(failure.error().code == clap::parse_errc::unknown_option);
     CHECK(failure.error().argument_index == 1);
-    CHECK(parse_test::contains_context(failure.error().message, "unrecognized-name"));
+    CHECK(parse_test::contains_context(failure.error().to_string(), "unrecognized-name"));
+    CHECK(failure.error().reason == "Unknown option");
+    CHECK(failure.error().context == token);
+    CHECK(failure.error().context.data() == token.data());
+
+    auto copied = failure.error();
+    CHECK(copied.code == failure.error().code);
+    CHECK(copied.argument_index == failure.error().argument_index);
+    CHECK(copied.reason.data() == failure.error().reason.data());
+    CHECK(copied.context.data() == token.data());
+    CHECK(copied.to_string() == failure.error().to_string());
+
+    auto moved = std::move(copied);
+    CHECK(moved.code == failure.error().code);
+    CHECK(moved.argument_index == failure.error().argument_index);
+    CHECK(moved.reason.data() == failure.error().reason.data());
+    CHECK(moved.context.data() == token.data());
+    CHECK(moved.to_string() == failure.error().to_string());
 }
 
 TEST_CASE("long value errors preserve indices", "[parse][stage04][long]") {
