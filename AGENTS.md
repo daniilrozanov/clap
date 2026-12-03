@@ -12,48 +12,47 @@
   conversion/validation boundaries, outcomes, and relevant interactions.
 - For bugs, first demonstrate a failing regression test, then make the minimal fix
   and run the [Done](#done) checks. Report verified behavior and anything left unverified.
-- New public headers are installed by `install(DIRECTORY include/ ...)`; do not add per-file lists.
+- New public headers are installed by `install(DIRECTORY include/ ...)`; rely on that directory install.
 - Every new test file must be registered with `clap_add_test(<name>)` in `tests/CMakeLists.txt`.
-- Do not touch `build/`, `vendor/`, or any `*.generated.*` file.
-- The development build (`build`) uses `-Wall -Wextra -Wpedantic`; `-Werror` is opt-in via `CLAP_WERROR=ON` (currently blocked by a warning in `clap.h`). Fix warnings; do not silence them without a comment.
+- Treat `build/`, `vendor/`, and any `*.generated.*` file as read-only.
+- The development build (`build`) always uses `-Wall -Wextra -Wpedantic`; `-Werror` is opt-in via `CLAP_WERROR=ON` (currently blocked by a warning in `clap.h`). Fix warnings; silence them only with an accompanying comment.
 - Prefer `std::` and existing helpers from `clap/detail/` over new dependencies. A new dependency requires updating `README.md` and `flake.nix`.
-- Format with `clang-format -i` (config: `.clang-format`). Do not reformat unrelated lines.
-- The version is set in `CMakeLists.txt` (`project(clap VERSION ...)`); do not bump it unless asked.
+- Format with `clang-format -i` (config: `.clang-format`), limiting changes to the lines you touch.
+- The version is set in `CMakeLists.txt` (`project(clap VERSION ...)`); change it only when asked.
 
 # Tests
 
-- Tests must be deterministic: no sleeps, no network, no dependence on test order.
+- Tests must be deterministic: drive waits with real state rather than sleeps, use local data rather than network access, and keep each test independent of order.
 - Use Catch2 `REQUIRE`/`CHECK`; `assert` is compiled out in Release.
 
 # Build & test
 
 Toolchain is CMake, Ninja, a compiler with C++26 support (GCC).
-This project distributed and developed using nix flakes. No dependencies considered
-to be outside nix configuration, including build tools.
+This project is distributed and developed using nix flakes. All dependencies, including build tools, come from the nix configuration.
 
 - Run commands inside the flake dev shell (`nix develop`).
 - Configure: `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON`
 - Build: `cmake --build build`
 - All tests (headers): `ctest --test-dir build --output-on-failure`
 - One test: `ctest --test-dir build -R "checks::argument annotation inference" --output-on-failure`
-- Never edit `build/` by hand; delete it to rebuild from scratch.
+- Rebuild from scratch by deleting `build/`; let the build system own its contents.
 
 # Workflow
 
-- Understand and design yourself. Read the code in order and think in this conversation. A subagent is for a narrow factual lookup — one or two at most — never for a judgment or a design. Mechanical batches (migrations, scans, multi-dimension review, the docs sync) go to subagents whose prompt fixes the spec and the acceptance criteria.
-- Optimize the real scenario. First ask when the code actually runs and what the user experiences
-- Stay in scope. A problem outside the task is reported, not fixed.
-- Refactoring means improving the abstraction, not moving code. Understand what design problem the refactor solves before touching anything.
-- Comments talk to the future reader, not the diff reviewer. The default for any change is zero new comments. Add one only when the final code, read on its own, would trap or mislead a competent reader — a non-obvious why, an invariant nothing enforces, a workaround for an external quirk that cost real debugging. Never comment what the code does or why the change is correct: that belongs in the PR description and becomes noise the moment it merges. Litmus test: cover the comment; if the surrounding code already tells the reader everything it said, delete it. When moving or rewriting code, existing comments that still explain the code DO survive — this rule is about adding, not preserving.
-- Apply cleanup and style instructions project-wide. Grep for every occurrence and fix them in one pass, not just the file under discussion.
+- Understand and design yourself. Read the code in order and think in this conversation. Use a subagent for a narrow factual lookup — one or two at most — and keep judgments and design in this conversation. Mechanical batches (migrations, scans, multi-dimension review, the docs sync) go to subagents whose prompt fixes the spec and the acceptance criteria.
+- Optimize the real scenario. First ask when the code actually runs and what the user experiences.
+- Stay in scope. Report a problem outside the task.
+- Refactoring means improving the abstraction; treat moving code as a separate change. Understand what design problem the refactor solves before touching anything.
+- Comments serve the future reader; the PR description serves the diff reviewer. Add one only when the final code, read on its own, would trap or mislead a competent reader — a why that is hard to infer, an invariant only this comment captures, a workaround for an external quirk that cost real debugging. Keep descriptions of what the code does and why the change is correct in the PR description, where they inform review and stay out of the merged code. Litmus test: cover the comment; if the surrounding code already tells the reader everything it said, delete it. When moving or rewriting code, existing comments that still explain the code DO survive — this rule governs additions; preserve existing explanations.
+- Apply cleanup and style instructions project-wide: grep for every occurrence and fix them all in one pass.
 - Minimal and absolute requirement for feature to be done is green build, tests and format style.
 - Calibrate confirmation to impact. Small reversible changes: just do them. Architecture decisions, API changes, large refactors: propose first.
 
 # Layout
 - `./include/clap/` — public headers;
 - `./include/clap/clap.h` — all library API
-- `./include/clap/annotations.h` — declarations only needed for user's argument struct definition. Small as possible and without heavy template instantiations and huge transitive includes.
+- `./include/clap/annotations.h` — declarations only needed for user's argument struct definition. As small as possible: favor light includes and minimal template instantiation.
 - `./include/clap/parse.h` — parse functions, it's helpers and support struct
 - `./tests/` — shared test sources
 - `./cmake/` — helpers and `ClapConfig.cmake.in`.
-- `./examples/` — separate targets, not installed;
+- `./examples/` — separate targets, built locally and kept out of the install set;

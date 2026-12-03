@@ -7,36 +7,34 @@ description: Read before writing, modifying or reviewing any C++ code — redund
 
 ## Redundancy Is a Defect
 
-This is the convention we care most about. Redundant code is not a style
-nit — it actively misleads: every guard implies the guarded state can
-occur, every branch implies it can be taken, every parameter implies a
-caller needs it. When that implication is false, the reader wastes time
-defending against ghosts.
+This is the convention we care most about. Treat redundant code as a defect:
+it actively misleads — every guard implies the guarded state can occur, every
+branch implies it can be taken, every parameter implies a caller needs it.
+When that implication is false, the reader wastes time defending against
+ghosts.
 
 - **Every branch must be reachable.** Before adding a guard or fallback,
-  prove the state can actually occur — construct the input that hits it.
-  If you can't, don't write it.
-- **No speculative generality.** No parameters, options, hooks, or
-  abstraction layers for hypothetical future callers. Add them when the
-  second real caller arrives.
-- **One way to do each thing.** Don't leave an old path alive next to its
-  replacement "just in case" — migrate all callers and delete it in the
-  same change.
+  prove the state can actually occur by constructing the input that hits it;
+  write it only then.
+- **Add generality on demand.** Introduce parameters, options, hooks, and
+  abstraction layers when the second real caller arrives.
+- **Keep one way to do each thing.** Migrate all callers to the replacement
+  and delete the old path in the same change.
 - **Re-read after every change.** Edits leave residue: conditions that
   became constant, variables read once, branches that now collapse,
   `else` after `return`, a helper with one remaining caller. Fold them
   before you're done — simplification that removes a concept beats one
   that merely shortens lines.
-- **Delete, don't comment out.** Git history is the archive.
-- **One behavior difference is one options field.** Two behaviors of the
-  same logic are selected by a boolean in an options struct
-  (`SemanticsOptions{.all_files = true}`), not by a subclass, a dummy
-  collaborator, or a parallel code path.
+- **Delete dead code; Git history is the archive.**
+- **One behavior difference is one options field.** Select two behaviors of
+  the same logic with a boolean in an options struct
+  (`SemanticsOptions{.all_files = true}`), keeping subclasses, dummy
+  collaborators, and parallel code paths unnecessary.
 - **Cross-cutting invariants get a single writer.** Accounting, budgets,
   ownership and visibility guarantees live in one type whose methods are the
   only transitions and whose doc comment lists the invariants; before coding,
   grep every site the invariant touches and funnel them through one helper
-  so a missing site is discoverable. Per-site patches never catch up with a
+  so a missing site is discoverable. Per-site patches fall behind a
   reviewer who re-derives the invariant from the whole diff.
 
 ## Files & Organization
@@ -46,41 +44,39 @@ defending against ghosts.
 
 ## Data & Types
 
-- `struct` by default, even for types with methods. `class` only when
-  there is a real invariant that private access protects.
+- `struct` by default, even for types with methods. Use `class` only when a real
+  invariant needs private access.
 - `enum class` with an explicit underlying type (e.g. `: std::uint8_t`);
-  document each enumerator with `///` when its meaning is not obvious.
+  document each enumerator with `///` when its meaning benefits from explanation.
 - Prefer designated initializers (`{.field = value}`) for aggregate
   construction.
-- West const: `const T&`, never `T const&`.
+- West const: write `const T&`.
 - A class lays out its public members first, then its private member
   functions under one `private:`, then its data members under a second
-  `private:` — functions and fields never interleave. Data members stand
-  one blank line apart, each one's comment on the lines above it, never
-  trailing it.
+  `private:` — functions and fields stay in separate blocks. Data members
+  stand one blank line apart, each one's comment on the lines above it.
 
 ## Errors, Exceptions & Defense
 
-- The project do not throws any exception at runtime. The only exception
-  is allowed is compile-time exceptions within consteval functions and methods
-  to indicate the exact build failure.
+- The project throws exceptions exclusively, only at compile time, within
+  consteval functions and methods, to indicate the exact build failure.
 - Fallible operations return `std::expected<T, E>` with `E` =
   `std::string` or `std::error_code`;
 
   ## Error Handling (control flow)
 
-- Scope an error variable with an `if` init-statement when nothing after
-  the `if` needs it: `if (auto result = foo(); !result.has_value())`.
-- A type with `operator bool` needs no condition: `if (auto err = foo())`,
-  never `if (auto err = foo(); err)`.
+- Scope an error variable with an `if` init-statement when its lifetime
+  ends with the `if`: `if (auto result = foo(); !result.has_value())`.
+- A type with `operator bool` works directly in the condition:
+  `if (auto err = foo())`.
 - When the success path needs the variable, declare it as a plain local
-  and return early on the error — never an init-statement that forces the
-  success path into an `else`.
+  and return early on the error, keeping the success path flat rather than
+  forcing an `else` through an init-statement.
 
 ## Naming Conventions
 
-- **Variables, member fields, function names, class names**: `snake_case`. Class member fields do NOT use any special suffix/prefix (no trailing `_`, no `m_` prefix).
-- **A file-local type is named by its role in the file**, without the
-  words of the file's own subject: in an anonymous namespace,
+- **Variables, member fields, function names, class names**: `snake_case`. Class member fields use the bare name: `field`, rather than `field_` or `m_field`.
+- **A file-local type is named by its role in the file**, using the role
+  rather than the file's subject words: in an anonymous namespace,
   `parse_arrangement_helper` in `parse.h` is `arrangement_helper`. A type that is the file's subject itself keeps
   its name (`parse` in `parse.h`).
