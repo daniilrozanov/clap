@@ -9,11 +9,11 @@ struct Args {
     bool operator==(const Args &) const = default;
 };
 } // namespace
-TEST_CASE("span separator and raw mode agree with argv", "[parse][stage15][span]") {
+TEST_CASE("span separator and raw mode agree with argv", "[parse][span]") {
     parse_test::equivalent(Args{"prefix", {"--", "--help"}}, {"app", "prefix", "--", "--help"});
     parse_test::equivalent(Args{"prefix", {"--help"}}, {"app", "--", "prefix", "--help"});
 }
-TEST_CASE("span remainder preserves embedded nul and owns its text", "[parse][stage15][span]") {
+TEST_CASE("span remainder preserves embedded nul and owns its text", "[parse][span]") {
     auto result = [] {
         std::string raw{"a\0b", 3};
         std::array<std::string_view, 2> tokens{"prefix", raw};

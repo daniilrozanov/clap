@@ -27,8 +27,8 @@ implementation status, decisions and deferred extensions.
 - [x] Replace the initialization-only stub with a shared cursor and state for
   both input overloads, preserving original input indices.
 - [x] Implement fixed positional and named routing, exact aliases, short groups,
-  Boolean actions, last-wins assignments and requiredness checks (stages 02–07).
-- [x] Complete stages 08–13: optional/default interactions, collections, enum
+  Boolean actions, last-wins assignments and requiredness checks.
+- [x] Implement optional/default interactions, collections, enum
   conversion, non-Boolean constants, counters and repetition policies.
 - [x] Implement command selection and nested scopes, ordinary separators and
   raw remainder capture.
@@ -76,7 +76,7 @@ not wait.
   any out-of-range result (overflow or underflow) as invalid input.
 - On command selection, reuse an already constructed matching first variant
   alternative rather than reconstructing it. Selection tracking is separate
-  from storage state. Stage 17 command routing implements this; newly selected
+  from storage state. Command routing implements this; newly selected
   alternatives are initialized and their counters/raw tails reset exactly once.
 - Stop at the first input error with static reason text, borrowed argument
   context and the original index. Render owned diagnostic text on demand with
@@ -88,8 +88,8 @@ not wait.
   paths, aliases, value labels, requiredness, repeatability, enum choices and
   descriptions. It does not evaluate or display runtime member defaults; no
   public help-layout customization API was added.
-- All stages 01–18 were enabled without changing existing test sources or
-  assertions. The subsequent coverage review added 13 permanent test cases
+- The full runtime conformance matrix was enabled without changing existing test
+  sources or assertions. The subsequent coverage review added 13 permanent test cases
   (127 inputs) for implementation decisions and edge interactions.
   `tests/parse/coverage.md` now records all 894 passing runtime inputs.
 - Verification in the Nix GCC 16.2 development shell: the full build and all

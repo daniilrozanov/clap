@@ -11,12 +11,12 @@ struct Args {
     bool operator==(const Args &) const = default;
 };
 } // namespace
-TEST_CASE("command selection switches option namespace", "[parse][stage17][command]") {
+TEST_CASE("command selection switches option namespace", "[parse][command]") {
     parse_test::success(Args{true, Child{false}}, {"app", "--verbose", "child"});
     parse_test::success(Args{false, Child{true}}, {"app", "child", "--verbose"});
 }
 
-TEST_CASE("command scope has no parent or future-child fallback", "[parse][stage17][command]") {
+TEST_CASE("command scope has no parent or future-child fallback", "[parse][command]") {
     struct Leaf {
         [[= clap::long_arg("child-only")]] bool child = false;
         [[= clap::long_arg("shared")]] int number = 0;

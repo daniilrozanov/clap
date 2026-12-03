@@ -7,7 +7,7 @@ struct Args {
     bool operator==(const Args &) const = default;
 };
 } // namespace
-TEST_CASE("flag position does not change positional order", "[parse][stage07][mixed]") {
+TEST_CASE("flag position does not change positional order", "[parse][mixed]") {
     const Args expected{"a", true, "b"};
     parse_test::success(expected, {"app", "--quiet", "a", "b"});
     parse_test::success(expected, {"app", "a", "--quiet", "b"});
@@ -17,7 +17,7 @@ TEST_CASE("flag position does not change positional order", "[parse][stage07][mi
     parse_test::success(expected, {"app", "a", "b", "-q"});
 }
 
-TEST_CASE("multiple flags may surround positional arguments", "[parse][stage07][mixed]") {
+TEST_CASE("multiple flags may surround positional arguments", "[parse][mixed]") {
     struct Flags {
         [[= clap::short_arg('a')]] bool alpha = false;
         std::string first;

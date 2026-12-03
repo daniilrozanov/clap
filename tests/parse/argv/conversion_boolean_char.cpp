@@ -10,7 +10,7 @@ struct Char {
     bool operator==(const Char &) const = default;
 };
 } // namespace
-TEST_CASE("positional bool accepts all ASCII case variants", "[parse][stage03][boolean]") {
+TEST_CASE("positional bool accepts all ASCII case variants", "[parse][boolean]") {
     for (const auto &item :
          {std::pair{"true", true}, std::pair{"false", false}, std::pair{"t", true}, std::pair{"f", false}}) {
         const std::string base = item.first;
@@ -26,13 +26,13 @@ TEST_CASE("positional bool accepts all ASCII case variants", "[parse][stage03][b
     parse_test::success(Bool{false}, {"app", "0"});
     parse_test::success(Bool{true}, {"app", "1"});
 }
-TEST_CASE("positional bool rejects other words", "[parse][stage03][boolean]") {
+TEST_CASE("positional bool rejects other words", "[parse][boolean]") {
     for (auto text : {"", "yes", "no", "on", "off", "2", "true ", "tru"}) {
         INFO("spelling: " << text);
         parse_test::error<Bool>({"app", text}, clap::parse_errc::invalid_value, 1, "value");
     }
 }
-TEST_CASE("char means exactly one byte", "[parse][stage03][char]") {
+TEST_CASE("char means exactly one byte", "[parse][char]") {
     parse_test::success(Char{'x'}, {"app", "x"});
     parse_test::success(Char{' '}, {"app", " "});
     const std::string high(1, static_cast<char>(0xff));

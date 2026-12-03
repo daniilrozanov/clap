@@ -7,7 +7,7 @@ struct Args {
 };
 } // namespace
 
-TEST_CASE("long value forms preserve supplied text", "[parse][stage04][long]") {
+TEST_CASE("long value forms preserve supplied text", "[parse][long]") {
     SECTION("separate") { parse_test::success(Args{"data"}, {"app", "--output", "data"}); }
     SECTION("attached") { parse_test::success(Args{"data"}, {"app", "--output=data"}); }
     SECTION("empty separate") { parse_test::success(Args{""}, {"app", "--output", ""}); }
@@ -16,15 +16,15 @@ TEST_CASE("long value forms preserve supplied text", "[parse][stage04][long]") {
     SECTION("option-looking value") { parse_test::success(Args{"--help"}, {"app", "--output", "--help"}); }
 }
 
-TEST_CASE("long aliases share last wins", "[parse][stage04][long]") {
+TEST_CASE("long aliases share last wins", "[parse][long]") {
     parse_test::success(Args{"second"}, {"app", "--output", "first", "--out", "second"});
 }
 
-TEST_CASE("long value consumes one token per occurrence", "[parse][stage04][long]") {
+TEST_CASE("long value consumes one token per occurrence", "[parse][long]") {
     parse_test::error<Args>({"app", "--output", "a", "extra"}, clap::parse_errc::unexpected_argument, 3, "extra");
 }
 
-TEST_CASE("long conversion errors preserve the original value index", "[parse][stage04][long]") {
+TEST_CASE("long conversion errors preserve the original value index", "[parse][long]") {
     struct Number {
         [[= clap::long_arg]] int value;
     };
@@ -40,7 +40,7 @@ TEST_CASE("long conversion errors preserve the original value index", "[parse][s
     }
 }
 
-TEST_CASE("long assignments run initializers before updating storage", "[parse][stage04][long]") {
+TEST_CASE("long assignments run initializers before updating storage", "[parse][long]") {
     static int calls = 0;
     calls = 0;
     struct Initialized {
@@ -58,7 +58,7 @@ TEST_CASE("long assignments run initializers before updating storage", "[parse][
     }
 }
 
-TEST_CASE("long value strings own their storage", "[parse][stage04][long]") {
+TEST_CASE("long value strings own their storage", "[parse][long]") {
     auto result = [] {
         parse_test::argv_input input{"app", "--output", std::string(300, 'x')};
         return clap::parse<Args>(input.argc(), input.argv());
@@ -68,7 +68,7 @@ TEST_CASE("long value strings own their storage", "[parse][stage04][long]") {
     CHECK(std::get<Args>(*result).output == std::string(300, 'x'));
 }
 
-TEST_CASE("diagnostic context borrows live input across error copies and moves", "[parse][stage04][long]") {
+TEST_CASE("diagnostic context borrows live input across error copies and moves", "[parse][long]") {
     const std::string token = "--unrecognized-name";
     auto failure = [&] {
         const char *argv[]{"app", token.c_str()};
@@ -97,7 +97,7 @@ TEST_CASE("diagnostic context borrows live input across error copies and moves",
     CHECK(moved.to_string() == failure.error().to_string());
 }
 
-TEST_CASE("long value errors preserve indices", "[parse][stage04][long]") {
+TEST_CASE("long value errors preserve indices", "[parse][long]") {
     SECTION("missing value") {
         parse_test::error<Args>({"app", "--output"}, clap::parse_errc::missing_value, 1, "output");
     }

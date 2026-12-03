@@ -19,7 +19,7 @@ struct Raw {
 };
 } // namespace
 
-TEST_CASE("initializers run before an empty invocation returns", "[parse][stage01][initialization]") {
+TEST_CASE("initializers run before an empty invocation returns", "[parse][initialization]") {
     calls = 0;
     parse_test::argv_input input{"app"};
     auto result = clap::parse<Initialized>(input.argc(), input.argv());
@@ -29,7 +29,7 @@ TEST_CASE("initializers run before an empty invocation returns", "[parse][stage0
     CHECK(std::get<Initialized>(*result).value == 1);
 }
 
-TEST_CASE("initializer exceptions propagate", "[parse][stage01][initialization]") {
+TEST_CASE("initializer exceptions propagate", "[parse][initialization]") {
     SECTION("empty invocation") {
         parse_test::argv_input input{"app"};
         CHECK_THROWS_AS(clap::parse<Throwing>(input.argc(), input.argv()), std::runtime_error);
@@ -44,7 +44,7 @@ TEST_CASE("initializer exceptions propagate", "[parse][stage01][initialization]"
     }
 }
 
-TEST_CASE("initialization resets counters and raw storage", "[parse][stage01][initialization]") {
+TEST_CASE("initialization resets counters and raw storage", "[parse][initialization]") {
     SECTION("counter") {
         parse_test::argv_input input{"app"};
         auto result = clap::parse<Counter>(input.argc(), input.argv());

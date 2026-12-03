@@ -14,17 +14,17 @@ struct Override {
     bool operator==(const Override &) const = default;
 };
 } // namespace
-TEST_CASE("negative names are generated only when enabled", "[parse][stage13][policy]") {
+TEST_CASE("negative names are generated only when enabled", "[parse][policy]") {
     parse_test::error<Args>({"app", "--no-color"}, clap::parse_errc::unknown_option, 1, "no-color");
     parse_test::success<Args, enabled>(Args{false}, {"app", "--no-color"});
     parse_test::success<Args, enabled>(Args{false}, {"app", "--no-colour"});
 }
-TEST_CASE("field negative names override global policy", "[parse][stage13][policy]") {
+TEST_CASE("field negative names override global policy", "[parse][policy]") {
     parse_test::error<Override, enabled>({"app", "--no-color"}, clap::parse_errc::unknown_option, 1, "no-color");
 }
 
-TEMPLATE_TEST_CASE("negative name policy resolves global and field settings", "[parse][stage13][policy]",
-                   std::true_type, std::false_type) {
+TEMPLATE_TEST_CASE("negative name policy resolves global and field settings", "[parse][policy]", std::true_type,
+                   std::false_type) {
     constexpr clap::settings global{.negative_names = TestType::value};
     struct Policies {
         [[= clap::long_arg("inherited")]] bool inherited = true;
@@ -48,7 +48,7 @@ TEMPLATE_TEST_CASE("negative name policy resolves global and field settings", "[
     }
 }
 
-TEST_CASE("negative generation keeps explicit aliases without guessing actions", "[parse][stage13][policy]") {
+TEST_CASE("negative generation keeps explicit aliases without guessing actions", "[parse][policy]") {
     struct Names {
         [[
             = clap::short_arg('c'), = clap::short_arg('C', false), = clap::long_arg("color"),
@@ -66,8 +66,7 @@ TEST_CASE("negative generation keeps explicit aliases without guessing actions",
     parse_test::error<ShortOnly, enabled>({"app", "--no-color"}, clap::parse_errc::unknown_option, 1, "no-color");
 }
 
-TEMPLATE_TEST_CASE("generated opposite names share repetition policy", "[parse][stage13][policy]", bool,
-                   std::optional<bool>) {
+TEMPLATE_TEST_CASE("generated opposite names share repetition policy", "[parse][policy]", bool, std::optional<bool>) {
     struct Receiver {
         [[ = clap::long_arg("color"), = clap::long_arg("colour") ]] TestType color{};
         bool operator==(const Receiver &) const = default;

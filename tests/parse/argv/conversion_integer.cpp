@@ -29,9 +29,8 @@ std::string decimal(T value) {
 }
 } // namespace
 
-TEMPLATE_TEST_CASE("integer conversion checks both type boundaries", "[parse][stage03][integer]", signed char,
-                   unsigned char, short, unsigned short, int, unsigned int, long, unsigned long, long long,
-                   unsigned long long) {
+TEMPLATE_TEST_CASE("integer conversion checks both type boundaries", "[parse][integer]", signed char, unsigned char,
+                   short, unsigned short, int, unsigned int, long, unsigned long, long long, unsigned long long) {
     using T = TestType;
     const auto low = decimal(std::numeric_limits<T>::min());
     const auto high = decimal(std::numeric_limits<T>::max());
@@ -48,7 +47,7 @@ TEMPLATE_TEST_CASE("integer conversion checks both type boundaries", "[parse][st
     }
 }
 
-TEST_CASE("integers use complete decimal input", "[parse][stage03][integer]") {
+TEST_CASE("integers use complete decimal input", "[parse][integer]") {
     parse_test::success(Args<int>{10}, {"app", "010"});
     parse_test::success(Args<int>{10}, {"app", "+10"});
     parse_test::success(Args<int>{0}, {"app", "-0"});

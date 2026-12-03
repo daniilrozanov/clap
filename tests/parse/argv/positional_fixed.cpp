@@ -27,14 +27,14 @@ struct NoAssignment {
 };
 } // namespace
 
-TEST_CASE("fixed positionals are assigned in order", "[parse][stage02][positional]") {
+TEST_CASE("fixed positionals are assigned in order", "[parse][positional]") {
     SECTION("no fields") { parse_test::success(Empty{}, {"app"}); }
     SECTION("one field") { parse_test::success(One{"first"}, {"app", "first"}); }
     SECTION("two fields") { parse_test::success(Two{"first", "second"}, {"app", "first", "second"}); }
     SECTION("three distinct values") { parse_test::success(Three{"a", "b", "c"}, {"app", "a", "b", "c"}); }
 }
 
-TEST_CASE("fixed positional count errors identify the input boundary", "[parse][stage02][positional]") {
+TEST_CASE("fixed positional count errors identify the input boundary", "[parse][positional]") {
     SECTION("only required field missing") {
         parse_test::error<One>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "first");
     }
@@ -49,7 +49,7 @@ TEST_CASE("fixed positional count errors identify the input boundary", "[parse][
     }
 }
 
-TEST_CASE("fixed positionals preserve argument bytes", "[parse][stage02][positional]") {
+TEST_CASE("fixed positionals preserve argument bytes", "[parse][positional]") {
     const std::array<std::string, 7> values{"", "a \tb", "a=b", "-", "Привет", "\"a\\b\"", std::string(300, 'x')};
     for (const auto &value : values) {
         INFO("value: " << value);
@@ -57,7 +57,7 @@ TEST_CASE("fixed positionals preserve argument bytes", "[parse][stage02][positio
     }
 }
 
-TEST_CASE("positional strings own input", "[parse][stage02][positional]") {
+TEST_CASE("positional strings own input", "[parse][positional]") {
     parse_test::argv_input input{"app", "original"};
     auto result = clap::parse<One>(input.argc(), input.argv());
     REQUIRE(result);
@@ -66,7 +66,7 @@ TEST_CASE("positional strings own input", "[parse][stage02][positional]") {
     CHECK(std::get<One>(*result).first == "original");
 }
 
-TEST_CASE("positional parsing does not require aggregate assignment", "[parse][stage02][positional]") {
+TEST_CASE("positional parsing does not require aggregate assignment", "[parse][positional]") {
     parse_test::argv_input input{"app", "value"};
     auto result = clap::parse<NoAssignment>(input.argc(), input.argv());
     REQUIRE(result);

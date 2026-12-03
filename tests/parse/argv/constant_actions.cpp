@@ -8,13 +8,13 @@ struct Args {
     bool operator==(const Args &) const = default;
 };
 } // namespace
-TEST_CASE("constant and value aliases execute in order", "[parse][stage11][constant]") {
+TEST_CASE("constant and value aliases execute in order", "[parse][constant]") {
     parse_test::success(Args{4}, {"app", "--default"});
     parse_test::success(Args{0}, {"app", "-z"});
     parse_test::success(Args{4}, {"app", "--value", "3", "--default"});
     parse_test::success(Args{3}, {"app", "--default", "--value", "3"});
 }
-TEST_CASE("constant aliases are required zero-value actions", "[parse][stage11][constant]") {
+TEST_CASE("constant aliases are required zero-value actions", "[parse][constant]") {
     SECTION("absent") {
         parse_test::error<Args>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "value");
     }
@@ -26,7 +26,7 @@ TEST_CASE("constant aliases are required zero-value actions", "[parse][stage11][
     }
 }
 
-TEST_CASE("constant-only fields still require an occurrence", "[parse][stage11][constant]") {
+TEST_CASE("constant-only fields still require an occurrence", "[parse][constant]") {
     struct Only {
         [[= clap::long_arg("preset", 4)]] int value;
         bool operator==(const Only &) const = default;
@@ -35,7 +35,7 @@ TEST_CASE("constant-only fields still require an occurrence", "[parse][stage11][
     parse_test::error<Only>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "preset");
 }
 
-TEST_CASE("typed constants engage optional storage without text conversion", "[parse][stage11][constant]") {
+TEST_CASE("typed constants engage optional storage without text conversion", "[parse][constant]") {
     enum class Format {
         Text,
         Json[[= clap::enum_name("application/json")]]
@@ -49,7 +49,7 @@ TEST_CASE("typed constants engage optional storage without text conversion", "[p
     parse_test::success(Constants{3.0, Format::Json, "result.txt"}, {"app", "--number", "-j", "--text"});
 }
 
-TEST_CASE("constant strings have independent mutable storage", "[parse][stage11][constant]") {
+TEST_CASE("constant strings have independent mutable storage", "[parse][constant]") {
     struct Text {
         [[= clap::long_arg("preset", "constant text")]] std::string value;
     };
@@ -62,9 +62,9 @@ TEST_CASE("constant strings have independent mutable storage", "[parse][stage11]
     parse_test::inspect<Text>({"app", "--preset"}, [](const auto &actual) { CHECK(actual.value == "constant text"); });
 }
 
-TEMPLATE_TEST_CASE("constant actions support scalar and optional builtin receivers", "[parse][stage11][constant]",
-                   short, unsigned short, int, unsigned, long, unsigned long, long long, unsigned long long,
-                   signed char, unsigned char, float, double, long double, char, bool, std::string) {
+TEMPLATE_TEST_CASE("constant actions support scalar and optional builtin receivers", "[parse][constant]", short,
+                   unsigned short, int, unsigned, long, unsigned long, long long, unsigned long long, signed char,
+                   unsigned char, float, double, long double, char, bool, std::string) {
     using T = TestType;
     constexpr auto value = [] {
         if constexpr (std::is_same_v<T, std::string>)

@@ -17,7 +17,7 @@ struct Constant {
 struct Empty {};
 } // namespace
 
-TEST_CASE("enum aliases compare bytes beyond embedded nul", "[parse][stage10][span]") {
+TEST_CASE("enum aliases compare bytes beyond embedded nul", "[parse][span]") {
     const std::string long_alias{"a\0b", 3};
     const std::string_view long_tokens[]{long_alias};
     parse_test::span_success(EnumValue{Bytes::Long}, long_tokens);
@@ -33,7 +33,7 @@ TEST_CASE("enum aliases compare bytes beyond embedded nul", "[parse][stage10][sp
     CHECK(parse_test::contains_context(result.error().to_string(), "value"));
 }
 
-TEST_CASE("constant text preserves embedded nul in independent optional storage", "[parse][stage11][span]") {
+TEST_CASE("constant text preserves embedded nul in independent optional storage", "[parse][span]") {
     const std::string expected{"x\0y", 3};
     parse_test::inspect<Constant>({"app", "--preset"}, [&](const Constant &actual) {
         REQUIRE(actual.value);
@@ -57,7 +57,7 @@ TEST_CASE("constant text preserves embedded nul in independent optional storage"
     CHECK(std::get<Constant>(*second).value == expected);
 }
 
-TEST_CASE("version text preserves embedded nul in static storage", "[parse][stage16][span]") {
+TEST_CASE("version text preserves embedded nul in static storage", "[parse][span]") {
     constexpr clap::settings options{.version = "v\0x"};
     constexpr std::string_view expected{"v\0x", 3};
     const auto text = [] {
@@ -78,7 +78,7 @@ TEST_CASE("version text preserves embedded nul in static storage", "[parse][stag
     parse_test::version<Empty, options>({"app", "--version"}, expected);
 }
 
-TEST_CASE("long version text outlives settings input and result", "[parse][stage16][span]") {
+TEST_CASE("long version text outlives settings input and result", "[parse][span]") {
     constexpr std::string_view expected =
         "application 7.3 with a version description longer than small-string storage, "
         "including build metadata and the complete unmodified release description";

@@ -14,14 +14,14 @@ struct Args {
     bool operator==(const Args &) const = default;
 };
 } // namespace
-TEST_CASE("nested commands share the input cursor", "[parse][stage17][command]") {
+TEST_CASE("nested commands share the input cursor", "[parse][command]") {
     parse_test::success(Args{Child{Grandchild{42}}}, {"app", "child", "grandchild", "42"});
 }
-TEST_CASE("nested conversion error uses original argv index", "[parse][stage17][command]") {
+TEST_CASE("nested conversion error uses original argv index", "[parse][command]") {
     parse_test::error<Args>({"app", "child", "grandchild", "bad"}, clap::parse_errc::invalid_value, 3, "value");
 }
 
-TEST_CASE("requiredness is checked only along the selected command path", "[parse][stage17][command]") {
+TEST_CASE("requiredness is checked only along the selected command path", "[parse][command]") {
     struct Unselected {
         [[= clap::long_arg]] int missing;
     };

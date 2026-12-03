@@ -25,19 +25,19 @@ struct Root {
 };
 } // namespace
 
-TEST_CASE("workflow combines positional aliases and includes", "[parse][stage18][integration]") {
+TEST_CASE("workflow combines positional aliases and includes", "[parse][integration]") {
     parse_test::success(Build{"project", "bin", {"src", "lib"}},
                         {"app", "--include", "src", "project", "-obin", "--include=lib"});
 }
-TEST_CASE("workflow combines parent options and nested commands", "[parse][stage18][integration]") {
+TEST_CASE("workflow combines parent options and nested commands", "[parse][integration]") {
     parse_test::success(Root{2, Tools{Build{"project", "bin", {"default"}}}},
                         {"app", "-vv", "tools", "build", "project", "--output", "bin"});
 }
-TEST_CASE("workflow forwards a raw child command", "[parse][stage18][integration]") {
+TEST_CASE("workflow forwards a raw child command", "[parse][integration]") {
     parse_test::success(Root{1, Tools{Run{"image", {"--", "echo", "--help"}}}},
                         {"app", "-v", "tools", "run", "image", "--", "echo", "--help"});
 }
-TEST_CASE("workflow converts repeated values before terminal requests", "[parse][stage18][integration]") {
+TEST_CASE("workflow converts repeated values before terminal requests", "[parse][integration]") {
     struct Limits {
         [[ = clap::long_arg("limit"), = clap::long_arg("unlimited", 0) ]] unsigned limit = 1;
     };

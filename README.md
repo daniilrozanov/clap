@@ -4,9 +4,9 @@ A C++26 reflection-based command-line argument library with a header-based publi
 API and no runtime dependencies. Development and builds use Nix; see
 [BUILD.md](BUILD.md).
 
-> **Implementation status:** the initial parser feature set is implemented,
-> with all runtime stages 01–18 enabled. Both `parse` overloads support built-in
-> conversion (including enums), optional values, collections, constant actions,
+> **Implementation status:** the initial parser feature set is implemented.
+> Both `parse` overloads support built-in conversion (including enums),
+> optional values, collections, constant actions,
 > counters, repetition policies, nested commands, separators and raw capture.
 > Help is generated at compile time using canonical command paths; help/version
 > requests and errors are processed in input order with original token indices.

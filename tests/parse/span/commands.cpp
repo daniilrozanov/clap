@@ -15,7 +15,7 @@ struct Root {
     bool operator==(const Root &) const = default;
 };
 } // namespace
-TEST_CASE("span nested commands preserve the original index base", "[parse][stage17][span]") {
+TEST_CASE("span nested commands preserve the original index base", "[parse][span]") {
     parse_test::equivalent(Root{Child{Leaf{3}}}, {"app", "child", "leaf", "3"});
     parse_test::equivalent_error<Root>({"app", "child", "leaf", "bad"}, clap::parse_errc::invalid_value, 3, "value");
     parse_test::equivalent_error<Root>({"app", "child", "unknown"}, clap::parse_errc::unknown_command, 2, "unknown");

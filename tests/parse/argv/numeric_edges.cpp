@@ -136,7 +136,7 @@ void floating_halfway() {
 } // namespace
 
 // These assert the provisional unsigned rules, not a final numeric-policy decision.
-TEST_CASE("provisional unsigned plus preserves range and sign validation", "[parse][stage03][integer][provisional]") {
+TEST_CASE("provisional unsigned plus preserves range and sign validation", "[parse][integer][provisional]") {
     unsigned_plus<unsigned char>();
     unsigned_plus<unsigned short>();
     unsigned_plus<unsigned>();
@@ -144,13 +144,13 @@ TEST_CASE("provisional unsigned plus preserves range and sign validation", "[par
     unsigned_plus<unsigned long long>();
 }
 
-TEST_CASE("floating boundaries follow from_chars range and preserve signed zero", "[parse][stage03][floating]") {
+TEST_CASE("floating boundaries follow from_chars range and preserve signed zero", "[parse][floating]") {
     floating_boundaries<float>();
     floating_boundaries<double>();
     floating_boundaries<long double>();
 }
 
-TEST_CASE("floating halfway boundaries round to the nearest even value", "[parse][stage03][floating]") {
+TEST_CASE("floating halfway boundaries round to the nearest even value", "[parse][floating]") {
     floating_halfway<float>();
     floating_halfway<double>();
     floating_halfway<long double>();

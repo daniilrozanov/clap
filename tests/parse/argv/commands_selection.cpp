@@ -16,14 +16,14 @@ struct Optional {
     bool operator==(const Optional &) const = default;
 };
 } // namespace
-TEST_CASE("command selection uses canonical names and aliases", "[parse][stage17][command]") {
+TEST_CASE("command selection uses canonical names and aliases", "[parse][command]") {
     parse_test::success(Args{Add{}}, {"app", "add"});
     parse_test::success(Args{Add{}}, {"app", "a"});
     parse_test::success(Args{List{}}, {"app", "list"});
     parse_test::success(Optional{std::monostate{}}, {"app"});
 }
 
-TEST_CASE("command aliases replace inferred names unless explicitly included", "[parse][stage17][command]") {
+TEST_CASE("command aliases replace inferred names unless explicitly included", "[parse][command]") {
     struct[[= clap::command_name("delete")]] Remove {
         bool operator==(const Remove &) const = default;
     };
@@ -41,7 +41,7 @@ TEST_CASE("command aliases replace inferred names unless explicitly included", "
         parse_test::error<Names>({"app", token}, clap::parse_errc::unknown_command, 1, token);
 }
 
-TEST_CASE("selection follows the required positional prefix", "[parse][stage17][command]") {
+TEST_CASE("selection follows the required positional prefix", "[parse][command]") {
     struct Prefix {
         std::string repository;
         [[= clap::long_arg("output")]] std::string output = "";
@@ -53,16 +53,16 @@ TEST_CASE("selection follows the required positional prefix", "[parse][stage17][
     parse_test::success(Prefix{"repo", "add", List{}}, {"app", "--output", "add", "repo", "list"});
     parse_test::error<Prefix>({"app", "repo"}, clap::parse_errc::missing_command, std::nullopt, "command");
 }
-TEST_CASE("required command is not implicitly selected", "[parse][stage17][command]") {
+TEST_CASE("required command is not implicitly selected", "[parse][command]") {
     parse_test::error<Args>({"app"}, clap::parse_errc::missing_command, std::nullopt, "command");
     parse_test::error<Args>({"app", "unknown"}, clap::parse_errc::unknown_command, 1, "unknown");
 }
 
-TEST_CASE("optional selection still rejects unknown commands", "[parse][stage17][command]") {
+TEST_CASE("optional selection still rejects unknown commands", "[parse][command]") {
     parse_test::error<Optional>({"app", "unknown"}, clap::parse_errc::unknown_command, 1, "unknown");
 }
 
-TEST_CASE("parent conversion failure does not search for a command", "[parse][stage17][command]") {
+TEST_CASE("parent conversion failure does not search for a command", "[parse][command]") {
     struct NumericPrefix {
         int revision;
         [[= clap::subcommand]] std::variant<Add, List> command;

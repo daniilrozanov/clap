@@ -7,7 +7,7 @@ struct Args {
     bool operator==(const Args &) const = default;
 };
 } // namespace
-TEST_CASE("named value position does not change positional order", "[parse][stage07][mixed]") {
+TEST_CASE("named value position does not change positional order", "[parse][mixed]") {
     const Args expected{"a", "out", "b"};
     parse_test::success(expected, {"app", "--output", "out", "a", "b"});
     parse_test::success(expected, {"app", "a", "--output", "out", "b"});
@@ -16,11 +16,11 @@ TEST_CASE("named value position does not change positional order", "[parse][stag
     parse_test::success(expected, {"app", "a", "-o", "out", "b"});
     parse_test::success(expected, {"app", "a", "b", "-o", "out"});
 }
-TEST_CASE("unknown option is not positional", "[parse][stage07][mixed]") {
+TEST_CASE("unknown option is not positional", "[parse][mixed]") {
     parse_test::error<Args>({"app", "a", "--unknown"}, clap::parse_errc::unknown_option, 2, "unknown");
 }
 
-TEST_CASE("named value consumption leaves the next positional slot available", "[parse][stage07][mixed]") {
+TEST_CASE("named value consumption leaves the next positional slot available", "[parse][mixed]") {
     parse_test::success(Args{"a", "--output", "b"}, {"app", "a", "-o", "--output", "b"});
     struct Numbers {
         [[= clap::long_arg("limit")]] int limit = 0;

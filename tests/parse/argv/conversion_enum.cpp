@@ -32,7 +32,7 @@ struct ExplicitArgs {
     bool operator==(const ExplicitArgs &) const = default;
 };
 } // namespace
-TEST_CASE("enum names infer kebab-case and explicit aliases extend or replace them", "[parse][stage10][enum]") {
+TEST_CASE("enum names infer kebab-case and explicit aliases extend or replace them", "[parse][enum]") {
     parse_test::success(Args{Format::Text}, {"app", "text"});
     parse_test::success(Args{Format::Json}, {"app", "json"});
     parse_test::success(Args{Format::Json}, {"app", "application/json"});
@@ -46,7 +46,7 @@ TEST_CASE("enum names infer kebab-case and explicit aliases extend or replace th
     parse_test::success(ExplicitArgs{Explicit::Second}, {"app", "two"});
     parse_test::success(ExplicitArgs{Explicit::Third}, {"app", "Mixed-Case"});
 }
-TEST_CASE("enum lookup is exact and not numeric", "[parse][stage10][enum]") {
+TEST_CASE("enum lookup is exact and not numeric", "[parse][enum]") {
     for (auto value : {"Text", "Json", "Yaml", "0"}) {
         INFO("value: " << value);
         parse_test::error<Args>({"app", value}, clap::parse_errc::invalid_value, 1, "value");
@@ -58,7 +58,7 @@ TEST_CASE("enum lookup is exact and not numeric", "[parse][stage10][enum]") {
     }
 }
 
-TEST_CASE("distinct enumerators may share an underlying value", "[parse][stage10][enum]") {
+TEST_CASE("distinct enumerators may share an underlying value", "[parse][enum]") {
     enum class Same {
         One = 1,
         Other = 1
@@ -71,8 +71,8 @@ TEST_CASE("distinct enumerators may share an underlying value", "[parse][stage10
     parse_test::success(Receiver{Same::Other}, {"app", "other"});
 }
 
-TEMPLATE_TEST_CASE("enum conversion works with each receiver shape", "[parse][stage10][enum]", Format,
-                   std::optional<Format>, std::vector<Format>) {
+TEMPLATE_TEST_CASE("enum conversion works with each receiver shape", "[parse][enum]", Format, std::optional<Format>,
+                   std::vector<Format>) {
     struct Positional {
         TestType value;
         bool operator==(const Positional &) const = default;
@@ -86,7 +86,7 @@ TEMPLATE_TEST_CASE("enum conversion works with each receiver shape", "[parse][st
     parse_test::success(Named{value}, {"app", "--value", "application/json"});
 }
 
-TEST_CASE("enum errors are not rerouted or repaired by later assignments", "[parse][stage10][enum]") {
+TEST_CASE("enum errors are not rerouted or repaired by later assignments", "[parse][enum]") {
     struct Named {
         [[= clap::long_arg]] Format value = Format::Text;
     };

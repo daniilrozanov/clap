@@ -14,16 +14,16 @@ struct Override {
     bool operator==(const Override &) const = default;
 };
 } // namespace
-TEST_CASE("repeat policy is shared by aliases", "[parse][stage13][policy]") {
+TEST_CASE("repeat policy is shared by aliases", "[parse][policy]") {
     parse_test::success<Args, options>(Args{2}, {"app", "--value", "2"});
     parse_test::error<Args, options>({"app", "--value", "2", "--alias", "3"}, clap::parse_errc::repeated_argument, 3,
                                      "alias");
 }
-TEST_CASE("field policy overrides global repeat policy", "[parse][stage13][policy]") {
+TEST_CASE("field policy overrides global repeat policy", "[parse][policy]") {
     parse_test::success<Override, options>(Override{3}, {"app", "--value", "2", "--value", "3"});
 }
 
-TEMPLATE_TEST_CASE("repeat policy resolves global and field settings", "[parse][stage13][policy]", std::true_type,
+TEMPLATE_TEST_CASE("repeat policy resolves global and field settings", "[parse][policy]", std::true_type,
                    std::false_type) {
     constexpr clap::settings global{.on_repeat =
                                         TestType::value ? clap::repeat_policy::error : clap::repeat_policy::last_wins};
@@ -49,7 +49,7 @@ TEMPLATE_TEST_CASE("repeat policy resolves global and field settings", "[parse][
     }
 }
 
-TEMPLATE_TEST_CASE("repeat rejection applies to scalar optional and Boolean receivers", "[parse][stage13][policy]", int,
+TEMPLATE_TEST_CASE("repeat rejection applies to scalar optional and Boolean receivers", "[parse][policy]", int,
                    std::optional<int>, bool, std::optional<bool>) {
     struct Receiver {
         [[
@@ -64,7 +64,7 @@ TEMPLATE_TEST_CASE("repeat rejection applies to scalar optional and Boolean rece
     }
 }
 
-TEST_CASE("repeat rejection excludes counter and collection accumulation", "[parse][stage13][policy]") {
+TEST_CASE("repeat rejection excludes counter and collection accumulation", "[parse][policy]") {
     struct Accumulate {
         [[ = clap::short_arg('v'), = clap::count ]] int count = 7;
         [[= clap::long_arg("value")]] std::vector<int> values = {9};
@@ -73,7 +73,7 @@ TEST_CASE("repeat rejection excludes counter and collection accumulation", "[par
     parse_test::success<Accumulate, options>(Accumulate{2, {1, 2}}, {"app", "-vv", "--value", "1", "--value", "2"});
 }
 
-TEST_CASE("repeat policy does not hide an invalid first occurrence", "[parse][stage13][policy]") {
+TEST_CASE("repeat policy does not hide an invalid first occurrence", "[parse][policy]") {
     parse_test::error<Args, options>({"app", "--value", "bad", "--alias", "2"}, clap::parse_errc::invalid_value, 2,
                                      "value");
 }

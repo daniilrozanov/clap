@@ -11,20 +11,20 @@ struct Raw {
     bool operator==(const Raw &) const = default;
 };
 } // namespace
-TEST_CASE("remainder captures without interpreting tokens", "[parse][stage15][remainder]") {
+TEST_CASE("remainder captures without interpreting tokens", "[parse][remainder]") {
     parse_test::success(Args{"image", {}}, {"app", "image"});
     parse_test::success(Args{"image", {"--", "--help", "a=b", ""}}, {"app", "image", "--", "--help", "a=b", ""});
     parse_test::success(Args{"image", {"--help"}}, {"app", "--", "image", "--help"});
     parse_test::success(Raw{{"--help"}}, {"app", "--help"});
 }
 
-TEST_CASE("raw capture preserves empty long and malformed-looking values", "[parse][stage15][remainder]") {
+TEST_CASE("raw capture preserves empty long and malformed-looking values", "[parse][remainder]") {
     const std::string long_value(300, 'x');
     parse_test::success(Raw{{"--x=a=b", "-10file", "", long_value}}, {"app", "--x=a=b", "-10file", "", long_value});
     parse_test::success(Raw{{}}, {"app"});
 }
 
-TEST_CASE("raw activation follows the positional prefix not a delimiter", "[parse][stage15][remainder]") {
+TEST_CASE("raw activation follows the positional prefix not a delimiter", "[parse][remainder]") {
     struct Named {
         [[= clap::long_arg("name")]] std::string name = "";
         std::string image;
@@ -36,7 +36,7 @@ TEST_CASE("raw activation follows the positional prefix not a delimiter", "[pars
     parse_test::success(Named{"--", "image", {"--"}}, {"app", "--name", "--", "image", "--"});
 }
 
-TEST_CASE("raw strings survive input destruction", "[parse][stage15][remainder]") {
+TEST_CASE("raw strings survive input destruction", "[parse][remainder]") {
     auto result = [] {
         parse_test::argv_input input{"app", "image", std::string(300, 'x')};
         return clap::parse<Args>(input.argc(), input.argv());

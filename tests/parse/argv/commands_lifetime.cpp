@@ -32,7 +32,7 @@ void inspect_both(std::initializer_list<std::string_view> command, Check check) 
 }
 } // namespace
 
-TEST_CASE("selected first alternative reuses initialized storage", "[parse][stage17][command]") {
+TEST_CASE("selected first alternative reuses initialized storage", "[parse][command]") {
     inspect_both({"app", "first", "-v", "prefix", "--help"}, [](const Root &actual) {
         REQUIRE(std::holds_alternative<First>(actual.command));
         const auto &child = std::get<First>(actual.command);
@@ -46,7 +46,7 @@ TEST_CASE("selected first alternative reuses initialized storage", "[parse][stag
     });
 }
 
-TEST_CASE("selecting a different alternative initializes and resets it once", "[parse][stage17][command]") {
+TEST_CASE("selecting a different alternative initializes and resets it once", "[parse][command]") {
     inspect_both({"app", "second", "-vv"}, [](const Root &actual) {
         REQUIRE(std::holds_alternative<Second>(actual.command));
         const auto &child = std::get<Second>(actual.command);

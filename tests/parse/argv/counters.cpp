@@ -16,14 +16,14 @@ struct CounterLimits {
     bool operator==(const CounterLimits &) const = default;
 };
 } // namespace
-TEST_CASE("counter aliases execute increment and reset in order", "[parse][stage12][counter]") {
+TEST_CASE("counter aliases execute increment and reset in order", "[parse][counter]") {
     parse_test::success(Args{0}, {"app"});
     parse_test::success(Args{3}, {"app", "-vv", "--verbose"});
     parse_test::success(Args{1}, {"app", "-vv", "--reset", "-v"});
 }
 
-TEMPLATE_TEST_CASE("counter overflow is checked before each increment", "[parse][stage12][counter]", short,
-                   unsigned short, int, unsigned, long, unsigned long, long long, unsigned long long) {
+TEMPLATE_TEST_CASE("counter overflow is checked before each increment", "[parse][counter]", short, unsigned short, int,
+                   unsigned, long, unsigned long, long long, unsigned long long) {
     using T = TestType;
     using Counter = CounterLimits<T>;
     SECTION("maximum can be reached") {
@@ -40,7 +40,7 @@ TEMPLATE_TEST_CASE("counter overflow is checked before each increment", "[parse]
     }
 }
 
-TEST_CASE("signed counter constants may be negative", "[parse][stage12][counter]") {
+TEST_CASE("signed counter constants may be negative", "[parse][counter]") {
     struct SignedCounter {
         [[ = clap::count, = clap::short_arg('v'), = clap::long_arg("negative", -2) ]] int value;
         bool operator==(const SignedCounter &) const = default;
@@ -48,7 +48,7 @@ TEST_CASE("signed counter constants may be negative", "[parse][stage12][counter]
     parse_test::success(SignedCounter{-1}, {"app", "--negative", "-v"});
 }
 
-TEST_CASE("counter initializer executes before reset and increment", "[parse][stage12][counter]") {
+TEST_CASE("counter initializer executes before reset and increment", "[parse][counter]") {
     static int calls = 0;
     calls = 0;
     struct InitializedCounter {
@@ -60,7 +60,7 @@ TEST_CASE("counter initializer executes before reset and increment", "[parse][st
     });
 }
 
-TEST_CASE("counter groups continue through flags until a value-taking name", "[parse][stage12][counter]") {
+TEST_CASE("counter groups continue through flags until a value-taking name", "[parse][counter]") {
     struct Group {
         [[ = clap::short_arg('v'), = clap::count ]] unsigned count = 0;
         [[= clap::short_arg('q')]] bool quiet = false;

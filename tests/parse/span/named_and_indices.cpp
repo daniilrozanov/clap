@@ -8,14 +8,14 @@ struct Args {
 };
 } // namespace
 
-TEST_CASE("span named values agree with argv for each spelling", "[parse][stage07][span]") {
+TEST_CASE("span named values agree with argv for each spelling", "[parse][span]") {
     const std::initializer_list<std::string_view> rows[] = {
         {"app", "--count", "3"}, {"app", "--count=3"}, {"app", "-c", "3"}, {"app", "-c3"}};
     for (auto row : rows)
         parse_test::equivalent(Args{3, false}, row);
 }
 
-TEST_CASE("span named value errors use zero-based original indices", "[parse][stage07][span]") {
+TEST_CASE("span named value errors use zero-based original indices", "[parse][span]") {
     SECTION("separate long") {
         parse_test::equivalent_error<Args>({"app", "--count", "bad"}, clap::parse_errc::invalid_value, 2, "count");
     }

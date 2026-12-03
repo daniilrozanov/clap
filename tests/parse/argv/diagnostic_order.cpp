@@ -11,8 +11,7 @@ struct Constants {
 };
 } // namespace
 
-TEST_CASE("value availability precedes repetition and repetition precedes conversion",
-          "[parse][stage13][diagnostics]") {
+TEST_CASE("value availability precedes repetition and repetition precedes conversion", "[parse][diagnostics]") {
     parse_test::equivalent_error<Strict>({"app", "--number", "1", "--number"}, clap::parse_errc::missing_value, 3,
                                          "number");
     parse_test::equivalent_error<Strict>({"app", "--number", "1", "-n"}, clap::parse_errc::missing_value, 3, "n");
@@ -24,7 +23,7 @@ TEST_CASE("value availability precedes repetition and repetition precedes conver
                                          "n");
 }
 
-TEST_CASE("constant syntax errors precede repetition rejection", "[parse][stage13][diagnostics]") {
+TEST_CASE("constant syntax errors precede repetition rejection", "[parse][diagnostics]") {
     parse_test::equivalent_error<Constants>({"app", "--preset", "--alias=bad"}, clap::parse_errc::unexpected_value, 2,
                                             "alias");
     parse_test::equivalent_error<Constants>({"app", "--preset", "--alias="}, clap::parse_errc::unexpected_value, 2,
@@ -33,7 +32,7 @@ TEST_CASE("constant syntax errors precede repetition rejection", "[parse][stage1
                                             "alias");
 }
 
-TEST_CASE("missing requirements follow declaration order across field roles", "[parse][stage07][diagnostics]") {
+TEST_CASE("missing requirements follow declaration order across field roles", "[parse][diagnostics]") {
     struct NamedFirst {
         [[= clap::long_arg]] int zulu;
         std::string alpha;
@@ -52,7 +51,7 @@ TEST_CASE("missing requirements follow declaration order across field roles", "[
                                                   std::nullopt, "alpha");
 }
 
-TEST_CASE("missing child requirements precede missing parent requirements", "[parse][stage17][diagnostics]") {
+TEST_CASE("missing child requirements precede missing parent requirements", "[parse][diagnostics]") {
     struct Leaf {
         [[= clap::long_arg]] int leaf_value;
     };

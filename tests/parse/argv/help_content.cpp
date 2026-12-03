@@ -23,7 +23,7 @@ struct[[= clap::command_name("tool")]] Collection {
 };
 } // namespace
 
-TEST_CASE("root help describes names actions labels and descriptions", "[parse][stage16][help]") {
+TEST_CASE("root help describes names actions labels and descriptions", "[parse][help]") {
     auto text = parse_test::help<Documented>({"ignored-executable", "--help"});
     REQUIRE(text);
     for (auto fragment : {"tool", "Tool description", "Source description", "SOURCE", "-o", "--output", "--stdout",
@@ -36,7 +36,7 @@ TEST_CASE("root help describes names actions labels and descriptions", "[parse][
     CHECK(text->find("QUIET") == std::string_view::npos);
 }
 
-TEST_CASE("help distinguishes requiredness and collection repeatability", "[parse][stage16][help]") {
+TEST_CASE("help distinguishes requiredness and collection repeatability", "[parse][help]") {
     auto required = parse_test::help<Required>({"app", "--help"});
     auto defaulted = parse_test::help<Defaulted>({"app", "--help"});
     auto collection = parse_test::help<Collection>({"app", "--help"});
@@ -47,7 +47,7 @@ TEST_CASE("help distinguishes requiredness and collection repeatability", "[pars
     CHECK(*defaulted != *collection);
 }
 
-TEST_CASE("help text survives result and input destruction", "[parse][stage16][help]") {
+TEST_CASE("help text survives result and input destruction", "[parse][help]") {
     auto text = parse_test::help<Documented>({"app", "-h"});
     REQUIRE(text);
     auto again = parse_test::help<Documented>({"different", "--help"});
@@ -56,7 +56,7 @@ TEST_CASE("help text survives result and input destruction", "[parse][stage16][h
     CHECK(text->find("Tool description") != std::string_view::npos);
 }
 
-TEST_CASE("help describes enum choices and labels only value-taking aliases", "[parse][stage16][help]") {
+TEST_CASE("help describes enum choices and labels only value-taking aliases", "[parse][help]") {
     enum class Format {
         Json[[ = clap::enum_name, = clap::enum_name("application/json"), = clap::description("JSON document") ]],
         Text[[ = clap::enum_name, = clap::enum_name("plain"), = clap::description("Plain document") ]]

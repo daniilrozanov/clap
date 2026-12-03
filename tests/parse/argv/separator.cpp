@@ -7,12 +7,12 @@ struct Args {
     bool operator==(const Args &) const = default;
 };
 } // namespace
-TEST_CASE("separator disables option recognition", "[parse][stage14][separator]") {
+TEST_CASE("separator disables option recognition", "[parse][separator]") {
     parse_test::success(Args{"--verbose", "--", false}, {"app", "--", "--verbose", "--"});
     parse_test::success(Args{"first", "-x", true}, {"app", "--verbose", "first", "--", "-x"});
 }
 
-TEST_CASE("separator preserves allocation conversion and requiredness", "[parse][stage14][separator]") {
+TEST_CASE("separator preserves allocation conversion and requiredness", "[parse][separator]") {
     struct Values {
         int value;
         std::string text;
@@ -28,7 +28,7 @@ TEST_CASE("separator preserves allocation conversion and requiredness", "[parse]
     }
 }
 
-TEST_CASE("named value can consume separator without disabling recognition", "[parse][stage14][separator]") {
+TEST_CASE("named value can consume separator without disabling recognition", "[parse][separator]") {
     struct Named {
         [[ = clap::short_arg('o'), = clap::long_arg("output") ]] std::string output;
         [[= clap::short_arg('q')]] bool quiet = false;
@@ -39,7 +39,7 @@ TEST_CASE("named value can consume separator without disabling recognition", "[p
     parse_test::success(Named{"--", true}, {"app", "--output=--", "-q"});
 }
 
-TEST_CASE("separator does not switch collection receivers", "[parse][stage14][separator]") {
+TEST_CASE("separator does not switch collection receivers", "[parse][separator]") {
     struct Collection {
         std::vector<std::string> values;
         [[= clap::short_arg('q')]] bool quiet = false;

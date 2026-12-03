@@ -22,7 +22,7 @@ struct Exceptional {
 };
 } // namespace
 
-TEST_CASE("newly selected child initializes once and resets active storage", "[parse][stage17][command]") {
+TEST_CASE("newly selected child initializes once and resets active storage", "[parse][command]") {
     child_calls = 0;
     parse_test::inspect<Root>({"app", "child", "-v", "image"}, [](const auto &actual) {
         REQUIRE(std::holds_alternative<Child>(actual.command));
@@ -35,7 +35,7 @@ TEST_CASE("newly selected child initializes once and resets active storage", "[p
     });
 }
 
-TEST_CASE("unselected monostate does not initialize a child", "[parse][stage17][command]") {
+TEST_CASE("unselected monostate does not initialize a child", "[parse][command]") {
     child_calls = 0;
     parse_test::inspect<Root>({"app"}, [](const auto &actual) {
         CHECK(std::holds_alternative<std::monostate>(actual.command));
@@ -43,7 +43,7 @@ TEST_CASE("unselected monostate does not initialize a child", "[parse][stage17][
     });
 }
 
-TEST_CASE("selected child initializer exceptions propagate", "[parse][stage17][command]") {
+TEST_CASE("selected child initializer exceptions propagate", "[parse][command]") {
     parse_test::argv_input input{"app", "throwing", "--help"};
     CHECK_THROWS_AS(clap::parse<Exceptional>(input.argc(), input.argv()), std::runtime_error);
 }

@@ -13,8 +13,7 @@ struct Args {
     bool operator==(const Args &) const = default;
 };
 } // namespace
-TEMPLATE_TEST_CASE("floating conversion accepts decimal notation", "[parse][stage03][floating]", float, double,
-                   long double) {
+TEMPLATE_TEST_CASE("floating conversion accepts decimal notation", "[parse][floating]", float, double, long double) {
     using T = TestType;
     STATIC_REQUIRE(noexcept(clap::detail::convert_floating<T>(std::string_view{})));
     parse_test::equivalent(Args<T>{static_cast<T>(1.5)}, {"app", "1.5"});
@@ -28,8 +27,8 @@ TEMPLATE_TEST_CASE("floating conversion accepts decimal notation", "[parse][stag
     parse_test::equivalent(Args<T>{static_cast<T>(1000)}, {"app", "+1E+3"});
 }
 
-TEMPLATE_TEST_CASE("floating conversion rejects nondecimal and incomplete values", "[parse][stage03][floating]", float,
-                   double, long double) {
+TEMPLATE_TEST_CASE("floating conversion rejects nondecimal and incomplete values", "[parse][floating]", float, double,
+                   long double) {
     constexpr const char *invalid_values[]{
         "",         "1x",        " 1",        "1 ",        "\t1",        "1\n",       "0x1p2", "-0x1p2", "+0x1p2",
         "inf",      "-inf",      "+inf",      "nan",       "-nan",       "+nan",      "NaN",   "INF",    "1_0",
@@ -41,8 +40,7 @@ TEMPLATE_TEST_CASE("floating conversion rejects nondecimal and incomplete values
     }
 }
 
-TEMPLATE_TEST_CASE("floating conversion retains the receiver range", "[parse][stage03][floating]", float, double,
-                   long double) {
+TEMPLATE_TEST_CASE("floating conversion retains the receiver range", "[parse][floating]", float, double, long double) {
     using T = TestType;
     const T expected = std::ldexp(T{1}, std::numeric_limits<T>::max_exponent - 2);
     std::ostringstream text;
@@ -53,7 +51,7 @@ TEMPLATE_TEST_CASE("floating conversion retains the receiver range", "[parse][st
                                           clap::parse_errc::invalid_value, 1, "value");
 }
 
-TEST_CASE("long double conversion retains precision beyond double", "[parse][stage03][floating]") {
+TEST_CASE("long double conversion retains precision beyond double", "[parse][floating]") {
     if constexpr (std::numeric_limits<long double>::digits > std::numeric_limits<double>::digits) {
         const auto expected = 1.0L + std::ldexp(1.0L, -std::numeric_limits<double>::digits);
         std::ostringstream text;

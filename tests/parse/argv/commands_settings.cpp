@@ -19,7 +19,7 @@ struct Root {
 };
 } // namespace
 
-TEST_CASE("global settings and field overrides apply inside children", "[parse][stage17][command][settings]") {
+TEST_CASE("global settings and field overrides apply inside children", "[parse][command][settings]") {
     parse_test::success<Root, configured>(Root{Child{false, 2, 0, true}},
                                           {"app", "child", "--no-color", "--value", "1", "--value", "2"});
     parse_test::error<Root, configured>({"app", "child", "--strict", "1", "--strict", "2"},
@@ -28,7 +28,7 @@ TEST_CASE("global settings and field overrides apply inside children", "[parse][
                                         "no-local");
 }
 
-TEST_CASE("custom help propagates but version lookup stays at root", "[parse][stage17][command][settings]") {
+TEST_CASE("custom help propagates but version lookup stays at root", "[parse][command][settings]") {
     parse_test::help<Root, configured>({"app", "child", "--usage"});
     parse_test::error<Root, configured>({"app", "child", "--help"}, clap::parse_errc::unknown_option, 2, "help");
     parse_test::version<Root, configured>({"app", "--version", "child"}, "root version");

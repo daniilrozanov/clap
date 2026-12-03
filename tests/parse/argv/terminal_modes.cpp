@@ -23,19 +23,19 @@ struct Prefixed {
 };
 } // namespace
 
-TEST_CASE("terminal spellings may be ordinary named values", "[parse][stage16][modes]") {
+TEST_CASE("terminal spellings may be ordinary named values", "[parse][modes]") {
     for (auto text : {"--help", "--version"})
         parse_test::success<Value, options>(Value{text}, {"app", "--output", text});
 }
 
-TEST_CASE("separator and raw capture suppress terminal recognition", "[parse][stage16][modes]") {
+TEST_CASE("separator and raw capture suppress terminal recognition", "[parse][modes]") {
     parse_test::success<Positional, options>(Positional{{"--help", "--version"}}, {"app", "--", "--help", "--version"});
     parse_test::success<Raw, options>(Raw{{"--help", "--version"}}, {"app", "--help", "--version"});
     parse_test::success<Prefixed, options>(Prefixed{"image", {"--help", "--version"}},
                                            {"app", "image", "--help", "--version"});
 }
 
-TEST_CASE("terminal requests do not mask repetition or overflow errors", "[parse][stage16][modes]") {
+TEST_CASE("terminal requests do not mask repetition or overflow errors", "[parse][modes]") {
     struct Repeat {
         [[ = clap::long_arg("value"), = clap::on_repeat(clap::repeat_policy::error) ]] int value = 0;
     };

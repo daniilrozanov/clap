@@ -8,7 +8,7 @@ struct Args {
     [[ = clap::subcommand, = clap::value_name("ACTION") ]] std::variant<Remove> command;
 };
 } // namespace
-TEST_CASE("child help bypasses parent missing required fields", "[parse][stage17][command][help]") {
+TEST_CASE("child help bypasses parent missing required fields", "[parse][command][help]") {
     parse_test::argv_input input{"app", "rm", "--help"};
     auto result = clap::parse<Args>(input.argc(), input.argv());
     REQUIRE(result);
@@ -17,7 +17,7 @@ TEST_CASE("child help bypasses parent missing required fields", "[parse][stage17
     CHECK(text.find("remove") != std::string_view::npos);
 }
 
-TEST_CASE("command help uses canonical paths rather than invocation aliases", "[parse][stage17][command][help]") {
+TEST_CASE("command help uses canonical paths rather than invocation aliases", "[parse][command][help]") {
     auto canonical = parse_test::help<Args>({"one", "remove", "--help"});
     auto alias = parse_test::help<Args>({"two", "rm", "--help"});
     REQUIRE(canonical);
@@ -28,7 +28,7 @@ TEST_CASE("command help uses canonical paths rather than invocation aliases", "[
     CHECK(canonical->find("Remove selected files") != std::string_view::npos);
 }
 
-TEST_CASE("root help returns before selecting a child", "[parse][stage17][command][help]") {
+TEST_CASE("root help returns before selecting a child", "[parse][command][help]") {
     auto text = parse_test::help<Args>({"app", "--help", "rm", "--unknown"});
     REQUIRE(text);
     CHECK(text->find("ACTION") != std::string_view::npos);
@@ -36,11 +36,11 @@ TEST_CASE("root help returns before selecting a child", "[parse][stage17][comman
     CHECK(text->find("required") != std::string_view::npos);
 }
 
-TEST_CASE("immediate child error precedes parent missing required checks", "[parse][stage17][command][help]") {
+TEST_CASE("immediate child error precedes parent missing required checks", "[parse][command][help]") {
     parse_test::error<Args>({"app", "rm", "--unknown", "--help"}, clap::parse_errc::unknown_option, 2, "unknown");
 }
 
-TEST_CASE("nested help includes the canonical ancestor path", "[parse][stage17][command][help]") {
+TEST_CASE("nested help includes the canonical ancestor path", "[parse][command][help]") {
     struct[[ = clap::command_name("remote"), = clap::command_name("r") ]] Remote {
         [[= clap::subcommand]] std::variant<Remove> command;
     };

@@ -13,7 +13,7 @@ static_assert(std::same_as<decltype(clap::parse<Empty>(1, static_cast<char **>(n
 static_assert(noexcept(clap::parse<Empty>(1, static_cast<char **>(nullptr))));
 } // namespace
 
-TEST_CASE("argv skips executable even when it looks like help", "[parse][stage01][api]") {
+TEST_CASE("argv skips executable even when it looks like help", "[parse][api]") {
     for (auto name : {"app", "--help", "-h", "--unknown"}) {
         INFO("argv[0]: " << name);
         parse_test::success(Empty{}, {name});

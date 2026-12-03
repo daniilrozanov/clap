@@ -11,13 +11,13 @@ struct Args {
     bool operator==(const Args &) const = default;
 };
 } // namespace
-TEST_CASE("positional collection preserves defaults until first element", "[parse][stage09][collection]") {
+TEST_CASE("positional collection preserves defaults until first element", "[parse][collection]") {
     parse_test::success(Args{"a", false, {"default"}}, {"app", "a"});
     parse_test::success(Args{"a", false, {""}}, {"app", "a", ""});
     parse_test::success(Args{"a", true, {"b", "c"}}, {"app", "a", "b", "--quiet", "c"});
 }
 
-TEST_CASE("optional positional singles fill before the trailing collection", "[parse][stage09][collection]") {
+TEST_CASE("optional positional singles fill before the trailing collection", "[parse][collection]") {
     struct Layout {
         std::string required;
         std::optional<std::string> optional;
@@ -29,7 +29,7 @@ TEST_CASE("optional positional singles fill before the trailing collection", "[p
     parse_test::success(Layout{"a", "b", {"c", "d"}}, {"app", "a", "b", "c", "d"});
 }
 
-TEST_CASE("positional collections still recognize value options", "[parse][stage09][collection]") {
+TEST_CASE("positional collections still recognize value options", "[parse][collection]") {
     struct Layout {
         std::vector<int> values;
         [[= clap::long_arg]] std::string output = "";
@@ -39,9 +39,9 @@ TEST_CASE("positional collections still recognize value options", "[parse][stage
     parse_test::error<Layout>({"app", "1", "bad", "2"}, clap::parse_errc::invalid_value, 2, "values");
 }
 
-TEMPLATE_TEST_CASE("positional collection supports every builtin element", "[parse][stage09][collection]", short,
-                   unsigned short, int, unsigned, long, unsigned long, long long, unsigned long long, signed char,
-                   unsigned char, float, double, long double, char, bool, std::string) {
+TEMPLATE_TEST_CASE("positional collection supports every builtin element", "[parse][collection]", short, unsigned short,
+                   int, unsigned, long, unsigned long, long long, unsigned long long, signed char, unsigned char, float,
+                   double, long double, char, bool, std::string) {
     using T = TestType;
     struct Collection {
         std::vector<T> values;
