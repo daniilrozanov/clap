@@ -5,6 +5,27 @@
 #include <limits>
 #include <type_traits>
 
+namespace custom_scan {
+struct octet {
+    unsigned value;
+    static inline const char *message = "IP octet is greater than 255";
+    bool operator==(const octet &) const = default;
+};
+} // namespace custom_scan
+
+template <>
+struct clap::scanner<custom_scan::octet> {
+    static std::expected<custom_scan::octet, clap::scan_error> scan(std::string_view text) noexcept {
+        auto value = clap::scanner<unsigned>::scan(text);
+        if (!value)
+            return std::unexpected(value.error());
+        if (*value > 255)
+            return std::unexpected(
+                clap::scan_error{clap::scan_error::value_positive_overflow, custom_scan::octet::message});
+        return custom_scan::octet{*value};
+    }
+};
+
 namespace {
 struct Empty {};
 
@@ -30,6 +51,10 @@ struct Commands {
     [[= clap::subcommand]] std::variant<Child> command;
 };
 
+struct Address {
+    [[= clap::long_arg]] custom_scan::octet value;
+};
+
 template <typename Args>
 void diagnostic(std::initializer_list<std::string_view> command, clap::parse_errc code,
                 std::optional<std::size_t> index, std::string_view message) {
@@ -39,6 +64,10 @@ void diagnostic(std::initializer_list<std::string_view> command, clap::parse_err
     CHECK(argv_result.error().code == code);
     CHECK(argv_result.error().argument_index == index);
     CHECK(argv_result.error().to_string() == message);
+    if (code == clap::parse_errc::invalid_value && argv_result.error().reason != "Counter overflow")
+        REQUIRE(argv_result.error().cause);
+    else
+        CHECK_FALSE(argv_result.error().cause);
 
     auto span_result = clap::parse<Args>(std::span(command.begin() + 1, command.size() - 1));
     REQUIRE_FALSE(span_result);
@@ -47,6 +76,11 @@ void diagnostic(std::initializer_list<std::string_view> command, clap::parse_err
     CHECK(span_result.error().reason == argv_result.error().reason);
     CHECK(span_result.error().context == argv_result.error().context);
     CHECK(span_result.error().to_string() == message);
+    REQUIRE(span_result.error().cause.has_value() == argv_result.error().cause.has_value());
+    if (span_result.error().cause) {
+        CHECK(span_result.error().cause->code() == argv_result.error().cause->code());
+        CHECK(span_result.error().cause->msg() == argv_result.error().cause->msg());
+    }
 }
 } // namespace
 
@@ -61,6 +95,12 @@ TEST_CASE("structured diagnostics preserve exact option messages", "[parse][erro
     diagnostic<Named>({"app", "--value", "1", "--value", "2"}, clap::parse_errc::repeated_argument, 3,
                       "Repeated argument: value");
     diagnostic<Counter>({"app", "--max", "--count"}, clap::parse_errc::invalid_value, 2, "Counter overflow: count");
+    diagnostic<Address>({"app", "--value=300"}, clap::parse_errc::invalid_value, 1,
+                        "IP octet is greater than 255: value");
+    diagnostic<Address>({"app", "--value", "300", "--value", "1", "--help"}, clap::parse_errc::invalid_value, 2,
+                        "IP octet is greater than 255: value");
+    parse_test::inspect<Address>({"app", "--value", "255"},
+                                 [](const auto &actual) { CHECK(actual.value.value == 255); });
 }
 
 TEST_CASE("structured diagnostics preserve exact positional and command messages", "[parse][errors]") {
@@ -85,6 +125,23 @@ TEST_CASE("structured errors expose nonthrowing metadata and defer formatting", 
     STATIC_REQUIRE(std::is_nothrow_move_constructible_v<clap::parse_error>);
     STATIC_REQUIRE(noexcept(clap::detail::input_error(clap::parse_errc::invalid_value, "", "", std::nullopt)));
     STATIC_REQUIRE_FALSE(noexcept(std::declval<const clap::parse_error &>().to_string()));
+    constexpr clap::scan_error error{clap::scan_error::invalid_scanned_value, "message"};
+    STATIC_REQUIRE(error.code() == clap::scan_error::invalid_scanned_value);
+    STATIC_REQUIRE(std::string_view{error.msg()} == "message");
+    STATIC_REQUIRE(std::is_trivially_copyable_v<clap::scan_error>);
+    STATIC_REQUIRE(noexcept(clap::scan_error{clap::scan_error::invalid_scanned_value, ""}));
+    STATIC_REQUIRE(noexcept(error.code()));
+    STATIC_REQUIRE(noexcept(error.msg()));
+    char message[] = "caller-owned message";
+    for (const auto code :
+         {clap::scan_error::end_of_input, clap::scan_error::invalid_scanned_value, clap::scan_error::invalid_literal,
+          clap::scan_error::invalid_fill, clap::scan_error::length_too_short, clap::scan_error::value_positive_overflow,
+          clap::scan_error::value_negative_overflow, clap::scan_error::value_positive_underflow,
+          clap::scan_error::value_negative_underflow}) {
+        const clap::scan_error borrowed{code, message};
+        CHECK(borrowed.code() == code);
+        CHECK(borrowed.msg() == message);
+    }
     const std::string_view tokens[]{"--value=bad"};
     auto result = clap::parse<Named>(tokens);
     REQUIRE_FALSE(result);
@@ -92,6 +149,19 @@ TEST_CASE("structured errors expose nonthrowing metadata and defer formatting", 
     CHECK(result.error().context == "value");
     CHECK(result.error().argument_index == 0);
     CHECK(result.error().to_string() == "Invalid value: value");
+    REQUIRE(result.error().cause);
+    CHECK(result.error().cause->code() == clap::scan_error::invalid_scanned_value);
+
+    custom_scan::octet::message = message;
+    const std::string_view custom_tokens[]{"--value=300"};
+    auto custom_result = clap::parse<Address>(custom_tokens);
+    custom_scan::octet::message = "IP octet is greater than 255";
+    REQUIRE_FALSE(custom_result);
+    REQUIRE(custom_result.error().cause);
+    CHECK(custom_result.error().cause->msg() == message);
+    CHECK(custom_result.error().reason.data() == message);
+    CHECK(custom_result.error().cause->code() == clap::scan_error::value_positive_overflow);
+    CHECK(custom_result.error().to_string() == "caller-owned message: value");
 }
 
 TEST_CASE("static diagnostic context survives input destruction", "[parse][errors]") {

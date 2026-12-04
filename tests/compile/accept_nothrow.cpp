@@ -12,9 +12,19 @@ struct ThrowingText {
     explicit ThrowingText(std::string_view);
 };
 
+template <>
+struct clap::scanner<BorrowedText> {
+    static std::expected<BorrowedText, clap::scan_error> scan(std::string_view) noexcept;
+};
+
+template <>
+struct clap::scanner<ThrowingText> {
+    static std::expected<ThrowingText, clap::scan_error> scan(std::string_view);
+};
+
 static_assert(clap::detail::nothrow_conversion<int>);
 static_assert(clap::detail::nothrow_conversion<bool>);
-static_assert(clap::detail::nothrow_conversion<std::string_view>);
+static_assert(!clap::detail::nothrow_conversion<std::string_view>);
 static_assert(clap::detail::nothrow_conversion<BorrowedText>);
 static_assert(!clap::detail::nothrow_conversion<ThrowingText>);
 static_assert(!clap::detail::nothrow_conversion<std::string>);

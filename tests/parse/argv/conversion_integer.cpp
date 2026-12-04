@@ -41,9 +41,16 @@ TEMPLATE_TEST_CASE("integer conversion checks both type boundaries", "[parse][in
     SECTION("maximum") { parse_test::success(Args<T>{std::numeric_limits<T>::max()}, {"app", high}); }
     SECTION("below minimum") {
         parse_test::error<Args<T>>({"app", below}, clap::parse_errc::invalid_value, 1, "value");
+        const auto scanned = clap::scanner<T>::scan(below);
+        REQUIRE_FALSE(scanned);
+        CHECK(scanned.error().code() == (std::is_signed_v<T> ? clap::scan_error::value_negative_overflow
+                                                             : clap::scan_error::invalid_scanned_value));
     }
     SECTION("above maximum") {
         parse_test::error<Args<T>>({"app", above}, clap::parse_errc::invalid_value, 1, "value");
+        const auto scanned = clap::scanner<T>::scan(above);
+        REQUIRE_FALSE(scanned);
+        CHECK(scanned.error().code() == clap::scan_error::value_positive_overflow);
     }
 }
 
@@ -54,6 +61,10 @@ TEST_CASE("integers use complete decimal input", "[parse][integer]") {
     for (const auto text : {"", "12x", " 12", "12 ", "0x10", "0b10", "1_0", "1'0", "1e2", "+", "++1", "1.0"}) {
         INFO("value: " << text);
         parse_test::error<Args<int>>({"app", text}, clap::parse_errc::invalid_value, 1, "value");
+        const auto scanned = clap::scanner<int>::scan(text);
+        REQUIRE_FALSE(scanned);
+        CHECK(scanned.error().code() == (std::string_view{text}.empty() ? clap::scan_error::end_of_input
+                                                                        : clap::scan_error::invalid_scanned_value));
     }
     parse_test::error<Args<unsigned>>({"app", "-0"}, clap::parse_errc::invalid_value, 1, "value");
 }

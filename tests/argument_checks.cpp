@@ -259,6 +259,7 @@ struct NamedCounter {
 template <typename T>
 consteval bool accepts_counter() {
     return accepts(^^NamedCounter<T>, [](const auto &) {
+      clap::detail::validate_schema(^^NamedCounter<T>);
     });
 }
 
@@ -279,6 +280,7 @@ TEST_CASE("count annotation validation", "[validation][count]") {
     };
     // clang-format on
     CHECK_FALSE(accepts(^^PositionalCount, [](const auto &) {
+      clap::detail::validate_schema(^^PositionalCount);
     }));
 
     CHECK(accepts_counter<short>());

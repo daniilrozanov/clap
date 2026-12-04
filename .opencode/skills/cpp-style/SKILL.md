@@ -39,6 +39,8 @@ ghosts.
 
 ## Files & Organization
 
+- Before fixing a dependency problem, verify that the requirement creating that
+  dependency is real and approved.
 - File names are `snake_case`.
 - File-local helpers: a single one is static; a cluster of them goes in one anonymous namespace.
 

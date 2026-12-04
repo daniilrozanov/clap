@@ -8,6 +8,7 @@
 #include <clap/detail/input.h>
 #include <clap/detail/nothrow.h>
 #include <clap/detail/schema.h>
+#include <clap/scan_error.h>
 #include <clap/settings.h>
 
 #include <array>
@@ -55,6 +56,8 @@ struct parse_error {
     std::string_view reason;
     // Schema context has static lifetime; token context borrows the input bytes.
     std::string_view context;
+
+    std::optional<scan_error> cause{};
 
     std::string to_string() const { return std::string(reason) + ": " + std::string(context); }
 };
@@ -107,9 +110,13 @@ template <std::meta::info Member, settings Options, typename Args>
 scope_result assign_text(Args &args, token_ref value, std::string_view context,
                          bool &seen) noexcept(nothrow_text_assignment<Member, Options>) {
     using T = [:argument(Member, Options).arg_type:];
-    auto converted = convert_value<T>(value.text);
+    auto converted = scanner<T>::scan(value.text);
     if (!converted)
-        return input_error(parse_errc::invalid_value, "Invalid value", context, value.argument_index);
+        return std::unexpected(parse_error{.code = parse_errc::invalid_value,
+                                           .argument_index = value.argument_index,
+                                           .reason = converted.error().msg(),
+                                           .context = context,
+                                           .cause = converted.error()});
     if constexpr (argument(Member, Options).shape == receiver_shape::collection) {
         if (!seen)
             args.[:Member:].clear();
@@ -154,7 +161,7 @@ scope_result apply_binding(Args &args, token_cursor<Source> &cursor, token_ref o
                 return input_error(parse_errc::invalid_value, "Counter overflow", context, option.argument_index);
             ++args.[:Member:];
         } else {
-            if constexpr (std::constructible_from<T, std::string_view>)
+            if constexpr (std::same_as<T, std::string>)
                 args.[:Member:] = T{[:Binding.constant:].view()};
             else
                 args.[:Member:] = static_cast<T>([:Binding.constant:]);

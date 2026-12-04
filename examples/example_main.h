@@ -2,6 +2,7 @@
 #define CLAP_EXAMPLES_EXAMPLE_MAIN_H
 
 #include <clap/parse.h>
+#include <clap/scan_error.h>
 #include <clap/settings.h>
 
 #include <concepts>
@@ -70,6 +71,12 @@ void print_value(std::ostream &out, const T &value, std::size_t depth = 0) {
         out << std::format("{}", value);
     } else if constexpr (std::same_as<U, std::monostate>) {
         out << "monostate";
+    } else if constexpr (std::same_as<U, clap::scan_error>) {
+        out << "scan_error { .code = ";
+        print_value(out, value.code(), depth);
+        out << ", .msg = ";
+        print_value(out, std::string_view{value.msg()}, depth);
+        out << " }";
     } else if constexpr (is_specialization<U, std::optional>) {
         if (value)
             print_value(out, *value, depth);

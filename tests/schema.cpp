@@ -9,6 +9,34 @@
 
 #include "test_checks.hpp"
 
+namespace custom_schema {
+struct value {
+    int data;
+    const int *begin() const { return &data; }
+    const int *end() const { return &data + 1; }
+};
+
+struct constructed {
+    constructed() = default;
+    explicit constructed(std::string_view);
+};
+
+struct unassignable {
+    int data;
+    unassignable &operator=(const unassignable &) = delete;
+};
+} // namespace custom_schema
+
+template <>
+struct clap::scanner<custom_schema::value> {
+    static std::expected<custom_schema::value, clap::scan_error> scan(std::string_view) noexcept;
+};
+
+template <>
+struct clap::scanner<custom_schema::unassignable> {
+    static std::expected<custom_schema::unassignable, clap::scan_error> scan(std::string_view) noexcept;
+};
+
 namespace {
 
 template <typename T, clap::settings Settings = clap::settings{}>
@@ -213,6 +241,16 @@ TEST_CASE("command trees validate unselected alternatives and selectors", "[sche
 }
 
 TEST_CASE("supported receiver forms are classified by type rather than range", "[schema][types]") {
+    CHECK(schema_accepts<PositionalField<custom_schema::value>>());
+    CHECK(schema_accepts<NamedField<custom_schema::value>>());
+    CHECK(schema_accepts<NamedField<std::optional<custom_schema::value>>>());
+    CHECK(schema_accepts<NamedField<std::vector<custom_schema::value>>>());
+    CHECK_FALSE(schema_accepts<NamedField<custom_schema::constructed>>());
+    CHECK_FALSE(schema_accepts<NamedField<custom_schema::unassignable>>());
+    CHECK_FALSE(schema_accepts<NamedField<std::optional<custom_schema::unassignable>>>());
+    CHECK(schema_accepts<NamedField<std::vector<custom_schema::unassignable>>>());
+    constexpr auto shape = clap::detail::argument(^^NamedField<custom_schema::value>::value).shape;
+    CHECK(shape == clap::detail::receiver_shape::scalar);
     CHECK(schema_accepts<PositionalField<short>>());
     CHECK(schema_accepts<PositionalField<unsigned short>>());
     CHECK(schema_accepts<PositionalField<int>>());

@@ -6,6 +6,7 @@
 #include <limits>
 #include <locale>
 #include <sstream>
+#include <utility>
 namespace {
 template <typename T>
 struct Args {
@@ -15,7 +16,7 @@ struct Args {
 } // namespace
 TEMPLATE_TEST_CASE("floating conversion accepts decimal notation", "[parse][floating]", float, double, long double) {
     using T = TestType;
-    STATIC_REQUIRE(noexcept(clap::detail::convert_floating<T>(std::string_view{})));
+    STATIC_REQUIRE(noexcept(clap::scanner<T>::scan(std::string_view{})));
     parse_test::equivalent(Args<T>{static_cast<T>(1.5)}, {"app", "1.5"});
     parse_test::equivalent(Args<T>{static_cast<T>(0.5)}, {"app", ".5"});
     parse_test::equivalent(Args<T>{static_cast<T>(1)}, {"app", "1."});
@@ -37,6 +38,33 @@ TEMPLATE_TEST_CASE("floating conversion rejects nondecimal and incomplete values
     for (const auto text : invalid_values) {
         INFO("value: " << text);
         parse_test::equivalent_error<Args<TestType>>({"app", "--", text}, clap::parse_errc::invalid_value, 2, "value");
+    }
+    using code = enum clap::scan_error::code;
+    for (const auto &[text, expected] :
+         {std::pair{"1e999999", code::value_positive_overflow}, std::pair{"-1e999999", code::value_negative_overflow},
+          std::pair{"+1e999999", code::value_positive_overflow}, std::pair{"1e-999999", code::value_positive_underflow},
+          std::pair{"-1e-999999", code::value_negative_underflow},
+          std::pair{"+1e-999999", code::value_positive_underflow},
+          std::pair{"1e999999999999999999999999999999999999", code::value_positive_overflow},
+          std::pair{"1e-999999999999999999999999999999999999", code::value_positive_underflow},
+          std::pair{"", code::end_of_input}, std::pair{"1x", code::invalid_scanned_value}}) {
+        const auto result = clap::scanner<TestType>::scan(text);
+        REQUIRE_FALSE(result);
+        CHECK(result.error().code() == expected);
+    }
+    const std::string large(std::numeric_limits<TestType>::max_exponent10 + 3, '9');
+    const std::string small =
+        "0." +
+        std::string(-std::numeric_limits<TestType>::min_exponent10 + std::numeric_limits<TestType>::digits10 + 3, '0') +
+        "1";
+    for (const auto &[text, expected] :
+         {std::pair{large, code::value_positive_overflow}, std::pair{large + "e-1", code::value_positive_overflow},
+          std::pair{small, code::value_positive_underflow}, std::pair{small + "e+1", code::value_positive_underflow},
+          std::pair{std::string{".1e999999"}, code::value_positive_overflow},
+          std::pair{std::string{".1e-999999"}, code::value_positive_underflow}}) {
+        const auto result = clap::scanner<TestType>::scan(text);
+        REQUIRE_FALSE(result);
+        CHECK(result.error().code() == expected);
     }
 }
 

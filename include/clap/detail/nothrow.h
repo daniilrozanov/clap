@@ -2,11 +2,13 @@
 #define CLAP_DETAIL_NOTHROW_H
 
 #include <clap/argument.h>
+#include <clap/detail/conversion.h>
 #include <clap/detail/schema.h>
 #include <clap/settings.h>
 
 #include <concepts>
 #include <meta>
+#include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
@@ -15,8 +17,9 @@
 namespace clap::detail {
 
 template <typename T>
-inline constexpr bool nothrow_conversion =
-    !std::constructible_from<T, std::string_view> || std::is_nothrow_constructible_v<T, std::string_view>;
+inline constexpr bool nothrow_conversion = requires(std::string_view text) {
+    { scanner<T>::scan(text) } noexcept;
+};
 
 template <std::meta::info Member, settings Options>
 inline constexpr bool nothrow_text_assignment = [] consteval {
@@ -36,8 +39,10 @@ inline constexpr bool nothrow_binding = [] consteval {
     if constexpr (Binding.action == argument::Action::Value)
         return nothrow_text_assignment<Member, Options>;
     else if constexpr (Binding.action == argument::Action::Increment)
-        return noexcept(++std::declval<Field &>());
-    else if constexpr (std::constructible_from<T, std::string_view>)
+        return requires(Field &field) {
+            { ++field } noexcept;
+        };
+    else if constexpr (std::same_as<T, std::string>)
         return noexcept(std::declval<Field &>() = T{[:Binding.constant:].view()});
     else
         return noexcept(std::declval<Field &>() = static_cast<T>([:Binding.constant:]));
@@ -79,7 +84,7 @@ consteval bool nothrow_parse_input() {
 namespace clap {
 
 template <typename Args, settings Settings = settings{}>
-concept nothrow_parseable = detail::valid_schema<Args, Settings> && detail::nothrow_parse_input<Args, Settings>();
+concept nothrow_parseable = detail::nothrow_parse_input<Args, Settings>();
 
 } // namespace clap
 

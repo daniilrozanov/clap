@@ -39,13 +39,11 @@ struct named_metadata {
 };
 
 // Obtain a declaration's identifier, using the primary template name for specializations.
-// Require an explicit alias when no identifier can be inferred.
 consteval std::string_view declaration_identifier(std::meta::info declaration) {
     if (std::meta::has_identifier(declaration))
         return std::meta::identifier_of(declaration);
     if (std::meta::has_template_arguments(declaration))
         return std::meta::identifier_of(std::meta::template_of(declaration));
-    reject("clap: name cannot be inferred; provide an explicit name", declaration);
     return {};
 }
 
@@ -58,7 +56,7 @@ consteval std::string inferred_name(std::meta::info declaration, annotation_kind
 }
 
 // Collect command or enumerator aliases and descriptions using inference/replacement rules.
-// Preserve declaration order and reject invalid command names or duplicate aliases.
+// Preserve declaration order.
 consteval named_metadata read_named_metadata(std::meta::info declaration, annotation_kind name_kind) {
     named_metadata result;
     bool explicit_names = false;
@@ -68,33 +66,50 @@ consteval named_metadata read_named_metadata(std::meta::info declaration, annota
         } else if (a.kind == name_kind) {
             explicit_names = true;
             result.names.push_back(a.inferred ? inferred_name(declaration, name_kind) : std::string(a.text.view()));
-        } else {
-            reject("clap: annotation is not applicable to this declaration", declaration);
         }
     }
     if (!explicit_names)
         result.names.push_back(inferred_name(declaration, name_kind));
-    for (std::size_t i = 0; i < result.names.size(); ++i) {
-        if (name_kind == annotation_kind::command_name && !valid_long_name(result.names[i]))
+    return result;
+}
+
+consteval void validate_named_metadata(std::meta::info declaration, annotation_kind name_kind) {
+    validate_annotations(declaration);
+    bool explicit_name = false, inferred = false;
+    for (const auto &a : read_annotations(declaration)) {
+        if (a.kind != annotation_kind::description && a.kind != name_kind)
+            reject("clap: annotation is not applicable to this declaration", declaration);
+        if (a.kind == name_kind) {
+            explicit_name = true;
+            inferred = inferred || a.inferred;
+        }
+    }
+    if ((!explicit_name || inferred) && declaration_identifier(declaration).empty())
+        reject("clap: name cannot be inferred; provide an explicit name", declaration);
+    const auto metadata = read_named_metadata(declaration, name_kind);
+    for (std::size_t i = 0; i < metadata.names.size(); ++i) {
+        if (name_kind == annotation_kind::command_name && !valid_long_name(metadata.names[i]))
             reject("clap: invalid command name", declaration);
         for (std::size_t j = 0; j < i; ++j)
-            if (result.names[i] == result.names[j])
+            if (metadata.names[i] == metadata.names[j])
                 reject("clap: duplicate text alias", declaration);
     }
-    return result;
 }
 
 // Validate enum/enumerator annotation targets and uniqueness of all enumerator text aliases.
 consteval void validate_enum(std::meta::info type) {
+    validate_annotations(type);
     if (!read_annotations(type).empty())
         reject("clap: annotation is not applicable to an enum type", type);
     std::vector<std::string> names;
     for (auto value : std::meta::enumerators_of(type)) {
-        for (const auto &name : read_named_metadata(value, annotation_kind::enum_name).names) {
+        validate_named_metadata(value, annotation_kind::enum_name);
+        const auto metadata = read_named_metadata(value, annotation_kind::enum_name);
+        for (const auto &name : metadata.names) {
             if (std::ranges::find(names, name) != names.end())
                 reject("clap: duplicate enum alias", value);
-            names.push_back(name);
         }
+        names.insert(names.end(), metadata.names.begin(), metadata.names.end());
     }
 }
 
@@ -113,25 +128,14 @@ consteval void validate_command_type(std::meta::info type, settings options) {
         reject("clap: command requires value initialization and move construction", type);
     if (options.on_repeat != repeat_policy::last_wins && options.on_repeat != repeat_policy::error)
         reject("clap: invalid repetition policy", type);
-    (void)read_named_metadata(type, annotation_kind::command_name);
+    validate_named_metadata(type, annotation_kind::command_name);
 }
 
-// Collect argument fields and check annotations on other members.
+// Collect argument fields in declaration order.
 consteval std::vector<argument> collect_schema_fields(std::meta::info type, settings options) {
     std::vector<argument> fields;
-    for (auto member : std::meta::members_of(type, std::meta::access_context::unchecked())) {
-        if (std::meta::is_nonstatic_data_member(member)) {
-            fields.emplace_back(member, options);
-        } else {
-            for (const auto &a : read_annotations(member)) {
-                const bool command_metadata =
-                    std::meta::is_type(member) && std::meta::is_class_type(member) &&
-                    (a.kind == annotation_kind::description || a.kind == annotation_kind::command_name);
-                if (!command_metadata)
-                    reject("clap: annotation is not applicable to a non-argument member", member);
-            }
-        }
-    }
+    for (auto member : std::meta::nonstatic_data_members_of(type, std::meta::access_context::unchecked()))
+        fields.emplace_back(member, options);
     return fields;
 }
 
@@ -164,6 +168,7 @@ consteval std::vector<argument::binding> validate_schema_fields(const std::vecto
     std::vector<argument::binding> names;
     bool optional_prefix = false, positional_prefix = false;
     for (const auto &field : fields) {
+        field.validate();
         names.insert(names.end(), field.names.begin(), field.names.end());
         if (std::meta::is_enum_type(field.arg_type))
             validate_enum(field.arg_type);
@@ -196,6 +201,20 @@ consteval void validate_schema_names(std::meta::info type, settings options, boo
 // Validate a command aggregate and its full command tree, including unselected alternatives.
 consteval void validate_schema(std::meta::info type, settings options, bool root) {
     validate_command_type(type, options);
+    for (auto member : std::meta::members_of(type, std::meta::access_context::unchecked())) {
+        validate_annotations(member);
+        if (std::meta::is_nonstatic_data_member(member)) {
+            argument::validate_member(member);
+        } else {
+            for (const auto &a : read_annotations(member)) {
+                const bool command_metadata =
+                    std::meta::is_type(member) && std::meta::is_class_type(member) &&
+                    (a.kind == annotation_kind::description || a.kind == annotation_kind::command_name);
+                if (!command_metadata)
+                    reject("clap: annotation is not applicable to a non-argument member", member);
+            }
+        }
+    }
     const auto fields = collect_schema_fields(type, options);
     auto names = validate_schema_fields(fields, options);
     validate_schema_names(type, options, root, names);

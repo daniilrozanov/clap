@@ -78,12 +78,13 @@ not wait.
   alternative rather than reconstructing it. Selection tracking is separate
   from storage state. Command routing implements this; newly selected
   alternatives are initialized and their counters/raw tails reset exactly once.
-- Stop at the first input error with static reason text, borrowed argument
-  context and the original index. Render owned diagnostic text on demand with
-  `parse_error::to_string()`. Within an occurrence, check syntax/value
-  availability, then repetition, then conversion. Report missing requirements
-  in field declaration order after normal input completion, finishing the
-  selected child before checking its parent. Terminal outcomes bypass these checks.
+- Stop at the first input error with borrowed argument context and the original
+  index. Non-scan errors have static reason text; scan failures preserve their
+  `scan_error` cause and use its borrowed message as the reason. Render owned
+  diagnostic text on demand with `parse_error::to_string()`. Within an occurrence,
+  check syntax/value availability, then repetition, then conversion. Report missing
+  requirements in field declaration order after normal input completion, finishing
+  the selected child before checking its parent. Terminal outcomes bypass these checks.
 - Static help uses Usage / Arguments / Options / Commands sections with canonical
   paths, aliases, value labels, requiredness, repeatability, enum choices and
   descriptions. It does not evaluate or display runtime member defaults; no
@@ -96,6 +97,31 @@ not wait.
   400 CTest tests pass, with no disabled tests. Parser headers pass standalone
   inclusion with warnings treated as errors and the formatting check.
 
+## Agreed scanner contract
+
+- Custom textual conversion uses an explicit public `clap::scanner<T>`
+  specialization with static `std::expected<T, clap::scan_error>
+  scan(std::string_view)`. There is no constructor or stream inference.
+- Built-in/string/enum scanners retain existing formats and enum aliases;
+  optional/vector remain structural wrappers and custom ranges remain scalar.
+  Constants, counters and raw capture bypass scanners.
+- Declare `scanner` in `argument.h`, retain definitions in
+  `detail/conversion.h` through `parse.h`/`clap.h`, and put `scan_error` in
+  `scan_error.h`; do not introduce `scanner.h`.
+- `scan_error` borrows caller-owned null-terminated message storage without
+  allocation or copying; it need not have static lifetime. Preserve that storage
+  while the error or its diagnostic views are used.
+- Scanners return ordinary input failures through `expected`; allocation and
+  other ordinary C++ exceptions still propagate. A scan failure keeps
+  `parse_errc::invalid_value`, its original context/index, and an optional cause;
+  `to_string()` uses the cause's message through `reason`. Non-scan causes are null.
+- Validate declarations only through the `parse_input` schema path.
+  `nothrow_parseable` is for valid schemas and checks scanner `noexcept` and
+  other parsing operations without schema validation.
+- This contract does not approve user validators or the earlier `converter<T>`,
+  `convert_with`, or `validate` proposals. Verification counts above are unchanged;
+  they do not establish scanner-refactor verification.
+
 ## Deferred extensions
 
 These are outside the initial feature set, not authorization to implement them.
@@ -106,8 +132,9 @@ These are outside the initial feature set, not authorization to implement them.
 - [ ] Revisit additional numeric formats, including hexadecimal.
 - [ ] Revisit Unicode names.
 - [ ] Revisit delimiter-triggered forwarding; `after_separator` is not an initial API.
-- [ ] Design public converters and individual validators; earlier `converter<T>`,
-  `convert_with` and `validate` proposals are not approved.
+- [ ] Design individual validators; `scanner<T>` is the approved conversion
+  customization, while `converter<T>`, `convert_with` and `validate` proposals
+  remain unapproved.
 - [ ] Revisit built-in paths, durations, wide character values and similar types
   only with explicit encoding/format contracts.
 

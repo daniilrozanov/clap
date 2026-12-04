@@ -68,7 +68,9 @@ TEST_CASE("boolean multiarg validation", "[validation][positional]") {
 
     CHECK(argument_matches(^^PositionalBooleans::values, Positional, None, Optional, Multiple, std::nullopt));
     CHECK(valid_positional(^^PositionalBooleans));
-    CHECK_FALSE(valid_positional(^^NamedBooleans));
+    CHECK_FALSE(accepts(^^NamedBooleans, [](const auto &) {
+      clap::detail::validate_schema(^^NamedBooleans);
+    }));
     CHECK(argument_matches(^^NamedValues::values, Named, Value, Optional, Multiple, std::nullopt));
     CHECK(valid_positional(^^NamedValues));
 }

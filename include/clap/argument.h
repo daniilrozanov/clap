@@ -2,6 +2,7 @@
 #define CLAP_ARGUMENT_H
 
 #include <clap/annotations.h>
+#include <clap/scan_error.h>
 #include <clap/settings.h>
 
 #include <algorithm>
@@ -9,6 +10,7 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <limits>
 #include <meta>
 #include <optional>
@@ -20,6 +22,9 @@
 #include <vector>
 
 namespace clap {
+
+template <typename T>
+struct scanner;
 
 template <typename T>
 concept text_character =
@@ -65,7 +70,6 @@ constexpr std::string to_kebab_case(std::string_view input) {
 }
 
 // Recognize clap annotations and normalize bare name factories; ignore foreign annotations.
-// Reject known factories used without their required arguments.
 consteval std::optional<annotation> read_annotation(std::meta::info value) {
     using namespace std::meta;
     const auto type = remove_cvref(type_of(value));
@@ -79,26 +83,34 @@ consteval std::optional<annotation> read_annotation(std::meta::info value) {
         return annotation{.kind = annotation_kind::command_name, .inferred = true};
     if (type == remove_cvref(^^decltype(enum_name)))
         return annotation{.kind = annotation_kind::enum_name, .inferred = true};
-    if (type == remove_cvref(^^decltype(description)) || type == remove_cvref(^^decltype(value_name)) ||
-        type == remove_cvref(^^decltype(on_repeat)) || type == remove_cvref(^^decltype(negative_names)))
-        reject("clap: annotation factory must be called", value);
     return std::nullopt;
 }
 
-// Collect recognized annotations in declaration order and reject repeated singleton markers.
-consteval std::vector<annotation> read_annotations(std::meta::info declaration) {
-    std::vector<annotation> result;
+// Reject known factories used without their required arguments and repeated singleton markers.
+consteval void validate_annotations(std::meta::info declaration) {
     std::array<unsigned, static_cast<std::size_t>(annotation_kind::size)> counts{};
     for (auto reflected : std::meta::annotations_of(declaration)) {
+        const auto type = std::meta::remove_cvref(std::meta::type_of(reflected));
+        if (type == std::meta::remove_cvref(^^decltype(description)) ||
+            type == std::meta::remove_cvref(^^decltype(value_name)) ||
+            type == std::meta::remove_cvref(^^decltype(on_repeat)) ||
+            type == std::meta::remove_cvref(^^decltype(negative_names)))
+            reject("clap: annotation factory must be called", reflected);
         if (auto value = read_annotation(reflected)) {
             const auto kind = value->kind;
             const bool repeatable = kind == annotation_kind::short_name || kind == annotation_kind::long_name ||
                                     kind == annotation_kind::command_name || kind == annotation_kind::enum_name;
             if (++counts[static_cast<std::size_t>(kind)] > 1 && !repeatable)
                 reject("clap: duplicate singleton annotation", declaration);
-            result.push_back(*value);
         }
     }
+}
+
+consteval std::vector<annotation> read_annotations(std::meta::info declaration) {
+    std::vector<annotation> result;
+    for (auto reflected : std::meta::annotations_of(declaration))
+        if (auto value = read_annotation(reflected))
+            result.push_back(*value);
     return result;
 }
 
@@ -107,12 +119,9 @@ inline constexpr bool is_count_type = countable_type<T> && !std::same_as<T, bool
                                       !std::same_as<T, signed char> && !std::same_as<T, unsigned char>;
 
 template <typename T>
-inline constexpr bool scalar_type =
-    std::same_as<T, bool> || std::same_as<T, char> || std::same_as<T, signed char> || std::same_as<T, unsigned char> ||
-    std::same_as<T, short> || std::same_as<T, unsigned short> || std::same_as<T, int> || std::same_as<T, unsigned> ||
-    std::same_as<T, long> || std::same_as<T, unsigned long> || std::same_as<T, long long> ||
-    std::same_as<T, unsigned long long> || std::same_as<T, float> || std::same_as<T, double> ||
-    std::same_as<T, long double> || std::same_as<T, std::string> || std::is_enum_v<T>;
+inline constexpr bool scalar_type = requires(std::string_view text) {
+    { scanner<T>::scan(text) } -> std::same_as<std::expected<T, scan_error>>;
+};
 
 enum class receiver_shape {
     scalar,
@@ -146,11 +155,10 @@ struct receiver_traits<std::variant<T...>> {
     static constexpr receiver_shape shape = receiver_shape::variant;
 };
 
-// Package receiver shape, reflected element type and support flags for schema validation.
+// Package receiver shape, reflected element type and counter classification.
 struct receiver_info {
     receiver_shape shape;
     std::meta::info element;
-    bool supported;
     bool countable;
 };
 
@@ -158,9 +166,17 @@ template <typename T>
 inline constexpr receiver_info receiver = {
     receiver_traits<T>::shape,
     ^^typename receiver_traits<T>::element,
-    scalar_type<typename receiver_traits<T>::element>,
     is_count_type<T>,
 };
+
+template <typename T>
+inline constexpr bool receiver_supported =
+    receiver_traits<typename receiver_traits<T>::element>::shape == receiver_shape::scalar &&
+    scalar_type<typename receiver_traits<T>::element> &&
+    (receiver_traits<T>::shape == receiver_shape::collection
+         ? std::is_move_constructible_v<typename receiver_traits<T>::element>
+         : std::is_assignable_v<std::add_lvalue_reference_t<T>,
+                                std::add_rvalue_reference_t<typename receiver_traits<T>::element>>);
 
 // Compute an exact power-of-two bound for integral range checks.
 consteval long double power_of_two(int exponent) {
@@ -283,15 +299,9 @@ private:
         std::optional<bool> negative_names;
     };
 
-    // Validate and classify the member before interpreting its annotations.
+    // Classify the member before interpreting its annotations.
     static consteval member_info inspect_member(std::meta::info m) {
-        if (!std::meta::is_nonstatic_data_member(m) || !std::meta::is_public(m) || std::meta::is_bit_field(m) ||
-            !std::meta::has_identifier(m))
-            reject("clap: unsupported instance member", m);
         const auto type = std::meta::dealias(std::meta::type_of(m));
-        if (std::meta::is_const_type(type) || std::meta::is_volatile_type(type) || std::meta::is_reference_type(type) ||
-            std::meta::is_array_type(type))
-            reject("clap: unsupported member type", m);
         const auto classification = std::meta::extract<receiver_info>(std::meta::substitute(^^receiver, std::array{
                                                                                                             type}));
         return {type, classification, std::meta::has_default_member_initializer(m)};
@@ -328,7 +338,7 @@ private:
                 declaration.negative_names = a.enabled;
                 break;
             default:
-                reject("clap: annotation is not applicable to a field", m);
+                break;
             }
         }
         return declaration;
@@ -340,11 +350,6 @@ private:
         description = declaration.description.view();
         on_repeat = declaration.on_repeat.value_or(options.on_repeat);
         negative_names = declaration.negative_names.value_or(options.negative_names);
-        if (on_repeat != repeat_policy::last_wins && on_repeat != repeat_policy::error)
-            reject("clap: invalid repetition policy", member);
-        if ((declaration.selector && declaration.remainder) ||
-            ((declaration.selector || declaration.remainder) && is_count_annotated))
-            reject("clap: incompatible field roles", member);
         kind = declaration.selector         ? Kind::Selector
                : declaration.remainder      ? Kind::Remainder
                : !declaration.names.empty() ? Kind::Named
@@ -371,22 +376,28 @@ private:
                           : std::meta::info{}};
     }
 
-    // Retain the order of explicit aliases and reject names on non-named roles.
+    // Retain the order of explicit aliases.
     consteval void make_explicit_bindings(const field_declaration &declaration) {
         for (const auto &a : declaration.names) {
-            if (declaration.selector || declaration.remainder)
-                reject("clap: names are not applicable to selector or remainder", member);
             names.push_back(make_binding(a));
         }
     }
 
     // Check receiver and policy constraints once the field role is known.
-    consteval void validate_field(const member_info &info, const field_declaration &declaration) {
+    consteval void validate_field(const member_info &info, const field_declaration &declaration) const {
         const bool boolean = arg_type == ^^bool;
+        if (on_repeat != repeat_policy::last_wins && on_repeat != repeat_policy::error)
+            reject("clap: invalid repetition policy", member);
+        if ((declaration.selector && declaration.remainder) ||
+            ((declaration.selector || declaration.remainder) && is_count_annotated))
+            reject("clap: incompatible field roles", member);
+        if (!declaration.names.empty() && (declaration.selector || declaration.remainder))
+            reject("clap: names are not applicable to selector or remainder", member);
         if (declaration.selector) {
             if (shape != receiver_shape::variant || has_initializer)
                 reject("clap: selector requires a variant without an initializer", member);
-        } else if (!info.receiver.supported) {
+        } else if (!std::meta::extract<bool>(std::meta::substitute(^^receiver_supported, std::array{
+                                                                                             info.type}))) {
             reject("clap: unsupported value receiver", member);
         }
         if (declaration.remainder &&
@@ -400,9 +411,12 @@ private:
             reject("clap: repetition override is not applicable", member);
         if (declaration.negative_names && (kind != Kind::Named || !boolean))
             reject("clap: negative names override requires a Boolean flag", member);
+        const bool consumes = kind == Kind::Positional || kind == Kind::Selector || kind == Kind::Remainder ||
+                              std::ranges::any_of(names, [](const auto &name) { return name.action == Action::Value; });
+        if (declaration.value_name && !consumes)
+            reject("clap: value_name requires input consumption", member);
     }
 
-    // Check constant payloads before any Boolean alias extracts them.
     consteval void validate_constants() const {
         for (const auto &name : names) {
             if (name.action != Action::Constant)
@@ -421,20 +435,16 @@ private:
         if (kind == Kind::Named && boolean && negative_names) {
             const auto explicit_count = names.size();
             for (std::size_t i = 0; i < explicit_count; ++i) {
-                if (!names[i].is_short && std::meta::extract<bool>(names[i].constant))
+                if (!names[i].is_short && names[i].constant == std::meta::reflect_constant(true))
                     names.push_back(
                         {false, "no-" + names[i].name, Action::Constant, std::meta::reflect_constant(false), true});
             }
         }
     }
 
-    // Validate or infer the placeholder after all alias actions are known.
+    // Infer the placeholder after all alias actions are known.
     consteval void resolve_value_name(const field_declaration &declaration) {
-        const bool consumes = kind == Kind::Positional || kind == Kind::Selector || kind == Kind::Remainder ||
-                              std::ranges::any_of(names, [](const auto &name) { return name.action == Action::Value; });
         if (declaration.value_name) {
-            if (!consumes)
-                reject("clap: value_name requires input consumption", member);
             value_name = declaration.value_name->view();
         } else {
             value_name = to_kebab_case(std::meta::identifier_of(member));
@@ -449,7 +459,7 @@ private:
                               is_count_annotated || (kind == Kind::Named && arg_type == ^^bool)
                           ? Requirement::Optional
                           : Requirement::Required;
-        if (kind == Kind::Selector) {
+        if (kind == Kind::Selector && shape == receiver_shape::variant) {
             const auto alternatives = std::meta::template_arguments_of(info.type);
             if (!alternatives.empty() && std::meta::dealias(alternatives.front()) == ^^std::monostate)
                 requirement = Requirement::Optional;
@@ -457,7 +467,39 @@ private:
     }
 
 public:
-    // Infer and validate a field's complete CLI metadata from its declaration.
+    static consteval void validate_member(std::meta::info m) {
+        if (!std::meta::is_nonstatic_data_member(m) || !std::meta::is_public(m) || std::meta::is_bit_field(m) ||
+            !std::meta::has_identifier(m))
+            reject("clap: unsupported instance member", m);
+        const auto type = std::meta::dealias(std::meta::type_of(m));
+        if (std::meta::is_const_type(type) || std::meta::is_volatile_type(type) || std::meta::is_reference_type(type) ||
+            std::meta::is_array_type(type))
+            reject("clap: unsupported member type", m);
+    }
+
+    consteval void validate() const {
+        for (const auto &a : read_annotations(member))
+            switch (a.kind) {
+            case annotation_kind::short_name:
+            case annotation_kind::long_name:
+            case annotation_kind::count:
+            case annotation_kind::subcommand:
+            case annotation_kind::remainder:
+            case annotation_kind::description:
+            case annotation_kind::value_name:
+            case annotation_kind::on_repeat:
+            case annotation_kind::negative_names:
+                break;
+            default:
+                reject("clap: annotation is not applicable to a field", member);
+            }
+        const auto info = inspect_member(member);
+        const auto declaration = read_field_declaration(member);
+        validate_field(info, declaration);
+        validate_constants();
+    }
+
+    // Infer a field's complete CLI metadata from its declaration.
     consteval explicit argument(std::meta::info m, settings options = {}) : member(m) {
         const auto info = inspect_member(m);
         shape = info.receiver.shape;
@@ -467,8 +509,6 @@ public:
         const auto declaration = read_field_declaration(m);
         resolve_declaration(declaration, options);
         make_explicit_bindings(declaration);
-        validate_field(info, declaration);
-        validate_constants();
         append_negative_bindings();
         resolve_value_name(declaration);
         resolve_requirement(info);

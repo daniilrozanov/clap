@@ -10,22 +10,25 @@ API and no runtime dependencies. Development and builds use Nix; see
 > counters, repetition policies, nested commands, separators and raw capture.
 > Help is generated at compile time using canonical command paths; help/version
 > requests and errors are processed in input order with original token indices.
-> User-defined converter and validator interfaces remain deferred. Unsigned `+`
-> remains provisional (see [todo.md](todo.md)). Floating-point range handling
+> User-defined values use explicit `scanner<T>` specializations; validators remain
+> deferred. Unsigned `+` remains provisional (see [todo.md](todo.md)).
+> Floating-point range handling
 > follows `std::from_chars`, including errors for out-of-range underflow.
 
 `<clap/clap.h>` remains the umbrella header. Annotations, compile-time settings,
 and field metadata can also be included separately through `<clap/annotations.h>`,
 `<clap/settings.h>`, and `<clap/argument.h>`. Parsing and result types are available
-through `<clap/parse.h>`. Field metadata remains in
-`clap::detail`; splitting the headers does not introduce a new customization API.
+through `<clap/parse.h>`, including the `clap::scanner<T>` customization interface.
+Scan errors are also available separately through `<clap/scan_error.h>`.
+Field metadata remains in `clap::detail`.
 
 ## Capabilities
 
 - Declare arguments as aggregate fields, using C++26 annotations for names,
   aliases, descriptions, value labels, and actions.
 - Parse owned strings, standard numeric types, single-byte characters, Booleans,
-  and enums with optional annotated text aliases.
+  and enums with optional annotated text aliases, or explicitly specialize
+  `clap::scanner<T>` for a custom value type.
 - Use required/defaulted single values, `optional<T>`, and `vector<T>`.
 - Assign constants through zero-value names, including positive/negative Boolean
   flags and enum selectors. Counters combine increments and constant assignments.
@@ -43,8 +46,8 @@ The initial API deliberately excludes:
 
 - Non-aggregate or non-value-initializable argument structures, inheritance,
   unions, and reference/cv-qualified/bit-field/C-array members.
-- Nested wrappers, structural containers other than `vector`, borrowing string
-  receivers, and an `ignore` annotation.
+- Nested wrappers, structural containers other than `vector`, built-in borrowing
+  string receivers, and an `ignore` annotation.
 - Named `vector<bool>`, constants appended to collections, and optional,
   positional, nonintegral, Boolean, or character counters.
 - Required positions after optional positions, multiple ordinary positional
@@ -375,6 +378,58 @@ Values must be consumed completely, without trimming or locale dependence.
 Leading zeroes are decimal. Unsigned receivers reject negative signs, including
 `-0`. UTF-8 multibyte characters do not fit `char`; use a string for such text.
 
+### Custom value scanners
+
+Explicitly specialize `clap::scanner<T>` to convert one complete token. There is
+no automatic constructor or stream-extraction fallback:
+
+```cpp
+#include <clap/clap.h>
+
+#include <expected>
+#include <string_view>
+
+struct octet {
+    unsigned value;
+};
+
+template <>
+struct clap::scanner<octet> {
+    static std::expected<octet, clap::scan_error>
+    scan(std::string_view text) noexcept {
+        auto value = clap::scanner<unsigned>::scan(text);
+        if (!value) {
+            return std::unexpected(value.error());
+        }
+        if (*value > 255) {
+            return std::unexpected(clap::scan_error{
+                clap::scan_error::invalid_scanned_value, "Octet exceeds 255"});
+        }
+        return octet{.value = *value};
+    }
+};
+
+struct Args {
+    [[=clap::long_arg]] octet level;
+};
+```
+
+`app --level 256` returns `parse_errc::invalid_value` with the custom scan error
+in `cause`; `to_string()` returns `"Octet exceeds 255: level"`.
+Ordinary input failures use `std::expected`, not exceptions. String scanning may
+allocate; ordinary allocation exceptions still propagate.
+
+`scan_error` has a `constexpr noexcept` constructor taking a code and a
+null-terminated `const char*`, with `code()` and `msg()` accessors. It borrows the
+message without allocating or copying. The caller must keep its storage valid
+while the error or its diagnostic views are used; static lifetime is not required.
+The example uses a string literal for convenience.
+
+`optional<T>` and `vector<T>` remain structural wrappers; a custom range is a
+scalar, not an inferred collection. An explicit scanner may return a borrowing
+type if the user manages its lifetime; no new built-in borrowing receivers are
+provided. Constants, counters, and raw capture do not pass through scanners.
+
 ### Named and positional collections
 
 ```cpp
@@ -697,6 +752,7 @@ std::string_view tokens[] = {"--threads", "bad"};
 auto result = clap::parse<Args>(tokens);
 // result.error().code == clap::parse_errc::invalid_value
 // result.error().argument_index == 1
+// result.error().cause.has_value()
 ```
 
 There is no overload that splits a single command string. Both inputs are
@@ -718,11 +774,17 @@ For the schema above, errors from full `argv` use its original indices:
 | `app --threads 1 extra` | `unexpected_argument` | 3 |
 | `app` | `missing_required_argument` | `nullopt` |
 
-Use `code` and `argument_index` for structured handling. `reason` is a static
-human-readable explanation; `context` is a view of static schema text or the
-offending input token. Error construction does not allocate.
+Use `code` and `argument_index` for structured handling. Scan failures retain a
+`scan_error` in `cause` and use its borrowed `msg()` as `reason`; non-scan errors
+have `cause == nullopt` and static reason text. `context` is a view of static
+schema text or the offending input token. Error construction does not allocate.
 `error.to_string()` produces the owned diagnostic `"reason: context"` and may
 allocate and throw. Parsing stops at the first error, without a partial `Args`.
+
+Built-in malformed values retain `"Invalid value"` messages, except for the
+specific `char` width diagnostic. Empty nonstring/nonenum scans report
+`end_of_input`; numeric range causes distinguish positive/negative overflow and
+underflow, with `std::from_chars` retaining floating-point conversion authority.
 
 ### Initialization and exceptions
 
@@ -748,8 +810,9 @@ their values does not suppress initializer side effects.
 Both overloads are conditionally `noexcept`, according to the public concept
 `clap::nothrow_parseable<Args, Settings>` (`Settings` defaults to `clap::settings{}`).
 For a valid schema, this checks initialization and destruction, result transfer,
-conversion, assignment, collection operations and every selectable child.
-Invalid schemas remain declaration errors when queried through the concept.
+`noexcept(scanner<T>::scan(...))`, assignment, collection operations and every
+selectable child. The concept does not validate declarations and is only for valid
+schemas; declaration validation occurs in the `parse_input` schema path when parsing.
 
 ```cpp
 struct Count {

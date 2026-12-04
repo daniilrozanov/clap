@@ -13,7 +13,29 @@
 #include <variant>
 #include <vector>
 
+namespace custom_noexcept {
+template <bool Nothrow>
+struct value {
+    int data;
+    bool operator==(const value &) const = default;
+};
+} // namespace custom_noexcept
+
+template <bool Nothrow>
+struct clap::scanner<custom_noexcept::value<Nothrow>> {
+    static std::expected<custom_noexcept::value<Nothrow>, clap::scan_error>
+    scan(std::string_view text) noexcept(Nothrow) {
+        auto value = clap::scanner<int>::scan(text);
+        if (!value)
+            return std::unexpected(value.error());
+        return custom_noexcept::value<Nothrow>{*value};
+    }
+};
+
 namespace {
+using nothrow_value = custom_noexcept::value<true>;
+using throwing_value = custom_noexcept::value<false>;
+
 template <typename Args, bool Expected, clap::settings Options = clap::settings{}>
 void specification() {
     STATIC_REQUIRE(clap::nothrow_parseable<Args, Options> == Expected);
@@ -132,7 +154,7 @@ TEST_CASE("empty schemas are nothrow parseable", "[parse][noexcept]") {
 
 TEMPLATE_TEST_CASE("builtin scalar schemas are nothrow parseable", "[parse][noexcept]", short, unsigned short, int,
                    unsigned, long, unsigned long, long long, unsigned long long, signed char, unsigned char, float,
-                   double, long double, char, bool, mode) {
+                   double, long double, char, bool, mode, nothrow_value) {
     struct args {
         TestType value;
     };
@@ -143,7 +165,7 @@ TEMPLATE_TEST_CASE("builtin scalar schemas are nothrow parseable", "[parse][noex
 
 TEMPLATE_TEST_CASE("optional builtin scalar schemas are nothrow parseable", "[parse][noexcept]", short, unsigned short,
                    int, unsigned, long, unsigned long, long long, unsigned long long, signed char, unsigned char, float,
-                   double, long double, char, bool, mode) {
+                   double, long double, char, bool, mode, nothrow_value) {
     struct args {
         std::optional<TestType> value;
     };
@@ -309,17 +331,21 @@ TEST_CASE("copy fallback during whole result movement remains nothrow", "[parse]
     });
 }
 
-TEMPLATE_TEST_CASE("string scalar and optional schemas are potentially throwing", "[parse][noexcept]", std::string,
-                   std::optional<std::string>) {
+TEMPLATE_TEST_CASE("potentially throwing scanners affect scalar and optional schemas", "[parse][noexcept]", std::string,
+                   std::optional<std::string>, throwing_value, std::optional<throwing_value>) {
     struct args {
         TestType value;
     };
     STATIC_REQUIRE(std::is_nothrow_default_constructible_v<args>);
     specification<args, false>();
-    success<args>({"app", "text"}, [](const auto &actual) { CHECK(actual.value == "text"); });
+    if constexpr (std::same_as<TestType, throwing_value> || std::same_as<TestType, std::optional<throwing_value>>)
+        success<args>({"app", "3"}, [](const auto &actual) { CHECK(actual.value == throwing_value{3}); });
+    else
+        success<args>({"app", "text"}, [](const auto &actual) { CHECK(actual.value == "text"); });
 }
 
-TEMPLATE_TEST_CASE("positional vectors are potentially throwing", "[parse][noexcept]", int, bool, std::string) {
+TEMPLATE_TEST_CASE("positional vectors are potentially throwing", "[parse][noexcept]", int, bool, std::string,
+                   nothrow_value, throwing_value) {
     using args = positional_vector<TestType>;
     specification<args, false>();
     constexpr std::string_view text = [] {
@@ -339,7 +365,8 @@ TEMPLATE_TEST_CASE("positional vectors are potentially throwing", "[parse][noexc
     });
 }
 
-TEMPLATE_TEST_CASE("named vectors are potentially throwing", "[parse][noexcept]", int, std::string) {
+TEMPLATE_TEST_CASE("named vectors are potentially throwing", "[parse][noexcept]", int, std::string, nothrow_value,
+                   throwing_value) {
     using args = named_vector<TestType>;
     specification<args, false>();
     constexpr std::string_view text = [] {

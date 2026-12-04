@@ -10,8 +10,9 @@
 - Public API changes require header updates and tests; untested public headers are bugs.
   For changed behavior, check declaration validity, inferred metadata, token routing,
   conversion/validation boundaries, outcomes, and relevant interactions.
-- For bugs, first demonstrate a failing regression test, then make the minimal fix
-  and run the [Done](#done) checks. Report verified behavior and anything left unverified.
+- For bugs in agreed behavior, first demonstrate a failing regression test, then
+  make the minimal fix and run the [Done](#done) checks. Report verified behavior
+  and anything left unverified.
 - New public headers are installed by `install(DIRECTORY include/ ...)`; rely on that directory install.
 - Every new test file must be registered with `clap_add_test(<name>)` in `tests/CMakeLists.txt`.
 - Treat `build/`, `vendor/`, and any `*.generated.*` file as read-only.
@@ -20,8 +21,24 @@
 - Format with `clang-format -i` (config: `.clang-format`), limiting changes to the lines you touch.
 - The version is set in `CMakeLists.txt` (`project(clap VERSION ...)`); change it only when asked.
 
+# Validation ownership
+
+- Declaration/schema validation has one owner: the parser's schema-validation
+  path reached from `detail::parse_input`.
+- Scanners, metadata extraction, lookup-table generation, help generation, and
+  exception analysis must not repeat declaration checks. Distinguish declaration
+  validation from runtime input conversion checks.
+- Do not introduce additional validation entry points without explicit approval.
+
 # Tests
 
+- Regression tests protect agreed behavior, not incidental implementation choices.
+- When undoing behavior explicitly rejected by the user and introduced in the
+  current change, remove tests that enshrine that behavior. This removes a
+  rejected requirement; it does not weaken agreed coverage. Do not automatically
+  replace them with tests requiring the opposite behavior outside the agreed
+  contract.
+- This does not excuse omitting regression coverage for bugs in agreed behavior.
 - Tests must be deterministic: drive waits with real state rather than sleeps, use local data rather than network access, and keep each test independent of order.
 - Use Catch2 `REQUIRE`/`CHECK`; `assert` is compiled out in Release.
 
@@ -47,6 +64,15 @@ This project is distributed and developed using nix flakes. All dependencies, in
 - Apply cleanup and style instructions project-wide: grep for every occurrence and fix them all in one pass.
 - Minimal and absolute requirement for feature to be done is green build, tests and format style.
 - Calibrate confirmation to impact. Small reversible changes: just do them. Architecture decisions, API changes, large refactors: propose first.
+
+## Minimal changes
+
+- Prefer existing file ownership. Before creating a header or moving functions,
+  identify the approved requirement that makes the change necessary.
+- A dependency introduced by your own proposed design is not justification for
+  expanding the change: reconsider the design first.
+- When correcting a rejected design, remove its supporting code, tests, and
+  documentation together. Do not preserve unnecessary abstractions.
 
 # Layout
 - `./include/clap/` — public headers;

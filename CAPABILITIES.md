@@ -65,17 +65,19 @@ Aliases follow their underlying C++ types, including `int8_t`/`uint8_t` when
 they alias signed/unsigned `char`. Wide character types, `char8_t`, `char16_t`,
 and `char32_t` are not initial built-in receivers.
 
-String results, including raw tails, own their contents independently of the
-input. Borrowing string types (`string_view`, raw pointers) are not built-in
-receivers. User-defined types remain a planned extension; their converter and
-validator APIs have been explicitly deferred.
+Built-in string results, including raw tails, own their contents independently
+of the input. Borrowing string types (`string_view`, raw pointers) are not built-in
+receivers. User-defined values require an explicit `clap::scanner<T>`
+specialization (Section 5.4); it may return a borrowing type at the user's
+discretion. User validator APIs remain deferred.
 
+`optional<T>` and `vector<T>` are structural wrappers around a scanned value.
 Nested forms such as `optional<vector<T>>`, `vector<optional<T>>`,
 `optional<optional<T>>`, and `vector<vector<T>>` are forbidden. Other containers,
 including `set` and `array`, are not initially supported structural forms.
 
 Being a range does not make a type a collection. Strings are single values;
-custom ranges do not acquire CLI collection behavior automatically.
+custom ranges remain scalar receivers and require an explicit scanner.
 
 Named `bool` and named `optional<bool>` are flags, not textual Boolean options.
 Named `vector<bool>` is forbidden. Positional `bool`, `optional<bool>`, and
@@ -323,9 +325,17 @@ values are errors.
 Strings preserve the supplied content. The library does not automatically open
 files or check that paths exist.
 
+Textual conversion uses `clap::scanner<T>::scan(std::string_view)`, returning
+`std::expected<T, clap::scan_error>`. Ordinary input failures are returned through
+the expected error, not exceptions. Built-in malformed-value messages remain
+`"Invalid value"`; `char` width failures have a specific one-byte diagnostic.
+Empty input to a nonstring, nonenum built-in scanner yields `end_of_input`.
+Strings accept empty input; enum text matching is unchanged.
+
 Every input assignment is immediately converted and checked; later input cannot
-rescue an invalid earlier value. This also applies to constants, appended
-elements, and counter updates. User validation remains a planned capability,
+rescue an invalid earlier value. Constants, appended elements, and counter
+updates are also checked immediately, but constant actions, counters, and raw
+capture do not invoke scanners. User validation remains a planned capability,
 not an approved `validate` interface. For an eventual `threads` constraint of
 `1..64`, the required behavior is:
 
@@ -357,6 +367,10 @@ not wrapping or saturating operations.
 Floating-point conversion follows `std::from_chars` for the receiving type.
 Successful results, including subnormals and signed zero, are retained.
 An out-of-range result, whether overflow or underflow, is an invalid-value error.
+Numeric scan causes distinguish `value_positive_overflow`,
+`value_negative_overflow`, `value_positive_underflow`, and
+`value_negative_underflow` by direction and sign; this categorization does not
+replace `std::from_chars` as the floating-point conversion authority.
 
 ## 5.3 Boolean Values
 
@@ -400,11 +414,35 @@ example accepts `text`, `json`, `application/json`, and `yaml`, but not `Text`,
 if their underlying values coincide. Aliases are values, not option names, so
 the option alphabet does not restrict them.
 
-User conversion remains intended to consume one complete value and produce an
-object or error, without consuming other tokens or selecting a different field.
-The library will not guess between constructors or stream extraction. Exact
-converter/validator contracts, customization, and errors were deferred: no
-`converter<T>`, `convert_with`, or `validate` API is currently approved.
+User conversion consumes one complete value and produces an object or error,
+without consuming other tokens or selecting a different field. Specialize the
+public `clap::scanner<T>` with a static
+`std::expected<T, clap::scan_error> scan(std::string_view)` function. The library
+provides specializations for the built-in types listed in Section 2.2, including
+strings and enums. There is no constructor or stream-extraction inference.
+
+Scanners are available through `<clap/parse.h>` and `<clap/clap.h>`.
+The separate public `<clap/scan_error.h>` defines
+`class scan_error` with this complete unscoped `enum code`:
+
+- `end_of_input`
+- `invalid_scanned_value`
+- `invalid_literal`
+- `invalid_fill`
+- `length_too_short`
+- `value_positive_overflow`
+- `value_negative_overflow`
+- `value_positive_underflow`
+- `value_negative_underflow`
+
+Its constructor `scan_error(enum code, const char*)` and accessors `code()` and
+`msg()` are `constexpr noexcept`. The message is a borrowed, caller-owned,
+null-terminated `const char*`: no allocation or copy occurs, and static lifetime
+is not required. The caller must preserve its storage for every use of the error
+and any diagnostic view referring to it.
+
+User validators remain deferred; `converter<T>`, `convert_with`, and `validate`
+are not approved APIs.
 
 # 6 Actions and Repeated Occurrences
 
@@ -879,15 +917,21 @@ struct parse_error {
     std::optional<std::size_t> argument_index;
     std::string_view reason;
     std::string_view context;
+    std::optional<scan_error> cause{};
 
     std::string to_string() const;
 };
 }
 ```
 
-Error construction is nonallocating and nonthrowing. `reason` refers to static
-human-readable text. `context` refers to static schema text or borrows the
-offending input token. `to_string()` returns an owned string containing
+Error construction is nonallocating and nonthrowing. A scan failure has
+`code == parse_errc::invalid_value`, retains the scanner error in `cause`, and
+sets `reason` to a view of `cause->msg()`. Its context and index follow the same
+rules as other input errors. Non-scan errors have `cause == nullopt` and static
+human-readable reason text. A custom scanner's message storage must outlive
+uses of both `cause` and `reason`; storing the cause does not own its message.
+`context` refers to static schema text or borrows the offending input token.
+`to_string()` returns an owned string containing
 `reason + ": " + context`, preserving the diagnostic wording and all context
 bytes; this formatting operation may allocate and throw.
 
@@ -916,8 +960,9 @@ them without changing this contract.
 For a valid schema, the public concept `nothrow_parseable<Args, Settings>` checks
 whether all operations required by parsing are nonthrowing. `Settings` defaults
 to `settings{}`. Both `parse` overloads are `noexcept` exactly when this concept
-is satisfied. Invalid schemas remain compile-time declaration errors, including
-when queried through the concept.
+is satisfied. Declaration validation occurs only in the `parse_input` schema
+path, where invalid schemas remain compile-time errors. The concept is for valid
+schemas only and does not perform declaration validation.
 
 The check includes `Args{}` with its member initializers and destruction,
 construction of the returned argument value from `Args&&`, textual conversion,
@@ -931,10 +976,10 @@ may allocate and do not satisfy it. Help, version and structured input errors
 introduce no throwing operations. `parse_error::to_string()` is separate and
 may throw.
 
-For conversions that construct the receiving value from `std::string_view`,
-the exception check follows that construction rather than a specific receiver
-type. Built-in numeric, Boolean, character and enum parsing remains nonthrowing.
-This does not extend the set of supported schema receiver types.
+For textual conversion, the exception check uses
+`noexcept(scanner<T>::scan(...))`, alongside the other required operations.
+Built-in numeric, Boolean, character and enum scanning remains nonthrowing;
+string scanning may allocate.
 
 For potentially throwing schemas, initializer/constructor failures, allocation
 failures, and other ordinary C++ exceptions propagate; they are not caught

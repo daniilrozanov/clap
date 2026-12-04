@@ -2,18 +2,19 @@
 #define CLAP_DETAIL_CONVERSION_H
 
 #include <clap/argument.h>
-#include <clap/detail/nothrow.h>
 #include <clap/detail/schema.h>
+#include <clap/scan_error.h>
 
 #include <charconv>
 #include <concepts>
 #include <cstddef>
+#include <expected>
 #include <meta>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace clap::detail {
@@ -75,56 +76,129 @@ inline bool ascii_equal_folded(std::string_view text, std::string_view expected)
     return true;
 }
 
-template <std::floating_point T>
-std::optional<T> convert_floating(std::string_view text) noexcept {
-    if (!decimal_number(text))
-        return std::nullopt;
-    // from_chars does not accept a leading plus, unlike the CLI decimal grammar.
-    if (text.front() == '+')
-        text.remove_prefix(1);
-    T value{};
-    const auto result = std::from_chars(text.data(), text.data() + text.size(), value, std::chars_format::general);
-    if (result.ec == std::errc{} && result.ptr == text.data() + text.size())
-        return value;
-    return std::nullopt;
-}
+} // namespace clap::detail
+
+namespace clap {
 
 // Conversion sees exactly one complete value; it cannot consume or reroute tokens.
-template <typename T>
-std::optional<T> convert_value(std::string_view text) noexcept(nothrow_conversion<T>) {
-    if constexpr (std::constructible_from<T, std::string_view>) {
-        return T{text};
-    } else if constexpr (std::same_as<T, char>) {
+template <>
+struct scanner<std::string> {
+    static std::expected<std::string, scan_error> scan(std::string_view text) {
+        return std::expected<std::string, scan_error>{std::in_place, text};
+    }
+};
+
+template <>
+struct scanner<char> {
+    static std::expected<char, scan_error> scan(std::string_view text) noexcept {
+        if (text.empty())
+            return std::unexpected(scan_error{scan_error::end_of_input, "Unexpected end of input"});
         if (text.size() == 1)
             return text.front();
-    } else if constexpr (std::same_as<T, bool>) {
-        if (text == "1" || ascii_equal_folded(text, "true") || ascii_equal_folded(text, "t"))
-            return true;
-        if (text == "0" || ascii_equal_folded(text, "false") || ascii_equal_folded(text, "f"))
-            return false;
-    } else if constexpr (std::integral<T>) {
+        return std::unexpected(scan_error{scan_error::invalid_scanned_value, "Expected exactly one byte"});
+    }
+};
+
+template <>
+struct scanner<bool> {
+    static std::expected<bool, scan_error> scan(std::string_view text) noexcept {
         if (text.empty())
-            return std::nullopt;
+            return std::unexpected(scan_error{scan_error::end_of_input, "Unexpected end of input"});
+        if (text == "1" || detail::ascii_equal_folded(text, "true") || detail::ascii_equal_folded(text, "t"))
+            return true;
+        if (text == "0" || detail::ascii_equal_folded(text, "false") || detail::ascii_equal_folded(text, "f"))
+            return false;
+        return std::unexpected(scan_error{scan_error::invalid_scanned_value, "Invalid value"});
+    }
+};
+
+template <typename T>
+    requires(std::same_as<T, signed char> || std::same_as<T, unsigned char> || std::same_as<T, short> ||
+             std::same_as<T, unsigned short> || std::same_as<T, int> || std::same_as<T, unsigned> ||
+             std::same_as<T, long> || std::same_as<T, unsigned long> || std::same_as<T, long long> ||
+             std::same_as<T, unsigned long long>)
+struct scanner<T> {
+    static std::expected<T, scan_error> scan(std::string_view text) noexcept {
+        if (text.empty())
+            return std::unexpected(scan_error{scan_error::end_of_input, "Unexpected end of input"});
         if (text.front() == '+') {
             text.remove_prefix(1);
-            if (text.empty() || !is_digit(text.front()))
-                return std::nullopt;
+            if (text.empty() || !detail::is_digit(text.front()))
+                return std::unexpected(scan_error{scan_error::invalid_scanned_value, "Invalid value"});
         }
         T value{};
         const auto result = std::from_chars(text.data(), text.data() + text.size(), value, 10);
         if (result.ec == std::errc{} && result.ptr == text.data() + text.size())
             return value;
-    } else if constexpr (std::floating_point<T>) {
-        return convert_floating<T>(text);
-    } else if constexpr (std::is_enum_v<T>) {
-        static constexpr auto entries = enum_entries<T>();
+        if (result.ec == std::errc::result_out_of_range && result.ptr == text.data() + text.size())
+            return std::unexpected(text.front() == '-'
+                                       ? scan_error{scan_error::value_negative_overflow, "Value is below the minimum"}
+                                       : scan_error{scan_error::value_positive_overflow, "Value is above the maximum"});
+        return std::unexpected(scan_error{scan_error::invalid_scanned_value, "Invalid value"});
+    }
+};
+
+template <typename T>
+    requires(std::same_as<T, float> || std::same_as<T, double> || std::same_as<T, long double>)
+struct scanner<T> {
+    static std::expected<T, scan_error> scan(std::string_view text) noexcept {
+        if (text.empty())
+            return std::unexpected(scan_error{scan_error::end_of_input, "Unexpected end of input"});
+        if (!detail::decimal_number(text))
+            return std::unexpected(scan_error{scan_error::invalid_scanned_value, "Invalid value"});
+        // from_chars does not accept a leading plus, unlike the CLI decimal grammar.
+        if (text.front() == '+')
+            text.remove_prefix(1);
+        T value{};
+        const auto result = std::from_chars(text.data(), text.data() + text.size(), value, std::chars_format::general);
+        if (result.ec == std::errc{})
+            return value;
+
+        const bool negative = text.front() == '-';
+        if (negative)
+            text.remove_prefix(1);
+        const auto exponent_position = text.find_first_of("eE");
+        const auto significand = text.substr(0, exponent_position);
+        const auto point = significand.find('.');
+        const auto integer_digits = point == std::string_view::npos ? significand.size() : point;
+        const auto first_digit = significand.find_first_not_of("0.");
+        std::size_t exponent = 0;
+        bool negative_exponent = false;
+        if (exponent_position != std::string_view::npos) {
+            auto digits = text.substr(exponent_position + 1);
+            negative_exponent = digits.front() == '-';
+            if (digits.front() == '+' || negative_exponent)
+                digits.remove_prefix(1);
+            if (std::from_chars(digits.data(), digits.data() + digits.size(), exponent).ec ==
+                std::errc::result_out_of_range)
+                exponent = text.size();
+        }
+        // from_chars reports overflow and underflow alike. Their magnitudes are on opposite sides of one.
+        const bool underflow = first_digit >= integer_digits
+                                   ? negative_exponent || exponent < first_digit - integer_digits
+                                   : negative_exponent && exponent > integer_digits - first_digit - 1;
+        if (underflow)
+            return std::unexpected(
+                negative ? scan_error{scan_error::value_negative_underflow, "Value magnitude is too small"}
+                         : scan_error{scan_error::value_positive_underflow, "Value magnitude is too small"});
+        return std::unexpected(negative
+                                   ? scan_error{scan_error::value_negative_overflow, "Value is below the minimum"}
+                                   : scan_error{scan_error::value_positive_overflow, "Value is above the maximum"});
+    }
+};
+
+template <typename T>
+    requires std::is_enum_v<T>
+struct scanner<T> {
+    static std::expected<T, scan_error> scan(std::string_view text) noexcept {
+        static constexpr auto entries = detail::enum_entries<T>();
         for (const auto &entry : entries)
             if (text == entry.name.view())
                 return entry.value;
+        return std::unexpected(scan_error{scan_error::invalid_scanned_value, "Invalid value"});
     }
-    return std::nullopt;
-}
+};
 
-} // namespace clap::detail
+} // namespace clap
 
 #endif

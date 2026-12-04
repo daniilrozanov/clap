@@ -98,7 +98,22 @@ TEST_CASE("example diagnostics expose structured fields and rendered text", "[ex
                             "    .argument_index = 1\n"
                             "    .reason = \"Unknown option\"\n"
                             "    .context = \"--unknown\"\n"
+                            "    .cause = nullopt\n"
                             "}");
     CHECK(error.to_string() == "Unknown option: --unknown");
     CHECK(printed(error.to_string()) == "\"Unknown option: --unknown\"");
+    const clap::parse_error scanned{
+        .code = clap::parse_errc::invalid_value,
+        .argument_index = 2,
+        .reason = "IP octet is greater than 255",
+        .context = "address",
+        .cause = clap::scan_error{clap::scan_error::value_positive_overflow, "IP octet is greater than 255"}};
+    CHECK(printed(scanned) == "parse_error {\n"
+                              "    .code = parse_errc::invalid_value\n"
+                              "    .argument_index = 2\n"
+                              "    .reason = \"IP octet is greater than 255\"\n"
+                              "    .context = \"address\"\n"
+                              "    .cause = scan_error { .code = code::value_positive_overflow, "
+                              ".msg = \"IP octet is greater than 255\" }\n"
+                              "}");
 }
