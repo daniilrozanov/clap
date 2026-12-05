@@ -45,7 +45,10 @@ inline constexpr bool nothrow_binding = [] consteval {
     else if constexpr (std::same_as<T, std::string>)
         return noexcept(std::declval<Field &>() = T{[:Binding.constant:].view()});
     else
-        return noexcept(std::declval<Field &>() = static_cast<T>([:Binding.constant:]));
+        // noexcept(assignment) is ill-formed for vector<bool> so requires used instead
+        return requires(Field &field) {
+            { field = static_cast<T>([:Binding.constant:]) } noexcept;
+        };
 }();
 
 template <typename Args, settings Options>

@@ -1,7 +1,7 @@
 #include "../support.hpp"
 namespace {
 struct Args {
-    [[ = clap::short_arg('o'), = clap::long_arg("output") ]] std::string output;
+    [[ = clap::short_arg('o'), = clap::long_arg("output") ]] std::string _output;
     bool operator==(const Args &) const = default;
 };
 struct Flag {

@@ -3,10 +3,7 @@ include("${PROJECT_SOURCE_DIR}/cmake/ClapTest.cmake")
 clap_add_test(arguments_init arguments_init.cpp)
 clap_add_test(checks argument_checks.cpp)
 clap_add_test(kebab kebab.cpp)
-clap_add_test(longnames longnames.cpp)
 clap_add_test(optional optional.cpp)
-clap_add_test(positional positional.cpp)
-clap_add_test(shortnames shortnames.cpp)
 clap_add_test(api "api.cpp;api_other.cpp")
 clap_add_test(schema schema.cpp)
 clap_add_test(example_support example_support.cpp)
@@ -21,14 +18,42 @@ clap_add_test(parse_lexical_negative parse/routing/negative_numbers.cpp)
 clap_add_test(parse_long_values parse/long_arg/values.cpp)
 clap_add_test(parse_long_flags parse/long_arg/flags.cpp)
 clap_add_test(parse_long_lookup parse/long_arg/lookup.cpp)
+clap_add_test(compile_long_arg_empty_name compile/fail_long_arg_empty_name.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name")
+clap_add_test(compile_long_arg_leading_hyphen compile/fail_long_arg_leading_hyphen.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name")
+clap_add_test(compile_long_arg_leading_underscore compile/fail_long_arg_leading_underscore.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name")
+clap_add_test(compile_long_arg_leading_dot compile/fail_long_arg_leading_dot.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name")
+clap_add_test(compile_long_arg_space_in_name compile/fail_long_arg_space_in_name.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name")
+clap_add_test(compile_long_arg_equals_in_name compile/fail_long_arg_equals_in_name.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name")
+clap_add_test(compile_long_arg_slash_in_name compile/fail_long_arg_slash_in_name.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name")
+clap_add_test(compile_long_arg_unicode_name compile/fail_long_arg_unicode_name.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name")
 clap_add_test(parse_short_options parse/short_arg/options.cpp)
 clap_add_test(parse_short_groups parse/short_arg/groups.cpp)
+clap_add_test(compile_short_arg_inferred_underscore compile/fail_short_arg_inferred_underscore.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid short name")
+clap_add_test(compile_short_arg_digit_name compile/fail_short_arg_digit_name.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid short name")
+clap_add_test(compile_short_arg_non_ascii_name compile/fail_short_arg_non_ascii_name.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid short name")
 clap_add_test(parse_mixed_flags parse/routing/mixed_flags.cpp)
 clap_add_test(parse_mixed_values parse/routing/mixed_values.cpp)
 clap_add_test(parse_presence_named parse/named_arg/presence.cpp)
 clap_add_test(parse_positional_optional parse/positional/optional.cpp)
 clap_add_test(parse_positional_collection parse/positional/collection.cpp)
+clap_add_test(compile_positional_collection_before_scalar compile/fail_positional_collection_before_scalar.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
+clap_add_test(compile_positional_multiple_collections compile/fail_positional_multiple_collections.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
 clap_add_test(parse_collections_named parse/named_arg/collections.cpp)
+clap_add_test(compile_named_arg_boolean_collection compile/fail_named_arg_boolean_collection.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: named vector<bool> is not supported")
 clap_add_test(parse_conversion_enum parse/conversion/enum.cpp)
 clap_add_test(parse_constant_actions parse/named_arg/constant_actions.cpp)
 clap_add_test(parse_counters parse/named_arg/counters.cpp)

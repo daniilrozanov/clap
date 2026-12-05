@@ -30,14 +30,6 @@ consteval bool valid_optional(std::meta::info type) {
     return accepts(type, [](const auto &args) { clap::detail::validate_optional_positional_args(args); });
 }
 
-consteval bool valid_short_names(std::meta::info type) {
-    return accepts(type, [](const auto &args) { clap::detail::validate_short_names(args); });
-}
-
-consteval bool valid_long_names(std::meta::info type) {
-    return accepts(type, [](const auto &args) { clap::detail::validate_long_names(args); });
-}
-
 consteval bool argument_matches(std::meta::info member, clap::detail::argument::Kind kind,
                                 clap::detail::argument::Action action, clap::detail::argument::Requirement requirement,
                                 clap::detail::argument::Appearance appearance, std::optional<char> shortname) {
