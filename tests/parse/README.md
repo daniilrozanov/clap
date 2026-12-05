@@ -1,0 +1,14 @@
+- `builtins/` — help and version settings, generated help, and terminal outcomes.
+- `commands/` — command selection, aliases, scope, nesting, initialization, and feature interactions.
+- `conversion/` — integer, floating-point, Boolean, character, and enum conversion.
+- `diagnostics/` — structured errors, diagnostic wording, context lifetimes, and error precedence.
+- `long_arg/` — long-option lookup, value consumption, and flags.
+- `named_arg/` — named receivers, collections, constants, counters, and field policies.
+- `noexcept/` — exception specifications, allocation failures, and exception propagation.
+- `positional/` — fixed, optional, and collection positional receivers.
+- `routing/` — option/positional interleaving, negative-number recognition, separators, and raw remainder capture.
+- `short_arg/` — short-option values, aliases, and grouped spellings.
+- `api_contract.cpp` — parse entry-point types and executable-token handling.
+- `initialization.cpp` — aggregate initialization, initializer exceptions, and counter/remainder resets.
+- `integration.cpp` — end-to-end workflows combining multiple parser features.
+- `support.hpp` — shared parser test fixtures and assertion helpers.

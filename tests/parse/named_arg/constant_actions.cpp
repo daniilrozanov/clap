@@ -7,6 +7,9 @@ struct Args {
     [[ = clap::long_arg("value"), = clap::long_arg("default", 4), = clap::short_arg('z', 0) ]] int value;
     bool operator==(const Args &) const = default;
 };
+struct Constant {
+    [[= clap::long_arg("preset", "x\0y")]] std::optional<std::string> value;
+};
 } // namespace
 TEST_CASE("constant and value aliases execute in order", "[parse][constant]") {
     parse_test::success(Args{4}, {"app", "--default"});
@@ -86,4 +89,28 @@ TEMPLATE_TEST_CASE("constant actions support scalar and optional builtin receive
     };
     parse_test::success(ScalarConstant{T{value}}, {"app", "--preset"});
     parse_test::success(OptionalConstant{T{value}}, {"app", "--preset"});
+}
+
+TEST_CASE("constant text preserves embedded nul in independent optional storage", "[parse][constant]") {
+    const std::string expected{"x\0y", 3};
+    parse_test::inspect<Constant>({"app", "--preset"}, [&](const Constant &actual) {
+        REQUIRE(actual.value);
+        CHECK(*actual.value == expected);
+    });
+    auto first = [] {
+        const std::string request = "--preset";
+        const char *tokens[]{"app", request.c_str()};
+        return clap::parse<Constant>(2, tokens);
+    }();
+    REQUIRE(first);
+    REQUIRE(std::holds_alternative<Constant>(*first));
+    auto &value = std::get<Constant>(*first).value;
+    REQUIRE(value);
+    CHECK(*value == expected);
+    value->back() = 'z';
+    const char *tokens[]{"app", "--preset"};
+    auto second = clap::parse<Constant>(2, tokens);
+    REQUIRE(second);
+    REQUIRE(std::holds_alternative<Constant>(*second));
+    CHECK(std::get<Constant>(*second).value == expected);
 }
