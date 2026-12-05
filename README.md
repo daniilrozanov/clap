@@ -745,20 +745,20 @@ struct Args {
 };
 ```
 
-The `argc` overload skips `argv[0]`. The span overload takes tokens only:
+`parse` takes `argc` and `argv`, skipping the executable token at `argv[0]`:
 
 ```cpp
-std::string_view tokens[] = {"--threads", "bad"};
-auto result = clap::parse<Args>(tokens);
+const char *argv[] = {"app", "--threads", "bad"};
+auto result = clap::parse<Args>(3, argv);
 // result.error().code == clap::parse_errc::invalid_value
-// result.error().argument_index == 1
+// result.error().argument_index == 2
 // result.error().cause.has_value()
 ```
 
-There is no overload that splits a single command string. Both inputs are
+There is no overload that splits a single command string. Input is
 read-only, and parsed argument strings own their contents. An error's `context`
 may borrow an input token: keep the token strings alive and unchanged while
-using that context, including when calling `to_string()`. The pointer/view array
+using that context, including when calling `to_string()`. The pointer array
 itself need not remain alive.
 
 For the schema above, errors from full `argv` use its original indices:
@@ -807,7 +807,7 @@ Initializers execute even for overridden fields, help, version, or erroneous
 input. Counter/raw-tail values are reset after C++ initialization, so ignoring
 their values does not suppress initializer side effects.
 
-Both overloads are conditionally `noexcept`, according to the public concept
+`parse` is conditionally `noexcept`, according to the public concept
 `clap::nothrow_parseable<Args, Settings>` (`Settings` defaults to `clap::settings{}`).
 For a valid schema, this checks initialization and destruction, result transfer,
 `noexcept(scanner<T>::scan(...))`, assignment, collection operations and every
@@ -819,7 +819,7 @@ struct Count {
     [[=clap::long_arg]] int count = 0;
 };
 static_assert(clap::nothrow_parseable<Count>);
-static_assert(noexcept(clap::parse<Count>(std::span<const std::string_view>{})));
+static_assert(noexcept(clap::parse<Count>(0, nullptr)));
 ```
 
 Nonallocating scalar and optional receivers can satisfy the concept; strings,

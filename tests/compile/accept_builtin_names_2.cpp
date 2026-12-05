@@ -18,4 +18,4 @@ constexpr clap::settings options{
     .version_names = {clap::short_arg('V'), clap::long_arg("release")},
 };
 
-auto probe() { return clap::parse<Args, options>(std::span<const std::string_view>{}); }
+auto probe() { return clap::parse<Args, options>(0, nullptr); }

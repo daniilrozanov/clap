@@ -14,4 +14,4 @@ constexpr clap::settings options{
     .version_names = {clap::long_arg("json")},
 };
 
-auto probe() { return clap::parse<Args, options>(std::span<const std::string_view>{}); }
+auto probe() { return clap::parse<Args, options>(0, nullptr); }

@@ -5,7 +5,6 @@
 
 #include <initializer_list>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -40,22 +39,17 @@ template <typename Args, bool Expected, clap::settings Options = clap::settings{
 void specification() {
     STATIC_REQUIRE(clap::nothrow_parseable<Args, Options> == Expected);
     STATIC_REQUIRE(noexcept(clap::parse<Args, Options>(0, static_cast<const char *const *>(nullptr))) == Expected);
-    STATIC_REQUIRE(noexcept(clap::parse<Args, Options>(std::span<const std::string_view>{})) == Expected);
 }
 
 template <typename Args, clap::settings Options = clap::settings{}, typename Check>
-void both(std::initializer_list<std::string_view> arguments, Check check) {
+void inspect(std::initializer_list<std::string_view> arguments, Check check) {
     parse_test::argv_input input(arguments);
     check([&] { return clap::parse<Args, Options>(input.argc(), input.argv()); });
-    check([&] {
-        return clap::parse<Args, Options>(
-            std::span<const std::string_view>{arguments.begin() + 1, arguments.size() - 1});
-    });
 }
 
 template <typename Args, clap::settings Options = clap::settings{}, typename Check>
 void success(std::initializer_list<std::string_view> arguments, Check check) {
-    both<Args, Options>(arguments, [&](auto parse) {
+    inspect<Args, Options>(arguments, [&](auto parse) {
         auto result = parse();
         REQUIRE(result);
         REQUIRE(std::holds_alternative<Args>(*result));
@@ -73,7 +67,7 @@ int initialize(bool fail) {
 
 template <typename Args, clap::settings Options = clap::settings{}>
 void throws(std::initializer_list<std::string_view> arguments) {
-    both<Args, Options>(arguments, [](auto parse) { REQUIRE_THROWS_AS(parse(), initializer_error); });
+    inspect<Args, Options>(arguments, [](auto parse) { REQUIRE_THROWS_AS(parse(), initializer_error); });
 }
 
 enum class mode : unsigned {
@@ -259,23 +253,23 @@ TEST_CASE("help version and repetition settings preserve nothrow parsing", "[par
     specification<args, true, disabled>();
     specification<args, true, strict>();
     success<args>({"app", "--value", "1", "--value", "2"}, [](const auto &actual) { CHECK(actual.value == 2); });
-    both<args, disabled>({"app", "--help"}, [](auto parse) {
+    inspect<args, disabled>({"app", "--help"}, [](auto parse) {
         const auto result = parse();
         REQUIRE_FALSE(result);
         CHECK(result.error().code == clap::parse_errc::unknown_option);
     });
-    both<args, strict>({"app", "--usage"}, [](auto parse) {
+    inspect<args, strict>({"app", "--usage"}, [](auto parse) {
         const auto result = parse();
         REQUIRE(result);
         CHECK(std::holds_alternative<clap::help_request>(*result));
     });
-    both<args, strict>({"app", "-V"}, [](auto parse) {
+    inspect<args, strict>({"app", "-V"}, [](auto parse) {
         const auto result = parse();
         REQUIRE(result);
         REQUIRE(std::holds_alternative<clap::version_request>(*result));
         CHECK(std::get<clap::version_request>(*result).text == "noexcept schema");
     });
-    both<args, strict>({"app", "--value", "1", "--value", "2"}, [](auto parse) {
+    inspect<args, strict>({"app", "--value", "1", "--value", "2"}, [](auto parse) {
         const auto result = parse();
         REQUIRE_FALSE(result);
         CHECK(result.error().code == clap::parse_errc::repeated_argument);
@@ -296,7 +290,7 @@ TEST_CASE("root version settings do not reserve child option names during noexce
         REQUIRE(std::holds_alternative<child>(actual.command));
         CHECK(std::get<child>(actual.command).version == 2);
     });
-    both<args, options>({"app", "--version"}, [](auto parse) {
+    inspect<args, options>({"app", "--version"}, [](auto parse) {
         const auto result = parse();
         REQUIRE(result);
         REQUIRE(std::holds_alternative<clap::version_request>(*result));
@@ -322,7 +316,7 @@ TEST_CASE("copy fallback during whole result movement remains nothrow", "[parse]
     STATIC_REQUIRE(std::is_nothrow_copy_constructible_v<args>);
     STATIC_REQUIRE(std::is_nothrow_move_constructible_v<clap::parse_result<args>>);
     specification<args, true>();
-    both<args>({"app", "3"}, [](auto parse) {
+    inspect<args>({"app", "3"}, [](auto parse) {
         auto result = parse();
         auto moved = std::move(result);
         REQUIRE(moved);

@@ -8,4 +8,4 @@ struct Bad {
 struct Root { [[=clap::subcommand]] std::variant<Good, Bad> command; };
 // clang-format on
 
-auto probe() { return clap::parse<Root>(std::span<const std::string_view>{}); }
+auto probe() { return clap::parse<Root>(0, nullptr); }

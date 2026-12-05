@@ -7,7 +7,6 @@
 #include <functional>
 #include <initializer_list>
 #include <optional>
-#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -118,41 +117,6 @@ void version(std::initializer_list<std::string_view> values, std::string_view ex
     CHECK(request != nullptr);
     if (request)
         CHECK(request->text == expected);
-}
-
-// Check token-span parsing produces the expected arguments.
-template <typename Args, clap::settings Options = clap::settings{}>
-void span_success(const Args &expected, std::span<const std::string_view> tokens) {
-    auto result = clap::parse<Args, Options>(tokens);
-    CHECK(result.has_value());
-    if (result) {
-        CHECK(std::holds_alternative<Args>(*result));
-        if (auto actual = std::get_if<Args>(&*result))
-            CHECK(*actual == expected);
-    }
-}
-
-// Check argv and token-span parsing both produce the expected arguments.
-template <typename Args, clap::settings Options = clap::settings{}>
-void equivalent(const Args &expected, std::initializer_list<std::string_view> command) {
-    INFO("command: " << Catch::StringMaker<std::vector<std::string_view>>::convert(command));
-    success<Args, Options>(expected, command);
-    span_success<Args, Options>(expected, std::span(command.begin() + 1, command.size() - 1));
-}
-
-// Check argv and token-span parsing report matching errors with adjusted argument indices.
-template <typename Args>
-void equivalent_error(std::initializer_list<std::string_view> command, clap::parse_errc code,
-                      std::optional<std::size_t> argv_index, std::string_view context) {
-    INFO("command: " << Catch::StringMaker<std::vector<std::string_view>>::convert(command));
-    error<Args>(command, code, argv_index, context);
-    auto result = clap::parse<Args>(std::span(command.begin() + 1, command.size() - 1));
-    CHECK_FALSE(result.has_value());
-    if (result)
-        return;
-    CHECK(result.error().code == code);
-    CHECK(result.error().argument_index == (argv_index ? std::optional<std::size_t>(*argv_index - 1) : std::nullopt));
-    CHECK(contains_context(result.error().to_string(), context));
 }
 
 } // namespace parse_test

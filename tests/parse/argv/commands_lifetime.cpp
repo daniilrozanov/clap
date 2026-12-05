@@ -21,19 +21,14 @@ struct Root {
 };
 
 template <typename Check>
-void inspect_both(std::initializer_list<std::string_view> command, Check check) {
+void inspect(std::initializer_list<std::string_view> command, Check check) {
     first_calls = second_calls = counter_calls = 0;
     parse_test::inspect<Root>(command, check);
-    first_calls = second_calls = counter_calls = 0;
-    auto result = clap::parse<Root>(std::span(command.begin() + 1, command.size() - 1));
-    REQUIRE(result);
-    REQUIRE(std::holds_alternative<Root>(*result));
-    check(std::get<Root>(*result));
 }
 } // namespace
 
 TEST_CASE("selected first alternative reuses initialized storage", "[parse][command]") {
-    inspect_both({"app", "first", "-v", "prefix", "--help"}, [](const Root &actual) {
+    inspect({"app", "first", "-v", "prefix", "--help"}, [](const Root &actual) {
         REQUIRE(std::holds_alternative<First>(actual.command));
         const auto &child = std::get<First>(actual.command);
         CHECK(first_calls == 1);
@@ -47,7 +42,7 @@ TEST_CASE("selected first alternative reuses initialized storage", "[parse][comm
 }
 
 TEST_CASE("selecting a different alternative initializes and resets it once", "[parse][command]") {
-    inspect_both({"app", "second", "-vv"}, [](const Root &actual) {
+    inspect({"app", "second", "-vv"}, [](const Root &actual) {
         REQUIRE(std::holds_alternative<Second>(actual.command));
         const auto &child = std::get<Second>(actual.command);
         CHECK(first_calls == 1);

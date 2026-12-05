@@ -4,4 +4,4 @@ struct Bad {
     const int value = 1;
 };
 
-auto probe() { return clap::parse<Bad>(std::span<const std::string_view>{}); }
+auto probe() { return clap::parse<Bad>(0, nullptr); }

@@ -15,9 +15,6 @@ static_assert([] consteval {
 #include <clap/clap.h>
 #include <clap/settings.h>
 
-#include <span>
-#include <string_view>
-
 // clang-format off
 struct Args {
     [[=clap::long_arg]]
@@ -25,8 +22,8 @@ struct Args {
 };
 // clang-format on
 
-auto probe() { return clap::parse<Args>(std::span<const std::string_view>{}); }
-auto early_probe() { return clap::parse<Early>(std::span<const std::string_view>{}); }
+auto probe() { return clap::parse<Args>(0, nullptr); }
+auto early_probe() { return clap::parse<Early>(0, nullptr); }
 
 constexpr clap::scan_error error{clap::scan_error::invalid_literal, "literal"};
 static_assert(error.code() == clap::scan_error::invalid_literal);

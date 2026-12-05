@@ -8,4 +8,4 @@ struct Bad {
 // clang-format on
 
 constexpr clap::settings options{.negative_names = true};
-auto probe() { return clap::parse<Bad, options>(std::span<const std::string_view>{}); }
+auto probe() { return clap::parse<Bad, options>(0, nullptr); }

@@ -880,17 +880,13 @@ using parse_result = std::expected<
 template <typename Args, settings Settings = settings{}>
 parse_result<Args> parse(int argc, const char* const* argv)
     noexcept(nothrow_parseable<Args, Settings>);
-
-template <typename Args, settings Settings = settings{}>
-parse_result<Args> parse(std::span<const std::string_view> arguments)
-    noexcept(nothrow_parseable<Args, Settings>);
 ```
 
-The first overload skips `argv[0]`; the second receives argument tokens only.
+The parser skips `argv[0]`.
 There is no single-command-string overload or shell tokenizer. Built-in argument
 results own their strings. Help and version text have static lifetime. Error
 context may borrow input token bytes, which must remain alive and unchanged
-while that context is used. The input pointer/view array need not remain alive.
+while that context is used. The input pointer array need not remain alive.
 
 The result type is independent of enabled built-ins. Help/version are successful
 control outcomes, not `Args` with missing values or errors. On input error,
@@ -942,7 +938,6 @@ The index refers to the original input sequence, or is `nullopt` when no specifi
 | `argv = {"app", "--threads", "bad"}` | `"bad"` | 2 |
 | `argv = {"app", "--threads=bad"}` | `"--threads=bad"` | 1 |
 | `argv = {"app", "--threads"}` | `"--threads"` (missing value) | 1 |
-| Token span `{"--threads", "bad"}` | `"bad"` | 1 |
 | Missing required argument with no responsible token | None | `nullopt` |
 
 Report only the first input error. Within one occurrence, check syntax and
@@ -959,7 +954,7 @@ them without changing this contract.
 
 For a valid schema, the public concept `nothrow_parseable<Args, Settings>` checks
 whether all operations required by parsing are nonthrowing. `Settings` defaults
-to `settings{}`. Both `parse` overloads are `noexcept` exactly when this concept
+to `settings{}`. `parse` is `noexcept` exactly when this concept
 is satisfied. Declaration validation occurs only in the `parse_input` schema
 path, where invalid schemas remain compile-time errors. The concept is for valid
 schemas only and does not perform declaration validation.

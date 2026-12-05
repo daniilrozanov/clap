@@ -17,15 +17,15 @@ struct Args {
 TEMPLATE_TEST_CASE("floating conversion accepts decimal notation", "[parse][floating]", float, double, long double) {
     using T = TestType;
     STATIC_REQUIRE(noexcept(clap::scanner<T>::scan(std::string_view{})));
-    parse_test::equivalent(Args<T>{static_cast<T>(1.5)}, {"app", "1.5"});
-    parse_test::equivalent(Args<T>{static_cast<T>(0.5)}, {"app", ".5"});
-    parse_test::equivalent(Args<T>{static_cast<T>(1)}, {"app", "1."});
-    parse_test::equivalent(Args<T>{static_cast<T>(1000)}, {"app", "1e3"});
-    parse_test::equivalent(Args<T>{static_cast<T>(-0.125L)}, {"app", "-1.25e-1"});
-    parse_test::equivalent(Args<T>{static_cast<T>(1000)}, {"app", "1E+3"});
-    parse_test::equivalent(Args<T>{static_cast<T>(1.5)}, {"app", "+1.5"});
-    parse_test::equivalent(Args<T>{static_cast<T>(0.5)}, {"app", "+.5"});
-    parse_test::equivalent(Args<T>{static_cast<T>(1000)}, {"app", "+1E+3"});
+    parse_test::success(Args<T>{static_cast<T>(1.5)}, {"app", "1.5"});
+    parse_test::success(Args<T>{static_cast<T>(0.5)}, {"app", ".5"});
+    parse_test::success(Args<T>{static_cast<T>(1)}, {"app", "1."});
+    parse_test::success(Args<T>{static_cast<T>(1000)}, {"app", "1e3"});
+    parse_test::success(Args<T>{static_cast<T>(-0.125L)}, {"app", "-1.25e-1"});
+    parse_test::success(Args<T>{static_cast<T>(1000)}, {"app", "1E+3"});
+    parse_test::success(Args<T>{static_cast<T>(1.5)}, {"app", "+1.5"});
+    parse_test::success(Args<T>{static_cast<T>(0.5)}, {"app", "+.5"});
+    parse_test::success(Args<T>{static_cast<T>(1000)}, {"app", "+1E+3"});
 }
 
 TEMPLATE_TEST_CASE("floating conversion rejects nondecimal and incomplete values", "[parse][floating]", float, double,
@@ -37,7 +37,7 @@ TEMPLATE_TEST_CASE("floating conversion rejects nondecimal and incomplete values
         "1e999999", "-1e999999", "+1e999999", "1e-999999", "-1e-999999", "+1e-999999"};
     for (const auto text : invalid_values) {
         INFO("value: " << text);
-        parse_test::equivalent_error<Args<TestType>>({"app", "--", text}, clap::parse_errc::invalid_value, 2, "value");
+        parse_test::error<Args<TestType>>({"app", "--", text}, clap::parse_errc::invalid_value, 2, "value");
     }
     using code = enum clap::scan_error::code;
     for (const auto &[text, expected] :
@@ -74,9 +74,9 @@ TEMPLATE_TEST_CASE("floating conversion retains the receiver range", "[parse][fl
     std::ostringstream text;
     text.imbue(std::locale::classic());
     text << std::setprecision(std::numeric_limits<T>::max_digits10) << expected;
-    parse_test::equivalent(Args<T>{expected}, {"app", text.str()});
-    parse_test::equivalent_error<Args<T>>({"app", "1e" + std::to_string(std::numeric_limits<T>::max_exponent10 + 2)},
-                                          clap::parse_errc::invalid_value, 1, "value");
+    parse_test::success(Args<T>{expected}, {"app", text.str()});
+    parse_test::error<Args<T>>({"app", "1e" + std::to_string(std::numeric_limits<T>::max_exponent10 + 2)},
+                               clap::parse_errc::invalid_value, 1, "value");
 }
 
 TEST_CASE("long double conversion retains precision beyond double", "[parse][floating]") {
@@ -85,7 +85,7 @@ TEST_CASE("long double conversion retains precision beyond double", "[parse][flo
         std::ostringstream text;
         text.imbue(std::locale::classic());
         text << std::setprecision(std::numeric_limits<long double>::max_digits10) << expected;
-        parse_test::equivalent(Args<long double>{expected}, {"app", text.str()});
+        parse_test::success(Args<long double>{expected}, {"app", text.str()});
     } else {
         SKIP("long double has no additional precision on this platform");
     }

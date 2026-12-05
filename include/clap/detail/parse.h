@@ -137,9 +137,8 @@ bool repeat_rejected(bool seen) {
 }
 
 // Consumption belongs to a spelling, not a field. Zero-value names keep scanning short groups.
-template <std::meta::info Member, parse_binding Binding, settings Options, typename Args, typename Source>
-scope_result apply_binding(Args &args, token_cursor<Source> &cursor, token_ref option,
-                           std::optional<token_ref> attached,
+template <std::meta::info Member, parse_binding Binding, settings Options, typename Args>
+scope_result apply_binding(Args &args, token_cursor &cursor, token_ref option, std::optional<token_ref> attached,
                            bool &seen) noexcept(nothrow_binding<Member, Binding, Options>) {
     constexpr auto context = Binding.name.view();
     if constexpr (Binding.action == argument::Action::Value) {
@@ -208,8 +207,8 @@ scope_result terminal_request(builtin_request request, token_ref token, bool att
     return version_request{Options.version.value.view()};
 }
 
-template <typename Args, settings Options, static_text Path, bool Root, typename Source>
-scope_result parse_long(Args &args, token_cursor<Source> &cursor, scope_state<Args, Options> &state, token_ref token) {
+template <typename Args, settings Options, static_text Path, bool Root>
+scope_result parse_long(Args &args, token_cursor &cursor, scope_state<Args, Options> &state, token_ref token) {
     const auto equal = token.text.find('=');
     const auto name = token.text.substr(2, equal == std::string_view::npos ? equal : equal - 2);
     const auto attached = equal == std::string_view::npos
@@ -232,8 +231,8 @@ scope_result parse_long(Args &args, token_cursor<Source> &cursor, scope_state<Ar
 }
 
 // A matched value-taking spelling consumes the rest of the group, including any '='.
-template <typename Args, settings Options, static_text Path, bool Root, typename Source>
-scope_result parse_short(Args &args, token_cursor<Source> &cursor, scope_state<Args, Options> &state, token_ref token) {
+template <typename Args, settings Options, static_text Path, bool Root>
+scope_result parse_short(Args &args, token_cursor &cursor, scope_state<Args, Options> &state, token_ref token) {
     for (std::size_t offset = 1; offset < token.text.size(); ++offset) {
         if (const auto request = find_builtin<Options, Root>(true, token.text.substr(offset, 1));
             request != builtin_request::none)
@@ -269,8 +268,8 @@ scope_result parse_short(Args &args, token_cursor<Source> &cursor, scope_state<A
     return {};
 }
 
-template <typename Args, settings Options, static_text Path, bool Root, typename Source>
-scope_result parse_scope(Args &args, token_cursor<Source> &cursor);
+template <typename Args, settings Options, static_text Path, bool Root>
+scope_result parse_scope(Args &args, token_cursor &cursor);
 
 template <typename Variant>
 inline constexpr auto alternative_indices = [] consteval {
@@ -289,8 +288,8 @@ consteval auto command_aliases() {
 }
 
 // Recursion shares the cursor but never the parent's option namespace or occurrence state.
-template <std::meta::info Member, settings Options, static_text Path, typename Args, typename Source>
-scope_result select_command(Args &args, token_cursor<Source> &cursor, token_ref token, bool &seen) {
+template <std::meta::info Member, settings Options, static_text Path, typename Args>
+scope_result select_command(Args &args, token_cursor &cursor, token_ref token, bool &seen) {
     using Variant = [:std::meta::type_of(Member):];
     if (!cursor.recognize)
         return input_error(parse_errc::unexpected_argument, "Command recognition disabled", token.text,
@@ -316,9 +315,8 @@ scope_result select_command(Args &args, token_cursor<Source> &cursor, token_ref 
     return input_error(parse_errc::unknown_command, "Unknown command", token.text, token.argument_index);
 }
 
-template <typename Args, settings Options, static_text Path, typename Source>
-scope_result parse_positional(Args &args, token_cursor<Source> &cursor, scope_state<Args, Options> &state,
-                              token_ref token) {
+template <typename Args, settings Options, static_text Path>
+scope_result parse_positional(Args &args, token_cursor &cursor, scope_state<Args, Options> &state, token_ref token) {
     template for (constexpr auto field : scope_state<Args, Options>::fields) {
         if constexpr (argument(field.member, Options).kind == argument::Kind::Positional) {
             constexpr auto index = field.index;
@@ -369,8 +367,8 @@ scope_result finish_scope(const scope_state<Args, Options> &state) {
     return {};
 }
 
-template <typename Args, settings Options, static_text Path, bool Root, typename Source>
-scope_result parse_scope(Args &args, token_cursor<Source> &cursor) {
+template <typename Args, settings Options, static_text Path, bool Root>
+scope_result parse_scope(Args &args, token_cursor &cursor) {
     scope_state<Args, Options> state;
     while (!cursor.empty()) {
         // Raw activation precedes all recognition, including the first separator or help.
@@ -404,8 +402,8 @@ scope_result parse_scope(Args &args, token_cursor<Source> &cursor) {
     return finish_scope(state);
 }
 
-template <typename Args, settings Options, typename Source>
-parse_result<Args> parse_input(token_cursor<Source> cursor) noexcept(nothrow_parse_input<Args, Options>()) {
+template <typename Args, settings Options>
+parse_result<Args> parse_input(token_cursor cursor) noexcept(nothrow_parse_input<Args, Options>()) {
     static_assert(valid_schema<Args, Options>);
     Args args{};
     reset_fields<Args, Options>(args);

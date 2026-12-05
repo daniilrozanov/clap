@@ -28,4 +28,4 @@ static_assert([] consteval {
            format.names[0].action == Argument::Action::Constant && format.names[1].action == Argument::Action::Constant;
 }());
 
-auto probe() { return clap::parse<Args>(std::span<const std::string_view>{}); }
+auto probe() { return clap::parse<Args>(0, nullptr); }

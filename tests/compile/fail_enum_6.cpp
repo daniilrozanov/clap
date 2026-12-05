@@ -10,4 +10,4 @@ struct Args {
     Choice choice;
 };
 
-auto probe() { return clap::parse<Args>(std::span<const std::string_view>{}); }
+auto probe() { return clap::parse<Args>(0, nullptr); }

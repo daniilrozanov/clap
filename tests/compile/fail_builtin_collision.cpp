@@ -4,4 +4,4 @@
 struct Bad { [[=clap::long_arg]] bool help; };
 // clang-format on
 
-auto probe() { return clap::parse<Bad>(std::span<const std::string_view>{}); }
+auto probe() { return clap::parse<Bad>(0, nullptr); }

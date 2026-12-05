@@ -5,4 +5,4 @@ constexpr clap::settings options{
 };
 struct Args {};
 
-auto probe() { return clap::parse<Args, options>(std::span<const std::string_view>{}); }
+auto probe() { return clap::parse<Args, options>(0, nullptr); }

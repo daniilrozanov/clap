@@ -68,19 +68,6 @@ void diagnostic(std::initializer_list<std::string_view> command, clap::parse_err
         REQUIRE(argv_result.error().cause);
     else
         CHECK_FALSE(argv_result.error().cause);
-
-    auto span_result = clap::parse<Args>(std::span(command.begin() + 1, command.size() - 1));
-    REQUIRE_FALSE(span_result);
-    CHECK(span_result.error().code == code);
-    CHECK(span_result.error().argument_index == (index ? std::optional<std::size_t>(*index - 1) : std::nullopt));
-    CHECK(span_result.error().reason == argv_result.error().reason);
-    CHECK(span_result.error().context == argv_result.error().context);
-    CHECK(span_result.error().to_string() == message);
-    REQUIRE(span_result.error().cause.has_value() == argv_result.error().cause.has_value());
-    if (span_result.error().cause) {
-        CHECK(span_result.error().cause->code() == argv_result.error().cause->code());
-        CHECK(span_result.error().cause->msg() == argv_result.error().cause->msg());
-    }
 }
 } // namespace
 
@@ -142,19 +129,19 @@ TEST_CASE("structured errors expose nonthrowing metadata and defer formatting", 
         CHECK(borrowed.code() == code);
         CHECK(borrowed.msg() == message);
     }
-    const std::string_view tokens[]{"--value=bad"};
-    auto result = clap::parse<Named>(tokens);
+    const char *tokens[]{"app", "--value=bad"};
+    auto result = clap::parse<Named>(2, tokens);
     REQUIRE_FALSE(result);
     CHECK(result.error().reason == "Invalid value");
     CHECK(result.error().context == "value");
-    CHECK(result.error().argument_index == 0);
+    CHECK(result.error().argument_index == 1);
     CHECK(result.error().to_string() == "Invalid value: value");
     REQUIRE(result.error().cause);
     CHECK(result.error().cause->code() == clap::scan_error::invalid_scanned_value);
 
     custom_scan::octet::message = message;
-    const std::string_view custom_tokens[]{"--value=300"};
-    auto custom_result = clap::parse<Address>(custom_tokens);
+    const char *custom_tokens[]{"app", "--value=300"};
+    auto custom_result = clap::parse<Address>(2, custom_tokens);
     custom_scan::octet::message = "IP octet is greater than 255";
     REQUIRE_FALSE(custom_result);
     REQUIRE(custom_result.error().cause);
@@ -175,11 +162,11 @@ TEST_CASE("static diagnostic context survives input destruction", "[parse][error
     CHECK(result.error().to_string() == "Invalid value: value");
 }
 
-TEST_CASE("borrowed diagnostics retain bytes independently of the input view array", "[parse][errors]") {
+TEST_CASE("borrowed diagnostics retain bytes independently of the input pointer array", "[parse][errors]") {
     const std::string token = "--unknown-" + std::string(512, 'x');
     auto result = [&] {
-        const std::string_view tokens[]{token};
-        return clap::parse<Empty>(tokens);
+        const char *tokens[]{"app", token.c_str()};
+        return clap::parse<Empty>(2, tokens);
     }();
     REQUIRE_FALSE(result);
     CHECK(result.error().context.data() == token.data());
@@ -190,14 +177,4 @@ TEST_CASE("borrowed diagnostics retain bytes independently of the input view arr
     CHECK(moved.context.data() == token.data());
     CHECK(copy.to_string() == "Unknown option: " + token);
     CHECK(moved.to_string() == copy.to_string());
-}
-
-TEST_CASE("borrowed diagnostics preserve embedded nul bytes", "[parse][errors][span]") {
-    const std::string token{"--unknown\0suffix", 16};
-    const std::string_view tokens[]{token};
-    auto result = clap::parse<Empty>(tokens);
-    REQUIRE_FALSE(result);
-    CHECK(result.error().context.data() == token.data());
-    CHECK(result.error().context == token);
-    CHECK(result.error().to_string() == "Unknown option: " + token);
 }

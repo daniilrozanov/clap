@@ -12,24 +12,19 @@ struct Constants {
 } // namespace
 
 TEST_CASE("value availability precedes repetition and repetition precedes conversion", "[parse][diagnostics]") {
-    parse_test::equivalent_error<Strict>({"app", "--number", "1", "--number"}, clap::parse_errc::missing_value, 3,
-                                         "number");
-    parse_test::equivalent_error<Strict>({"app", "--number", "1", "-n"}, clap::parse_errc::missing_value, 3, "n");
-    parse_test::equivalent_error<Strict>({"app", "--number", "1", "--number", "bad"},
-                                         clap::parse_errc::repeated_argument, 3, "number");
-    parse_test::equivalent_error<Strict>({"app", "--number", "1", "--number=bad"}, clap::parse_errc::repeated_argument,
-                                         3, "number");
-    parse_test::equivalent_error<Strict>({"app", "--number", "1", "-nbad"}, clap::parse_errc::repeated_argument, 3,
-                                         "n");
+    parse_test::error<Strict>({"app", "--number", "1", "--number"}, clap::parse_errc::missing_value, 3, "number");
+    parse_test::error<Strict>({"app", "--number", "1", "-n"}, clap::parse_errc::missing_value, 3, "n");
+    parse_test::error<Strict>({"app", "--number", "1", "--number", "bad"}, clap::parse_errc::repeated_argument, 3,
+                              "number");
+    parse_test::error<Strict>({"app", "--number", "1", "--number=bad"}, clap::parse_errc::repeated_argument, 3,
+                              "number");
+    parse_test::error<Strict>({"app", "--number", "1", "-nbad"}, clap::parse_errc::repeated_argument, 3, "n");
 }
 
 TEST_CASE("constant syntax errors precede repetition rejection", "[parse][diagnostics]") {
-    parse_test::equivalent_error<Constants>({"app", "--preset", "--alias=bad"}, clap::parse_errc::unexpected_value, 2,
-                                            "alias");
-    parse_test::equivalent_error<Constants>({"app", "--preset", "--alias="}, clap::parse_errc::unexpected_value, 2,
-                                            "alias");
-    parse_test::equivalent_error<Constants>({"app", "--preset", "--alias"}, clap::parse_errc::repeated_argument, 2,
-                                            "alias");
+    parse_test::error<Constants>({"app", "--preset", "--alias=bad"}, clap::parse_errc::unexpected_value, 2, "alias");
+    parse_test::error<Constants>({"app", "--preset", "--alias="}, clap::parse_errc::unexpected_value, 2, "alias");
+    parse_test::error<Constants>({"app", "--preset", "--alias"}, clap::parse_errc::repeated_argument, 2, "alias");
 }
 
 TEST_CASE("missing requirements follow declaration order across field roles", "[parse][diagnostics]") {
@@ -41,14 +36,12 @@ TEST_CASE("missing requirements follow declaration order across field roles", "[
         std::string zulu;
         [[= clap::long_arg]] int alpha;
     };
-    parse_test::equivalent_error<NamedFirst>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt,
-                                             "zulu");
-    parse_test::equivalent_error<NamedFirst>({"app", "--zulu", "1"}, clap::parse_errc::missing_required_argument,
-                                             std::nullopt, "alpha");
-    parse_test::equivalent_error<PositionalFirst>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt,
-                                                  "zulu");
-    parse_test::equivalent_error<PositionalFirst>({"app", "data"}, clap::parse_errc::missing_required_argument,
-                                                  std::nullopt, "alpha");
+    parse_test::error<NamedFirst>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "zulu");
+    parse_test::error<NamedFirst>({"app", "--zulu", "1"}, clap::parse_errc::missing_required_argument, std::nullopt,
+                                  "alpha");
+    parse_test::error<PositionalFirst>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "zulu");
+    parse_test::error<PositionalFirst>({"app", "data"}, clap::parse_errc::missing_required_argument, std::nullopt,
+                                       "alpha");
 }
 
 TEST_CASE("missing child requirements precede missing parent requirements", "[parse][diagnostics]") {
@@ -63,10 +56,10 @@ TEST_CASE("missing child requirements precede missing parent requirements", "[pa
         [[= clap::long_arg]] int root_value;
         [[= clap::subcommand]] std::variant<Middle> command;
     };
-    parse_test::equivalent_error<Root>({"app", "middle", "leaf"}, clap::parse_errc::missing_required_argument,
-                                       std::nullopt, "leaf_value");
-    parse_test::equivalent_error<Root>({"app", "middle", "leaf", "--leaf-value", "1"},
-                                       clap::parse_errc::missing_required_argument, std::nullopt, "middle_value");
-    parse_test::equivalent_error<Root>({"app", "middle", "--middle-value", "1", "leaf", "--leaf-value", "1"},
-                                       clap::parse_errc::missing_required_argument, std::nullopt, "root_value");
+    parse_test::error<Root>({"app", "middle", "leaf"}, clap::parse_errc::missing_required_argument, std::nullopt,
+                            "leaf_value");
+    parse_test::error<Root>({"app", "middle", "leaf", "--leaf-value", "1"}, clap::parse_errc::missing_required_argument,
+                            std::nullopt, "middle_value");
+    parse_test::error<Root>({"app", "middle", "--middle-value", "1", "leaf", "--leaf-value", "1"},
+                            clap::parse_errc::missing_required_argument, std::nullopt, "root_value");
 }
