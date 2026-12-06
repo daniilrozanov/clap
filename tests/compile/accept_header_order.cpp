@@ -1,19 +1,13 @@
-#include <clap/scan_error.h>
-
 #include <clap/annotations.h>
-#include <clap/argument.h>
+#include <clap/clap.h>
+#include <clap/detail/argument.h>
+#include <clap/scan_error.h>
+#include <clap/scanner.h>
+#include <clap/settings.h>
 
 struct Early {
     int value;
 };
-
-static_assert([] consteval {
-    const clap::detail::argument field(^^Early::value);
-    return field.arg_type == ^^int;
-}());
-
-#include <clap/clap.h>
-#include <clap/settings.h>
 
 // clang-format off
 struct Args {

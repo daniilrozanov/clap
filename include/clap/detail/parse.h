@@ -2,7 +2,7 @@
 #define CLAP_DETAIL_PARSE_H
 
 #include <clap/annotations.h>
-#include <clap/argument.h>
+#include <clap/detail/argument.h>
 #include <clap/detail/conversion.h>
 #include <clap/detail/help.h>
 #include <clap/detail/input.h>

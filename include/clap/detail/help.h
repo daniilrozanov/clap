@@ -2,7 +2,7 @@
 #define CLAP_DETAIL_HELP_H
 
 #include <clap/annotations.h>
-#include <clap/argument.h>
+#include <clap/detail/argument.h>
 #include <clap/detail/schema.h>
 #include <clap/settings.h>
 

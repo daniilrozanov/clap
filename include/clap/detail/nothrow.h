@@ -1,7 +1,7 @@
 #ifndef CLAP_DETAIL_NOTHROW_H
 #define CLAP_DETAIL_NOTHROW_H
 
-#include <clap/argument.h>
+#include <clap/detail/argument.h>
 #include <clap/detail/conversion.h>
 #include <clap/detail/schema.h>
 #include <clap/settings.h>

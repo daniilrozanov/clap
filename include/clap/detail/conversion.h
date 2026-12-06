@@ -1,9 +1,10 @@
 #ifndef CLAP_DETAIL_CONVERSION_H
 #define CLAP_DETAIL_CONVERSION_H
 
-#include <clap/argument.h>
+#include <clap/detail/argument.h>
 #include <clap/detail/schema.h>
 #include <clap/scan_error.h>
+#include <clap/scanner.h>
 
 #include <charconv>
 #include <concepts>

@@ -1,4 +1,4 @@
-#include <clap/argument.h>
+#include <clap/detail/argument.h>
 
 #include <optional>
 #include <string>

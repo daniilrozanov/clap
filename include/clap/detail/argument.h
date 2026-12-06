@@ -1,8 +1,9 @@
-#ifndef CLAP_ARGUMENT_H
-#define CLAP_ARGUMENT_H
+#ifndef CLAP_DETAIL_ARGUMENT_H
+#define CLAP_DETAIL_ARGUMENT_H
 
 #include <clap/annotations.h>
 #include <clap/scan_error.h>
+#include <clap/scanner.h>
 #include <clap/settings.h>
 
 #include <algorithm>
@@ -22,9 +23,6 @@
 #include <vector>
 
 namespace clap {
-
-template <typename T>
-struct scanner;
 
 template <typename T>
 concept text_character =
