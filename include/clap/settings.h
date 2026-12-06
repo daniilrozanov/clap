@@ -61,13 +61,83 @@ struct version_text {
 
 } // namespace detail
 
-// Configure compile-time policies and built-in requests for a parse invocation's command tree.
+/**
+ * Configure compile-time parsing policies and built-in requests.
+ *
+ * Pass a constant instance as the `Settings` template argument of @ref clap::parse.
+ * Policies apply throughout the command tree.
+ * Applicable field annotations override global policies.
+ *
+ * @par Built-in names
+ * - Initialize name lists with explicit @ref clap::short_arg and @ref clap::long_arg calls.
+ *   For example, `.help_names = {clap::short_arg('H'), clap::long_arg("usage")}`.
+ * - Inferred names and constant actions are not permitted.
+ *   Names follow the corresponding annotation's spelling rules.
+ *   Names within each list must be distinct even when the request is disabled.
+ * - An enabled request requires a nonempty name list.
+ *   Its names must not collide with other active option names in its command.
+ *   Disabled requests do not reserve names.
+ * - Text and name lists are stored in static storage at compile time.
+ */
 struct settings {
+    /**
+     * Set the default repetition policy for ordinary named single values and flags.
+     *
+     * By default, the last occurrence wins.
+     * Set `clap::repeat_policy::error` to reject a second occurrence through any alias.
+     * @ref clap::on_repeat overrides this policy for one field.
+     * Collections and @ref clap::count counters retain their accumulation behavior.
+     */
     repeat_policy on_repeat = repeat_policy::last_wins;
+
+    /**
+     * Enable generated inverse long aliases for Boolean flags.
+     *
+     * Disabled by default.
+     * When enabled, generate inverse aliases as described by @ref clap::negative_names.
+     * @ref clap::negative_names overrides this policy for one field.
+     */
     bool negative_names = false;
+
+    /**
+     * Enable the built-in help request in every command.
+     *
+     * Enabled by default.
+     * Set false to disable recognition of @ref clap::settings::help_names.
+     * Recognition returns a @ref clap::help_request for the active command.
+     * Terminal-request precedence is defined by @ref clap::parse.
+     */
     bool help = true;
+
+    /**
+     * Replace the built-in help request's option names.
+     *
+     * Defaults to `-h` and `--help`.
+     * An explicit list replaces both defaults.
+     * The built-in name requirements of @ref clap::settings apply.
+     */
     detail::builtin_names help_names{short_arg('h'), long_arg("help")};
+
+    /**
+     * Supply the application's version text and enable the root version request.
+     *
+     * Disabled by default.
+     * Assigning text enables the request, including when the text is empty.
+     * For example, `.version = "app 1.2.3"`.
+     * Recognition returns the supplied text unchanged in a @ref clap::version_request.
+     * Child commands do not inherit this request.
+     * Terminal-request precedence is defined by @ref clap::parse.
+     */
     detail::version_text version{};
+
+    /**
+     * Replace the root version request's option names.
+     *
+     * Defaults to `--version` with no short alias.
+     * An explicit list replaces this default.
+     * Setting names alone does not enable the request.
+     * The built-in name requirements of @ref clap::settings apply.
+     */
     detail::builtin_names version_names{long_arg("version")};
 };
 

@@ -3,6 +3,66 @@
 
 namespace clap {
 
+/**
+ * Customize conversion of one complete textual value.
+ *
+ * @tparam T Unwrapped scalar value type.
+ *
+ * @par Specialization contract
+ * - Provide an explicit specialization for a user-defined value type.
+ *   No constructor or stream-extraction fallback is provided.
+ * - Provide a public static function with this signature:
+ *   `std::expected<T, clap::scan_error> scan(std::string_view text)`.
+ *   Declare it `noexcept` when all its operations are nonthrowing.
+ * - Interpret the complete supplied value.
+ *   Return the converted object on success.
+ *   Return an unexpected @ref clap::scan_error for ordinary input failures.
+ *   The scanner cannot consume additional tokens or select another field.
+ * - Ordinary C++ exceptions may propagate.
+ *   The function's exception specification contributes to @ref clap::nothrow_parseable.
+ * - Input text is borrowed.
+ *   A custom result may borrow it if the caller preserves its storage.
+ *   Error-message storage must satisfy @ref clap::scan_error.
+ *
+ * @par Built-in scalar types
+ * - `std::string` copies the text unchanged, including empty input.
+ * - `char` accepts exactly one byte.
+ *   It does not decode Unicode characters.
+ * - `bool` accepts `0`, `1`, `true`, `false`, `t`, and `f`.
+ *   Letters are ASCII case-insensitive.
+ *   Named Boolean flags use alias actions instead of this conversion.
+ * - `signed char`, `unsigned char`, `short`, `int`, `long`, and `long long`,
+ *   including their unsigned forms, accept decimal integers within the target range.
+ *   Signed integers accept a leading sign.
+ *   Unsigned integers reject negative input, including `-0`.
+ *   Leading zeroes do not select octal notation.
+ * - `float`, `double`, and `long double` accept decimal values with an optional sign,
+ *   decimal point, and decimal exponent.
+ *   Conversion follows `std::from_chars` for the target type.
+ *   Successful subnormals and signed zero are retained.
+ *   Out-of-range values are errors.
+ * - Enums match the exact, case-sensitive text aliases defined by @ref clap::enum_name.
+ *   Underlying integer values are not automatic text aliases.
+ *
+ * @par Built-in conversion rules
+ * - The entire value must match without whitespace trimming or system-locale dependence.
+ *   Numeric base prefixes, digit separators, hexadecimal notation, `inf`, and `nan` are not accepted.
+ * - Empty input to character, Boolean, or numeric scanners produces @ref clap::scan_error::end_of_input.
+ *   Enum scanners use their normal alias lookup for empty input.
+ * - Numeric range failures distinguish sign and overflow or underflow through @ref clap::scan_error.
+ *   Character, Boolean, numeric, and enum scanning is nonthrowing.
+ *   String scanning may allocate.
+ * - Type aliases use the scanner of their underlying C++ type.
+ *   Wide character types, UTF character types, pointers, and `std::string_view` have no built-in scanner.
+ *
+ * @par Parser integration
+ * - `std::optional<T>` and `std::vector<T>` use the scanner for `T`.
+ *   Their structural requirements are documented by @ref clap::parse.
+ * - Constant aliases, counters, command selection, and raw remainders bypass scanning.
+ * - Include `<clap/parse.h>` or `<clap/clap.h>` for built-in scanner definitions.
+ *   `<clap/scanner.h>` provides only this customization declaration.
+ *   `<clap/scan_error.h>` defines the error type.
+ */
 template <typename T>
 struct scanner;
 

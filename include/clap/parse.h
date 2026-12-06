@@ -8,14 +8,213 @@
 
 namespace clap {
 
-/** Parse program's arguments
+/**
+ * Parse command-line tokens into an argument structure or a terminal request.
  *
- * @tparam Args
- * @tparam Settings
- * @param argc Count of arguments
- * @param argv Array of arguments
- * @returns Argument structure filled with parsed values
+ * @tparam Args Root command's argument structure.
+ * @tparam Settings Compile-time policies for the command tree.
+ * See @ref clap::settings.
+ * @param argc Number of entries in `argv`, including the skipped program entry.
+ * @param argv Already separated command-line tokens.
+ * Quoting and shell expansion belong to the caller.
  *
+ * @pre `argc >= 0`.
+ * If `argc > 1`, `argv` provides readable entries through `argv[argc - 1]`.
+ * Each entry from `argv[1]` through `argv[argc - 1]` points to a null-terminated string valid during the call.
+ * For `argc <= 1`, `argv` may be null.
+ * Neither `argv[0]` nor `argv[argc]` is read.
+ *
+ * @pre `Args` and every child command satisfy the declaration, layout, name, and receiver requirements documented here.
+ * These requirements are checked at compile time.
+ *
+ * @par Argument structure
+ * - Each command is an aggregate with valid value initialization and construction from an rvalue.
+ *   User-declared constructors, bases, unions, and anonymous unions are not supported.
+ *   Copy construction and whole-structure assignment are not required.
+ * - Every instance field is public and named.
+ *   References, cv-qualified fields, bit-fields, and C-arrays are not supported.
+ *   Every instance field must have a supported receiver type and role.
+ * - Methods, static fields, and nested types do not receive tokens.
+ *   Argument annotations cannot be applied to non-argument members.
+ *   Nested command types may carry command metadata.
+ * - Known annotations must satisfy the target and conflict rules in their declarations.
+ *   Foreign annotations do not affect parsing.
+ *   Naming annotations may repeat with distinct names.
+ *   All other `clap` annotations may occur at most once on a declaration.
+ *
+ * @par Roles and declaration order
+ * - A field is positional by default.
+ *   @ref clap::description and @ref clap::value_name do not change this role.
+ *   @ref clap::short_arg and @ref clap::long_arg make it named.
+ * - @ref clap::count modifies a named field.
+ *   @ref clap::subcommand and @ref clap::remainder select special positional roles.
+ *   These three role annotations are mutually exclusive.
+ *   Selectors and remainders cannot have option aliases.
+ * - Only positional fields determine positional order.
+ *   Named fields may be interleaved in the declaration.
+ *   Required single positionals precede optional single positionals.
+ * - Each command has at most one positional tail: an ordinary vector, a subcommand selector, or a remainder.
+ *   No positional field may follow that tail.
+ *   A selector permits only required single positionals before it.
+ *   An immediate remainder permits no named fields in the same command.
+ * - There is no separate fixed limit on single positionals, named fields, or named collections.
+ *   Name uniqueness still limits the available aliases.
+ *   Child commands follow these rules independently.
+ *
+ * @par Names and alias actions
+ * - Option spellings follow @ref clap::short_arg and @ref clap::long_arg.
+ *   Matching is exact and case-sensitive.
+ *   Abbreviations are not inferred.
+ * - Short names and long names occupy separate namespaces within each command.
+ *   Each spelling must be unique even among aliases of one field.
+ *   Collision checks include inferred names, generated negative names, and enabled built-in requests.
+ *   Parent and child commands may reuse option names.
+ * - Command aliases follow @ref clap::command_name and are unique within one selector.
+ *   Enumerator aliases follow @ref clap::enum_name and are unique within one enum.
+ * - Distinct aliases of one field may have different actions.
+ *   They are not mutually exclusive by default.
+ *   @ref clap::on_repeat controls repeated occurrences across all aliases.
+ * - Alias constants must be compatible with the unwrapped value type.
+ *   Identical types are compatible.
+ *   Cross-numeric constants must be exactly representable without loss.
+ *   Boolean constants must be `bool`.
+ *   Enum constants must have the target enum type.
+ *   String constants may be string literals or compile-time text.
+ *   Collections cannot have constant actions.
+ *
+ * @par Type-derived behavior and requirements
+ * - An ordinary `T` receives one value.
+ *   Without a member initializer, it is required.
+ *   An explicit member initializer makes it optional and supplies its absent value.
+ *   Default construction alone does not make a field optional.
+ * - `std::optional<T>` permits absence.
+ *   Without a member initializer, its absent value is `std::nullopt`.
+ *   An initializer is preserved when the field is absent.
+ *   Supplied input assigns a `T`.
+ * - `std::vector<T>` permits zero or more values.
+ *   Without a member initializer, its absent value is empty.
+ *   An initializer is preserved until the first supplied element replaces its contents.
+ *   Later elements append in input order.
+ *   A named occurrence consumes one element.
+ *   A positional vector consumes all remaining positional values.
+ * - Named `bool` and `std::optional<bool>` are zero-value flags.
+ *   Their alias actions follow @ref clap::long_arg and @ref clap::short_arg.
+ *   A named `bool` without a member initializer is false when absent.
+ *   Named `std::vector<bool>` is forbidden.
+ *   Positional Boolean receivers use textual conversion through @ref clap::scanner.
+ * - `T` must support @ref clap::scanner with the documented result type.
+ *   Scalar and optional receivers must accept assignment from `T&&`.
+ *   Vector elements must support construction from `T&&` and insertion into the vector.
+ *   Nested optional, vector, and variant wrappers are not supported.
+ * - `std::variant<Commands...>` is supported only with @ref clap::subcommand.
+ *   A single `std::monostate` is permitted only as its first alternative.
+ *   Selector initialization and requiredness follow that annotation.
+ * - Strings are scalar values.
+ *   Other containers and user-defined ranges are not automatic collections.
+ *   They require an explicit scalar scanner.
+ *   Built-in formats and supported scalar types are listed in @ref clap::scanner.
+ *
+ * @par Initialization
+ * - `Args{}` is evaluated before any token is read, including help and version requests.
+ *   Member initializers execute normally.
+ *   Later assignments do not recalculate other fields' initializers.
+ * - Counters and remainders are then reset according to @ref clap::count and @ref clap::remainder.
+ *   This includes active child storage.
+ * - Selecting an already constructed command alternative reuses its instance.
+ *   Selecting another alternative value-initializes it and applies the same resets.
+ *   Variant storage alone does not count as command selection.
+ *
+ * @par Token routing in precedence order
+ * - **Pending option value:** a value-taking spelling consumes its attached text or exactly the next token.
+ *   The consumed text is not recognized as an option, command, separator, or built-in request.
+ *   Empty text is a supplied value.
+ *   No next token is a missing-value error.
+ * - **Active raw remainder:** @ref clap::remainder captures as soon as its preceding positions are filled.
+ *   Capture takes precedence over every remaining recognition rule.
+ *   An ordinary positional vector does not activate raw capture.
+ * - **Separator:** outside raw capture and option values, the first `--` is removed.
+ *   It disables option, built-in request, and subcommand recognition for the remaining invocation.
+ *   Later `--` tokens are positional data.
+ *   Positional conversion and missing-requirement checks still apply.
+ * - **Long option:** while recognition is enabled, `--name` selects an exact long alias.
+ *   `--name=value` splits at the first `=`.
+ *   Zero-value actions reject this attached-value form.
+ * - **Short group:** while recognition is enabled, `-abc` is processed left to right.
+ *   Zero-value actions continue the group.
+ *   The first value-taking alias consumes the entire remaining suffix or the next token.
+ *   `=` has no special meaning in a short suffix.
+ * - **Positional token:** a lone `-` and negative decimal numbers bypass short-group recognition.
+ *   Examples include `-10`, `-.5`, and `-1e3`.
+ *   This lexical rule does not depend on the receiver type or numeric range.
+ *   Other unclassified tokens are positional.
+ *   Unknown option names and malformed option-like tokens are errors without positional fallback.
+ *
+ * @par Positional and command routing
+ * - Ordinary positions fill left to right in declaration order.
+ *   Optional positions receive tokens before a trailing vector.
+ *   Defaults do not cause positions to be skipped.
+ *   Conversion failure never retries a token against another field.
+ * - Named options may occur before, between, or after ordinary positional values while recognition is enabled.
+ * - At a selector's position, a command alias selects the child described by @ref clap::subcommand.
+ *   An unknown command name is an error.
+ *   After selection, only the child's options and positional layout apply.
+ *   Parent option lookup does not resume.
+ * - Input with no remaining positional receiver is an unexpected-argument error.
+ *
+ * @par Actions, conversion, and repetition
+ * - Each option spelling selects the action documented by @ref clap::short_arg or @ref clap::long_arg.
+ *   @ref clap::count controls counter updates.
+ *   @ref clap::settings::negative_names controls generated Boolean aliases.
+ * - Text assignments invoke @ref clap::scanner for the unwrapped value type.
+ *   Constants, counter updates, and raw capture bypass scanning.
+ *   Assignments and counter overflow checks occur immediately in input order.
+ *   Later input cannot repair an earlier error.
+ * - @ref clap::settings::on_repeat supplies the ordinary named single-value policy.
+ *   @ref clap::on_repeat overrides it for one field.
+ *   Collection accumulation and counter actions are independent of this policy.
+ *
+ * @par Terminal requests
+ * - @ref clap::settings::help and @ref clap::settings::help_names control help recognition.
+ *   @ref clap::settings::version and @ref clap::settings::version_names control root version recognition.
+ *   These are zero-value option actions subject to the routing rules above.
+ * - A recognized request returns immediately for the active command.
+ *   Remaining tokens are ignored.
+ *   Missing requirements do not prevent the request.
+ *   Earlier input errors still take precedence.
+ * - Help uses static command names from @ref clap::command_name rather than `argv[0]`.
+ *   @ref clap::description and @ref clap::value_name affect help text only.
+ *   Runtime member defaults are not inserted into help.
+ *
+ * @par Completion and diagnostics
+ * - Parsing stops at the first input error without returning partial arguments.
+ *   Within an occurrence, syntax and value availability precede repetition checks.
+ *   Repetition checks precede conversion.
+ * - Normal completion checks missing required fields in declaration order.
+ *   A selected child is checked before its parent.
+ *   Terminal requests bypass these checks.
+ * - A scan failure produces @ref clap::parse_errc::invalid_value.
+ *   Its @ref clap::scan_error is retained in `cause`.
+ *   `reason` refers to the scanner's message.
+ *   Other input errors have an empty `cause` and static reason text.
+ * - Error indices refer to the original `argv` entries.
+ *   A separate value uses its own index.
+ *   An attached value or missing option value uses the option's index.
+ *   Missing requirements have no token index.
+ *
+ * @par Ownership and exceptions
+ * - Built-in string results own their text.
+ *   Help and version text have static lifetime.
+ *   Error context may borrow input bytes, which must remain valid and unchanged while used.
+ *   The input pointer array need not survive the call.
+ *   Custom scanner message lifetime follows @ref clap::scan_error.
+ * - Input errors are returned through @ref clap::parse_result.
+ *   Ordinary C++ exceptions from initialization, scanning, allocation, or assignment propagate.
+ *   The exception specification follows @ref clap::nothrow_parseable for the complete command tree.
+ * - Parsing does not print, exit, or modify `argv`.
+ *   Application-specific cross-field checks belong to the caller.
+ *
+ * @returns A @ref clap::parse_result containing the populated `Args`, a @ref clap::help_request,
+ * a @ref clap::version_request, or an unexpected @ref clap::parse_error.
  */
 template <typename Args, settings Settings = settings{}>
 parse_result<Args> parse(int argc, const char *const *argv) noexcept(nothrow_parseable<Args, Settings>) {

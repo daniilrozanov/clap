@@ -9,8 +9,11 @@
 
 namespace clap {
 
+/** Select how ordinary named single values and flags handle repeated occurrences. */
 enum class repeat_policy {
+    /// Apply every occurrence in input order and retain the last value.
     last_wins,
+    /// Reject a second occurrence through any alias of the same field.
     error
 };
 
