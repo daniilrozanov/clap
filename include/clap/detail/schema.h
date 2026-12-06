@@ -2,6 +2,7 @@
 #define CLAP_DETAIL_SCHEMA_H
 
 #include <clap/annotations.h>
+#include <clap/detail/annotations.h>
 #include <clap/detail/argument.h>
 #include <clap/settings.h>
 
@@ -60,7 +61,7 @@ consteval std::string inferred_name(std::meta::info declaration, annotation_kind
 consteval named_metadata read_named_metadata(std::meta::info declaration, annotation_kind name_kind) {
     named_metadata result;
     bool explicit_names = false;
-    for (const auto &a : read_annotations(declaration)) {
+    for (const auto &a : annotations{declaration}) {
         if (a.kind == annotation_kind::description) {
             result.description = a.text.view();
         } else if (a.kind == name_kind) {
@@ -74,9 +75,9 @@ consteval named_metadata read_named_metadata(std::meta::info declaration, annota
 }
 
 consteval void validate_named_metadata(std::meta::info declaration, annotation_kind name_kind) {
-    validate_annotations(declaration);
+    const annotations values{declaration};
     bool explicit_name = false, inferred = false;
-    for (const auto &a : read_annotations(declaration)) {
+    for (const auto &a : values) {
         if (a.kind != annotation_kind::description && a.kind != name_kind)
             reject("clap: annotation is not applicable to this declaration", declaration);
         if (a.kind == name_kind) {
@@ -98,8 +99,8 @@ consteval void validate_named_metadata(std::meta::info declaration, annotation_k
 
 // Validate enum/enumerator annotation targets and uniqueness of all enumerator text aliases.
 consteval void validate_enum(std::meta::info type) {
-    validate_annotations(type);
-    if (!read_annotations(type).empty())
+    const annotations type_annotations{type};
+    if (!type_annotations.empty())
         reject("clap: annotation is not applicable to an enum type", type);
     std::vector<std::string> names;
     for (auto value : std::meta::enumerators_of(type)) {
@@ -202,11 +203,11 @@ consteval void validate_schema_names(std::meta::info type, settings options, boo
 consteval void validate_schema(std::meta::info type, settings options, bool root) {
     validate_command_type(type, options);
     for (auto member : std::meta::members_of(type, std::meta::access_context::unchecked())) {
-        validate_annotations(member);
+        const annotations member_annotations{member};
         if (std::meta::is_nonstatic_data_member(member)) {
             argument::validate_member(member);
         } else {
-            for (const auto &a : read_annotations(member)) {
+            for (const auto &a : member_annotations) {
                 const bool command_metadata =
                     std::meta::is_type(member) && std::meta::is_class_type(member) &&
                     (a.kind == annotation_kind::description || a.kind == annotation_kind::command_name);

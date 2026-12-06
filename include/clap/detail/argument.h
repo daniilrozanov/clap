@@ -2,6 +2,7 @@
 #define CLAP_DETAIL_ARGUMENT_H
 
 #include <clap/annotations.h>
+#include <clap/detail/annotations.h>
 #include <clap/scan_error.h>
 #include <clap/scanner.h>
 #include <clap/settings.h>
@@ -64,51 +65,6 @@ constexpr std::string to_kebab_case(std::string_view input) {
     }
     if (!result.empty() && result.back() == '-')
         result.pop_back();
-    return result;
-}
-
-// Recognize clap annotations and normalize bare name factories; ignore foreign annotations.
-consteval std::optional<annotation> read_annotation(std::meta::info value) {
-    using namespace std::meta;
-    const auto type = remove_cvref(type_of(value));
-    if (type == ^^annotation)
-        return extract<annotation>(value);
-    if (type == remove_cvref(^^decltype(short_arg)))
-        return annotation{.kind = annotation_kind::short_name, .inferred = true};
-    if (type == remove_cvref(^^decltype(long_arg)))
-        return annotation{.kind = annotation_kind::long_name, .inferred = true};
-    if (type == remove_cvref(^^decltype(command_name)))
-        return annotation{.kind = annotation_kind::command_name, .inferred = true};
-    if (type == remove_cvref(^^decltype(enum_name)))
-        return annotation{.kind = annotation_kind::enum_name, .inferred = true};
-    return std::nullopt;
-}
-
-// Reject known factories used without their required arguments and repeated singleton markers.
-consteval void validate_annotations(std::meta::info declaration) {
-    std::array<unsigned, static_cast<std::size_t>(annotation_kind::size)> counts{};
-    for (auto reflected : std::meta::annotations_of(declaration)) {
-        const auto type = std::meta::remove_cvref(std::meta::type_of(reflected));
-        if (type == std::meta::remove_cvref(^^decltype(description)) ||
-            type == std::meta::remove_cvref(^^decltype(value_name)) ||
-            type == std::meta::remove_cvref(^^decltype(on_repeat)) ||
-            type == std::meta::remove_cvref(^^decltype(negative_names)))
-            reject("clap: annotation factory must be called", reflected);
-        if (auto value = read_annotation(reflected)) {
-            const auto kind = value->kind;
-            const bool repeatable = kind == annotation_kind::short_name || kind == annotation_kind::long_name ||
-                                    kind == annotation_kind::command_name || kind == annotation_kind::enum_name;
-            if (++counts[static_cast<std::size_t>(kind)] > 1 && !repeatable)
-                reject("clap: duplicate singleton annotation", declaration);
-        }
-    }
-}
-
-consteval std::vector<annotation> read_annotations(std::meta::info declaration) {
-    std::vector<annotation> result;
-    for (auto reflected : std::meta::annotations_of(declaration))
-        if (auto value = read_annotation(reflected))
-            result.push_back(*value);
     return result;
 }
 
@@ -308,7 +264,7 @@ private:
     // Collect field annotations without deriving their effective behavior.
     static consteval field_declaration read_field_declaration(std::meta::info m) {
         field_declaration declaration;
-        for (const auto &a : read_annotations(m)) {
+        for (const auto &a : annotations{m}) {
             switch (a.kind) {
             case annotation_kind::short_name:
             case annotation_kind::long_name:
@@ -476,7 +432,7 @@ public:
     }
 
     consteval void validate() const {
-        for (const auto &a : read_annotations(member))
+        for (const auto &a : annotations{member})
             switch (a.kind) {
             case annotation_kind::short_name:
             case annotation_kind::long_name:
