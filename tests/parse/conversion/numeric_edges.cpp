@@ -129,8 +129,7 @@ void floating_halfway() {
 }
 } // namespace
 
-// These assert the provisional unsigned rules, not a final numeric-policy decision.
-TEST_CASE("provisional unsigned plus preserves range and sign validation", "[parse][integer][provisional]") {
+TEST_CASE("unsigned plus preserves range and sign validation", "[parse][integer]") {
     unsigned_plus<unsigned char>();
     unsigned_plus<unsigned short>();
     unsigned_plus<unsigned>();

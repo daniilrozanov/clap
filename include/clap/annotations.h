@@ -315,6 +315,7 @@ inline constexpr detail::annotation subcommand{.kind = detail::annotation_kind::
  * Capture starts when the preceding positional fields are filled.
  * Every remaining token is stored unchanged.
  * Option names and `--` are stored as ordinary text.
+ * Built-in requests may remain enabled even when capture starts immediately.
  *
  * @warning Conflicts with @ref clap::short_arg, @ref clap::long_arg, @ref clap::count, @ref clap::subcommand,
  * @ref clap::on_repeat, and @ref clap::negative_names.

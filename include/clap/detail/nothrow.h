@@ -86,6 +86,7 @@ consteval bool nothrow_parse_input() {
 
 namespace clap {
 
+// TODO: Keep this exception-analysis helper internal; settle its placement without making it a public API.
 template <typename Args, settings Settings = settings{}>
 concept nothrow_parseable = detail::nothrow_parse_input<Args, Settings>();
 

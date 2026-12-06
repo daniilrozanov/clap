@@ -120,6 +120,8 @@ namespace clap {
  *   Later assignments do not recalculate other fields' initializers.
  * - Counters and remainders are then reset according to @ref clap::count and @ref clap::remainder.
  *   This includes active child storage.
+ *   A valueless selector has no child to reset.
+ *   Explicit selection can construct its requested alternative normally.
  * - Selecting an already constructed command alternative reuses its instance.
  *   Selecting another alternative value-initializes it and applies the same resets.
  *   Variant storage alone does not count as command selection.
@@ -185,6 +187,15 @@ namespace clap {
  *   @ref clap::description and @ref clap::value_name affect help text only.
  *   Runtime member defaults are not inserted into help.
  *
+ * @par Generated help
+ * - Help text is generated at compile time without evaluating member initializers.
+ *   Calling this function still performs the initialization described above.
+ * - The static layout contains Usage, Arguments, Options, and Commands sections as applicable.
+ *   It includes aliases, positional order, requiredness, value placeholders, repeatability,
+ *   enum choices, subcommands, and descriptions.
+ * - The layout does not adapt to terminal width.
+ *   No layout customization is currently implemented.
+ *
  * @par Completion and diagnostics
  * - Parsing stops at the first input error without returning partial arguments.
  *   Within an occurrence, syntax and value availability precede repetition checks.
@@ -192,26 +203,32 @@ namespace clap {
  * - Normal completion checks missing required fields in declaration order.
  *   A selected child is checked before its parent.
  *   Terminal requests bypass these checks.
- * - A scan failure produces @ref clap::parse_errc::invalid_value.
- *   Its @ref clap::scan_error is retained in `cause`.
- *   `reason` refers to the scanner's message.
- *   Other input errors have an empty `cause` and static reason text.
- * - Error indices refer to the original `argv` entries.
- *   A separate value uses its own index.
- *   An attached value or missing option value uses the option's index.
- *   Missing requirements have no token index.
+ * - Failure categories are defined by @ref clap::parse_errc.
+ *   Error indices, scanner causes, diagnostic text, and formatting follow @ref clap::parse_error.
  *
  * @par Ownership and exceptions
  * - Built-in string results own their text.
  *   Help and version text have static lifetime.
- *   Error context may borrow input bytes, which must remain valid and unchanged while used.
- *   The input pointer array need not survive the call.
- *   Custom scanner message lifetime follows @ref clap::scan_error.
+ *   Diagnostic lifetime requirements are defined by @ref clap::parse_error.
  * - Input errors are returned through @ref clap::parse_result.
  *   Ordinary C++ exceptions from initialization, scanning, allocation, or assignment propagate.
- *   The exception specification follows @ref clap::nothrow_parseable for the complete command tree.
  * - Parsing does not print, exit, or modify `argv`.
  *   Application-specific cross-field checks belong to the caller.
+ *
+ * @par Noexcept requirements
+ * - For a valid declaration, parsing is `noexcept` exactly when every required operation is nonthrowing.
+ *   This includes `Args{}`, member initializers, destruction, and construction of the result from `Args&&`.
+ * - Field operations include textual scanning, assignment, constant actions, counter updates,
+ *   collection clearing and insertion, and raw capture.
+ *   Textual conversion uses the exception specification of `clap::scanner<T>::scan`.
+ * - Every selectable child command is checked recursively.
+ *   The result does not depend on input tokens or the command selected at runtime.
+ * - Scalar and optional receivers can satisfy these requirements.
+ *   String receivers, vector receivers, and raw tails may allocate and do not satisfy them.
+ * - Help, version, and structured input errors introduce no throwing operations.
+ *   @ref clap::parse_error::to_string is a separate, potentially allocating operation.
+ * - Exception analysis is not declaration validation.
+ *   Invalid declarations remain compile-time errors in the parser's schema-validation path.
  *
  * @returns A @ref clap::parse_result containing the populated `Args`, a @ref clap::help_request,
  * a @ref clap::version_request, or an unexpected @ref clap::parse_error.

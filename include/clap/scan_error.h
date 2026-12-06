@@ -12,7 +12,8 @@ namespace clap {
  * @ref clap::parse retains it as the cause of an invalid-value error.
  *
  * @par Message lifetime
- * The message is a borrowed, null-terminated string.
+ * The default message has static lifetime.
+ * An explicit message is a borrowed, null-terminated string.
  * Construction and copying do not allocate or copy its text.
  * Its storage must remain valid and unchanged while the error or a diagnostic view uses it.
  * Static storage is sufficient but not required.
@@ -50,6 +51,17 @@ public:
      */
     constexpr scan_error(enum code code, const char *message) noexcept : error_code(code), message(message) {}
 
+    /**
+     * Store an error code with its default English diagnostic message.
+     *
+     * The message has static lifetime.
+     * No allocation occurs.
+     *
+     * @param code Failure category.
+     * @pre `code` is one of the declared enumerators.
+     */
+    constexpr explicit scan_error(enum code code) noexcept : scan_error(code, messages[code]) {}
+
     /** Return the stored failure category. */
     constexpr auto code() const noexcept -> enum code { return error_code; }
 
@@ -57,9 +69,22 @@ public:
     constexpr const char *msg() const noexcept { return message; }
 
 private:
+    // TODO: 1. Make default messages configurable and document that interface. 2. Support multiple languages.
+    static constexpr const char *messages[]{
+        "Unexpected end of input",
+        "Invalid value",
+        "Invalid literal",
+        "Invalid fill",
+        "Input is too short",
+        "Value is above the maximum",
+        "Value is below the minimum",
+        "Value magnitude is too small",
+        "Value magnitude is too small",
+    };
+
     enum code error_code;
 
-    // The caller owns the null-terminated message and keeps it alive while the error is used.
+    // Explicit messages remain caller-owned; default messages have static lifetime.
     const char *message;
 };
 

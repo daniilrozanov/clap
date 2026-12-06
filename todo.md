@@ -1,7 +1,8 @@
 # TODO
 
-`CAPABILITIES.md` describes the agreed target behavior. This file tracks
-implementation status, decisions and deferred extensions.
+API doc comments on public declarations define the agreed behavior, primarily in
+`include/clap/parse.h`, `annotations.h`, `scanner.h`, and `settings.h`. This file
+tracks implementation status, decisions and deferred extensions.
 
 ## Implemented foundation
 
@@ -9,7 +10,7 @@ implementation status, decisions and deferred extensions.
   for their text and initializer-list metadata.
 - [x] Infer field metadata and validate complete command schemas at compile time,
   including unselected alternatives, names, constants and positional layouts.
-- [x] Provide result types and both `parse` entry points: construct `Args{}` and
+- [x] Provide result types and `parse`: construct `Args{}` and
   reset counters and raw tails in active storage before reading tokens.
 - [x] Cover declaration acceptance and rejection, field metadata, initialization
   and public compile-time diagnostics with tests.
@@ -25,7 +26,7 @@ implementation status, decisions and deferred extensions.
   conversion, plus receiver-independent lexical recognition of negative numbers.
 - [x] Implement enum text conversion.
 - [x] Replace the initialization-only stub with a shared cursor and state for
-  both input overloads, preserving original input indices.
+  parsing, preserving original input indices.
 - [x] Implement fixed positional and named routing, exact aliases, short groups,
   Boolean actions, last-wins assignments and requiredness checks.
 - [x] Implement optional/default interactions, collections, enum
@@ -38,8 +39,10 @@ implementation status, decisions and deferred extensions.
 - [x] Return static version text and nonallocating structured errors with borrowed
   context and deferred `to_string()` formatting.
 - [x] Use nonthrowing `std::from_chars` floating conversion without a stream fallback.
-- [x] Expose `nothrow_parseable<Args, Settings>` and conditional `noexcept` on both
-  entry points, including recursive command and field-operation analysis.
+- [x] Provide conditional `noexcept` on `parse`, using `nothrow_parseable` as an
+  implementation detail of exception analysis, not a supported public
+  customization API. Retain coverage of recursive command and field-operation
+  analysis and the resulting exception specification.
 - [x] Enable the complete existing runtime conformance matrix for supported and rejected
   inputs, including aliases, repetition, invalid-then-valid assignments,
   option-looking values, short groups, command scopes, help/errors and
@@ -56,21 +59,20 @@ implementation status, decisions and deferred extensions.
 Resolve each item before implementing dependent behavior; unaffected work need
 not wait.
 
-- [ ] Revisit unsigned leading `+`: the current choice below is provisional;
-  the user has not made a final decision and intends to change it if needed.
-  Other lexical/kebab-case edge cases remain open.
+- [ ] Resolve remaining lexical/kebab-case edge cases before implementing
+  dependent behavior.
 - [ ] Decide when/how defaults undergo user validation with the deferred
   validator API.
 - [ ] Decide whether to expose an explicit separator-disable setting.
-- [ ] Define any future compile-time help layout customization; no runtime
-  formatter or dynamic-default display API is currently approved.
+- [ ] Define any future compile-time help layout customization; dynamic-default
+  display remains unapproved.
 - [ ] Revisit command-level policy overrides only if needed; the initial
   hierarchy is global settings plus fields.
 
 ## Parser decisions (2026-12-01)
 
-- Unsigned integers currently accept leading `+`; negative signs, including
-  `-0`, remain invalid. This numeric choice is provisional.
+- Unsigned integers accept leading `+`; negative signs, including `-0`, remain
+  invalid. This is the agreed permanent numeric behavior.
 - Floating-point conversion follows `std::from_chars` for the receiving type:
   preserve successful results, including subnormals and signed zero, and report
   any out-of-range result (overflow or underflow) as invalid input.
@@ -92,7 +94,7 @@ not wait.
 - The full runtime conformance matrix was enabled without changing existing test
   sources or assertions. The subsequent coverage review added 13 permanent test cases
   (127 inputs) for implementation decisions and edge interactions.
-  `tests/parse/coverage.md` now records all 894 passing runtime inputs.
+  `tests/parse/README.md` describes the parser test layout.
 - Verification in the Nix GCC 16.2 development shell: the full build and all
   400 CTest tests pass, with no disabled tests. Parser headers pass standalone
   inclusion with warnings treated as errors and the formatting check.
@@ -105,10 +107,11 @@ not wait.
 - Built-in/string/enum scanners retain existing formats and enum aliases;
   optional/vector remain structural wrappers and custom ranges remain scalar.
   Constants, counters and raw capture bypass scanners.
-- Declare `scanner` in `argument.h`, retain definitions in
+- Declare `scanner` in the existing public `include/clap/scanner.h`, retain definitions in
   `detail/conversion.h` through `parse.h`/`clap.h`, and put `scan_error` in
-  `scan_error.h`; do not introduce `scanner.h`.
-- `scan_error` borrows caller-owned null-terminated message storage without
+  `scan_error.h`.
+- `scan_error(code)` supplies a default static message. The custom-message
+  overload borrows caller-owned null-terminated message storage without
   allocation or copying; it need not have static lifetime. Preserve that storage
   while the error or its diagnostic views are used.
 - Scanners return ordinary input failures through `expected`; allocation and
@@ -116,8 +119,10 @@ not wait.
   `parse_errc::invalid_value`, its original context/index, and an optional cause;
   `to_string()` uses the cause's message through `reason`. Non-scan causes are null.
 - Validate declarations only through the `parse_input` schema path.
-  `nothrow_parseable` is for valid schemas and checks scanner `noexcept` and
-  other parsing operations without schema validation.
+  `nothrow_parseable` is an implementation detail of parse exception analysis,
+  not a supported public customization API. For valid schemas it checks scanner
+  `noexcept` and other parsing operations without schema validation; retain
+  coverage of these exception-analysis boundaries.
 - This contract does not approve user validators or the earlier `converter<T>`,
   `convert_with`, or `validate` proposals. Verification counts above are unchanged;
   they do not establish scanner-refactor verification.
@@ -126,6 +131,9 @@ not wait.
 
 These are outside the initial feature set, not authorization to implement them.
 
+- [ ] Implement the planned `clap::make_help_string<Args>(settings)` API declared
+  in public `include/clap/help.h`, reusing the existing detail helpers.
+  Implementation remains deferred.
 - [ ] Revisit multi-value occurrences, fixed groups (`--point 10 20`) and comma
   splitting.
 - [ ] Revisit structural containers beyond `vector` and custom integer-like counters.

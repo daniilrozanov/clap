@@ -1,6 +1,7 @@
 #include <clap/annotations.h>
 #include <clap/clap.h>
 #include <clap/detail/argument.h>
+#include <clap/help.h>
 #include <clap/scan_error.h>
 #include <clap/scanner.h>
 #include <clap/settings.h>

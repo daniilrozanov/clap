@@ -27,40 +27,110 @@
 
 namespace clap {
 
-// Represent a terminal help outcome whose generated text has static lifetime.
+/**
+ * Report a terminal help request for the active command.
+ *
+ * This is a successful control outcome of @ref clap::parse.
+ * It does not contain partially populated arguments.
+ */
 struct help_request {
+    /// Generated help text with static lifetime.
     std::string_view text;
 };
 
-// Represent a terminal version outcome whose configured text has static lifetime.
+/** Report a successful terminal request for the configured root version text. */
 struct version_request {
+    /// Application-supplied version text with static lifetime.
     std::string_view text;
 };
 
+/** Classify the first command-line input error reported by @ref clap::parse. */
 enum class parse_errc {
+    /// A long option, short option, or short-group member is not recognized.
     unknown_option,
+    /// A value-taking option has neither an attached value nor a following token.
     missing_value,
+    /// A zero-value option or built-in request received an attached long-option value.
     unexpected_value,
+    /// Textual conversion failed or a counter overflowed.
     invalid_value,
+    /// A named single value or flag occurred again under the rejecting repetition policy.
     repeated_argument,
+    /// A token has no positional receiver, or command selection was attempted after `--`.
     unexpected_argument,
+    /// A token at the command selector does not match a command alias.
     unknown_command,
+    /// Normal completion found a required ordinary field with no occurrence.
     missing_required_argument,
+    /// Normal completion found a required selector with no command selected.
     missing_command,
 };
 
+/**
+ * Describe a command-line input failure without allocating diagnostic text.
+ *
+ * Construction and copying of this metadata do not allocate or throw.
+ * Formatting is deferred to @ref clap::parse_error::to_string.
+ *
+ * @par Lifetime
+ * - Schema context and built-in reason text have static lifetime.
+ * - Token context borrows input bytes.
+ *   Those bytes must remain valid and unchanged while the context is used.
+ *   The input pointer array need not remain alive.
+ * - A scanner's explicit message follows @ref clap::scan_error lifetime requirements.
+ *   Both `cause` and `reason` may refer to that storage.
+ */
 struct parse_error {
+    /// Failure category.
     parse_errc code;
+
+    /**
+     * Index of the responsible token in the original `argv` array.
+     *
+     * A separate value uses its own index.
+     * An attached value or missing option value uses the option's index.
+     * Missing requirements use `std::nullopt`.
+     */
     std::optional<std::size_t> argument_index;
+
+    /**
+     * Human-readable reason without the context suffix.
+     *
+     * Scan failures refer to `cause->msg()`.
+     * Other input errors use static text.
+     */
     std::string_view reason;
-    // Schema context has static lifetime; token context borrows the input bytes.
+
+    /// Static schema text or borrowed input bytes identifying the error context.
     std::string_view context;
 
+    /**
+     * Original scanner failure, when textual conversion failed.
+     *
+     * Present only with @ref clap::parse_errc::invalid_value.
+     * Counter overflow and all non-scan errors leave this empty.
+     */
     std::optional<scan_error> cause{};
 
+    /**
+     * Format an owned diagnostic string.
+     *
+     * Preserves all reason and context bytes, including embedded nulls.
+     * Allocation failures propagate as ordinary C++ exceptions.
+     *
+     * @returns `reason + ": " + context`.
+     */
     std::string to_string() const { return std::string(reason) + ": " + std::string(context); }
 };
 
+/**
+ * Hold parsed arguments, a successful terminal request, or an input error.
+ *
+ * The type does not depend on which built-in requests are enabled.
+ * An error contains no partial `Args`.
+ *
+ * @tparam Args Root command's argument structure.
+ */
 template <typename Args>
 using parse_result = std::expected<std::variant<Args, help_request, version_request>, parse_error>;
 

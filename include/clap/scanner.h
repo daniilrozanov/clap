@@ -19,7 +19,7 @@ namespace clap {
  *   Return an unexpected @ref clap::scan_error for ordinary input failures.
  *   The scanner cannot consume additional tokens or select another field.
  * - Ordinary C++ exceptions may propagate.
- *   The function's exception specification contributes to @ref clap::nothrow_parseable.
+ *   The function's exception specification contributes to the noexcept requirements of @ref clap::parse.
  * - Input text is borrowed.
  *   A custom result may borrow it if the caller preserves its storage.
  *   Error-message storage must satisfy @ref clap::scan_error.
@@ -34,6 +34,7 @@ namespace clap {
  * - `signed char`, `unsigned char`, `short`, `int`, `long`, and `long long`,
  *   including their unsigned forms, accept decimal integers within the target range.
  *   Signed integers accept a leading sign.
+ *   Unsigned integers accept a leading `+`.
  *   Unsigned integers reject negative input, including `-0`.
  *   Leading zeroes do not select octal notation.
  * - `float`, `double`, and `long double` accept decimal values with an optional sign,
@@ -49,6 +50,8 @@ namespace clap {
  *   Numeric base prefixes, digit separators, hexadecimal notation, `inf`, and `nan` are not accepted.
  * - Empty input to character, Boolean, or numeric scanners produces @ref clap::scan_error::end_of_input.
  *   Enum scanners use their normal alias lookup for empty input.
+ * - Malformed values use the default `"Invalid value"` message.
+ *   A nonempty character value wider than one byte uses `"Expected exactly one byte"` instead.
  * - Numeric range failures distinguish sign and overflow or underflow through @ref clap::scan_error.
  *   Character, Boolean, numeric, and enum scanning is nonthrowing.
  *   String scanning may allocate.

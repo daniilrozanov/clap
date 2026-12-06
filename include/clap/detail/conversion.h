@@ -93,7 +93,7 @@ template <>
 struct scanner<char> {
     static std::expected<char, scan_error> scan(std::string_view text) noexcept {
         if (text.empty())
-            return std::unexpected(scan_error{scan_error::end_of_input, "Unexpected end of input"});
+            return std::unexpected(scan_error{scan_error::end_of_input});
         if (text.size() == 1)
             return text.front();
         return std::unexpected(scan_error{scan_error::invalid_scanned_value, "Expected exactly one byte"});
@@ -104,12 +104,12 @@ template <>
 struct scanner<bool> {
     static std::expected<bool, scan_error> scan(std::string_view text) noexcept {
         if (text.empty())
-            return std::unexpected(scan_error{scan_error::end_of_input, "Unexpected end of input"});
+            return std::unexpected(scan_error{scan_error::end_of_input});
         if (text == "1" || detail::ascii_equal_folded(text, "true") || detail::ascii_equal_folded(text, "t"))
             return true;
         if (text == "0" || detail::ascii_equal_folded(text, "false") || detail::ascii_equal_folded(text, "f"))
             return false;
-        return std::unexpected(scan_error{scan_error::invalid_scanned_value, "Invalid value"});
+        return std::unexpected(scan_error{scan_error::invalid_scanned_value});
     }
 };
 
@@ -121,21 +121,20 @@ template <typename T>
 struct scanner<T> {
     static std::expected<T, scan_error> scan(std::string_view text) noexcept {
         if (text.empty())
-            return std::unexpected(scan_error{scan_error::end_of_input, "Unexpected end of input"});
+            return std::unexpected(scan_error{scan_error::end_of_input});
         if (text.front() == '+') {
             text.remove_prefix(1);
             if (text.empty() || !detail::is_digit(text.front()))
-                return std::unexpected(scan_error{scan_error::invalid_scanned_value, "Invalid value"});
+                return std::unexpected(scan_error{scan_error::invalid_scanned_value});
         }
         T value{};
         const auto result = std::from_chars(text.data(), text.data() + text.size(), value, 10);
         if (result.ec == std::errc{} && result.ptr == text.data() + text.size())
             return value;
         if (result.ec == std::errc::result_out_of_range && result.ptr == text.data() + text.size())
-            return std::unexpected(text.front() == '-'
-                                       ? scan_error{scan_error::value_negative_overflow, "Value is below the minimum"}
-                                       : scan_error{scan_error::value_positive_overflow, "Value is above the maximum"});
-        return std::unexpected(scan_error{scan_error::invalid_scanned_value, "Invalid value"});
+            return std::unexpected(scan_error{text.front() == '-' ? scan_error::value_negative_overflow
+                                                                  : scan_error::value_positive_overflow});
+        return std::unexpected(scan_error{scan_error::invalid_scanned_value});
     }
 };
 
@@ -144,9 +143,9 @@ template <typename T>
 struct scanner<T> {
     static std::expected<T, scan_error> scan(std::string_view text) noexcept {
         if (text.empty())
-            return std::unexpected(scan_error{scan_error::end_of_input, "Unexpected end of input"});
+            return std::unexpected(scan_error{scan_error::end_of_input});
         if (!detail::decimal_number(text))
-            return std::unexpected(scan_error{scan_error::invalid_scanned_value, "Invalid value"});
+            return std::unexpected(scan_error{scan_error::invalid_scanned_value});
         // from_chars does not accept a leading plus, unlike the CLI decimal grammar.
         if (text.front() == '+')
             text.remove_prefix(1);
@@ -180,11 +179,9 @@ struct scanner<T> {
                                    : negative_exponent && exponent > integer_digits - first_digit - 1;
         if (underflow)
             return std::unexpected(
-                negative ? scan_error{scan_error::value_negative_underflow, "Value magnitude is too small"}
-                         : scan_error{scan_error::value_positive_underflow, "Value magnitude is too small"});
-        return std::unexpected(negative
-                                   ? scan_error{scan_error::value_negative_overflow, "Value is below the minimum"}
-                                   : scan_error{scan_error::value_positive_overflow, "Value is above the maximum"});
+                scan_error{negative ? scan_error::value_negative_underflow : scan_error::value_positive_underflow});
+        return std::unexpected(
+            scan_error{negative ? scan_error::value_negative_overflow : scan_error::value_positive_overflow});
     }
 };
 
@@ -196,7 +193,7 @@ struct scanner<T> {
         for (const auto &entry : entries)
             if (text == entry.name.view())
                 return entry.value;
-        return std::unexpected(scan_error{scan_error::invalid_scanned_value, "Invalid value"});
+        return std::unexpected(scan_error{scan_error::invalid_scanned_value});
     }
 };
 

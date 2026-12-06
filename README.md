@@ -5,22 +5,23 @@ API and no runtime dependencies. Development and builds use Nix; see
 [BUILD.md](BUILD.md).
 
 > **Implementation status:** the initial parser feature set is implemented.
-> Both `parse` overloads support built-in conversion (including enums),
+> `parse` supports built-in conversion (including enums),
 > optional values, collections, constant actions,
 > counters, repetition policies, nested commands, separators and raw capture.
 > Help is generated at compile time using canonical command paths; help/version
 > requests and errors are processed in input order with original token indices.
 > User-defined values use explicit `scanner<T>` specializations; validators remain
-> deferred. Unsigned `+` remains provisional (see [todo.md](todo.md)).
+> deferred. Unsigned integers accept leading `+`.
 > Floating-point range handling
 > follows `std::from_chars`, including errors for out-of-range underflow.
 
-`<clap/clap.h>` remains the umbrella header. Annotations, compile-time settings,
-and field metadata can also be included separately through `<clap/annotations.h>`,
-`<clap/settings.h>`, and `<clap/argument.h>`. Parsing and result types are available
-through `<clap/parse.h>`, including the `clap::scanner<T>` customization interface.
-Scan errors are also available separately through `<clap/scan_error.h>`.
-Field metadata remains in `clap::detail`.
+`<clap/clap.h>` remains the umbrella header. Annotations and compile-time settings
+can also be included separately through `<clap/annotations.h>` and
+`<clap/settings.h>`. `<clap/scanner.h>` forward-declares the `clap::scanner<T>`
+customization template; its built-in specializations, parsing, and result types
+are available through `<clap/parse.h>`. Scan errors are also available separately
+through `<clap/scan_error.h>`. Internal field metadata remains in `clap::detail`,
+in `<clap/detail/argument.h>`.
 
 ## Capabilities
 
@@ -56,8 +57,11 @@ The initial API deliberately excludes:
   splitting, and separate raw forwarding triggered by `--`.
 - Automatic cross-field dependencies or mutual-exclusion checks.
 
-See [CAPABILITIES.md](CAPABILITIES.md) for the full behavior and declaration
-restrictions, and [todo.md](todo.md) for remaining work and decisions. In particular, the proposed
+See the API doc comments in [parse.h](include/clap/parse.h),
+[annotations.h](include/clap/annotations.h), [scanner.h](include/clap/scanner.h),
+[settings.h](include/clap/settings.h), and the other public API declarations for
+behavior and declaration restrictions, and [todo.md](todo.md) for remaining work
+and decisions. In particular, the proposed
 `converter<T>`, `convert_with`, and `validate` interfaces are **not approved API**.
 
 ## Usage
@@ -375,7 +379,7 @@ Examples of errors:
 - `app 0 0x10 true , 0`: hexadecimal is not a built-in numeric format.
 
 Values must be consumed completely, without trimming or locale dependence.
-Leading zeroes are decimal. Unsigned receivers reject negative signs, including
+Leading zeroes are decimal. Unsigned receivers accept leading `+` and reject negative signs, including
 `-0`. UTF-8 multibyte characters do not fit `char`; use a string for such text.
 
 ### Custom value scanners
@@ -419,8 +423,9 @@ in `cause`; `to_string()` returns `"Octet exceeds 255: level"`.
 Ordinary input failures use `std::expected`, not exceptions. String scanning may
 allocate; ordinary allocation exceptions still propagate.
 
-`scan_error` has a `constexpr noexcept` constructor taking a code and a
-null-terminated `const char*`, with `code()` and `msg()` accessors. It borrows the
+`scan_error` has `constexpr noexcept` constructors taking a code alone, using a
+default static message, or a code and a custom null-terminated `const char*`,
+with `code()` and `msg()` accessors. The custom-message overload borrows the
 message without allocating or copying. The caller must keep its storage valid
 while the error or its diagnostic views are used; static lifetime is not required.
 The example uses a string literal for convenience.
@@ -807,22 +812,21 @@ Initializers execute even for overridden fields, help, version, or erroneous
 input. Counter/raw-tail values are reset after C++ initialization, so ignoring
 their values does not suppress initializer side effects.
 
-`parse` is conditionally `noexcept`, according to the public concept
-`clap::nothrow_parseable<Args, Settings>` (`Settings` defaults to `clap::settings{}`).
-For a valid schema, this checks initialization and destruction, result transfer,
+`parse` is conditionally `noexcept`. Its exception analysis uses
+`nothrow_parseable` as an implementation detail, not a supported public
+customization API. For a valid schema, the analysis checks initialization and destruction, result transfer,
 `noexcept(scanner<T>::scan(...))`, assignment, collection operations and every
-selectable child. The concept does not validate declarations and is only for valid
+selectable child. This analysis does not validate declarations and is only for valid
 schemas; declaration validation occurs in the `parse_input` schema path when parsing.
 
 ```cpp
 struct Count {
     [[=clap::long_arg]] int count = 0;
 };
-static_assert(clap::nothrow_parseable<Count>);
 static_assert(noexcept(clap::parse<Count>(0, nullptr)));
 ```
 
-Nonallocating scalar and optional receivers can satisfy the concept; strings,
+Nonallocating scalar and optional receivers can permit nonthrowing parsing; strings,
 vectors and raw tails cannot. A throwing initializer also prevents `noexcept`,
 even for a primitive field or an unselected child command. For potentially
 throwing schemas, exceptions propagate rather than being relabeled as CLI
