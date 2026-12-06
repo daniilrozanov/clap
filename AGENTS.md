@@ -4,8 +4,10 @@
 # Rules
 
 - Never skip, disable, or weaken a failing test — no continue-on-error, no expected-failure markers, no retries around flakiness. Fix the root cause. A failure on your branch is yours to fix now, even if it looks pre-existing (main is green), and never deferred to a follow-up PR.
-- Follow [CAPABILITIES.md](CAPABILITIES.md) for target behavior; check applicable
-  rules and exceptions before editing, and ask before relying on an open decision.
+- API doc comments on public declarations define agreed behavior, primarily in
+  `include/clap/parse.h`, `annotations.h`, `scanner.h`, and `settings.h`.
+  Check applicable rules and exceptions and [todo.md](todo.md) open decisions
+  before editing, and ask before relying on an open decision.
 - Public headers must be self-contained: include what you use; no `using namespace` at header scope.
 - Public API changes require header updates and tests; untested public headers are bugs.
   For changed behavior, check declaration validity, inferred metadata, token routing,
@@ -18,7 +20,7 @@
 - Treat `build/`, `vendor/`, and any `*.generated.*` file as read-only.
 - The development build (`build`) always uses `-Wall -Wextra -Wpedantic`; `-Werror` is opt-in via `CLAP_WERROR=ON` (currently blocked by a warning in `clap.h`). Fix warnings; silence them only with an accompanying comment.
 - Prefer `std::` and existing helpers from `clap/detail/` over new dependencies. A new dependency requires updating `README.md` and `flake.nix`.
-- Format with `clang-format -i` (config: `.clang-format`), limiting changes to the lines you touch.
+- Always format with `clang-format`. Never format by yourself (manually). Run formatter only as a last step, after all other code changes are done.
 - The version is set in `CMakeLists.txt` (`project(clap VERSION ...)`); change it only when asked.
 
 # Validation ownership
@@ -56,7 +58,7 @@ This project is distributed and developed using nix flakes. All dependencies, in
 
 # Workflow
 
-- Understand and design yourself. Read the code in order and think in this conversation. Use a subagent for a narrow factual lookup — one or two at most — and keep judgments and design in this conversation. Mechanical batches (migrations, scans, multi-dimension review, the docs sync) go to subagents whose prompt fixes the spec and the acceptance criteria.
+- Understand and design yourself. Read the code in order and think in this conversation. Use a subagent for a narrow factual lookup — one or two at most — and keep judgments and design in this conversation. Mechanical batches (migrations, scans, multi-dimension review, the docs sync) go to subagents whose prompt fixes the spec and the acceptance criteria. Set subagent's reasonong level lower than yours depending on task's complexity - Medium or Lower.
 - Optimize the real scenario. First ask when the code actually runs and what the user experiences.
 - Stay in scope. Report a problem outside the task.
 - Refactoring means improving the abstraction; treat moving code as a separate change. Understand what design problem the refactor solves before touching anything.

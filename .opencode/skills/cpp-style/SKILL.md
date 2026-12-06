@@ -75,6 +75,10 @@ ghosts.
   and return early on the error, keeping the success path flat rather than
   forcing an `else` through an init-statement.
 
+## Declarations
+
+- Never declare arrays inside range based for loop. Declare it before loop.
+
 ## Naming Conventions
 
 - **Variables, member fields, function names, class names**: `snake_case`. Class member fields use the bare name: `field`, rather than `field_` or `m_field`.
