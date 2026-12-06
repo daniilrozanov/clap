@@ -20,8 +20,6 @@ struct Args {
 
 static_assert(clap::countable_type<unsigned>);
 static_assert(clap::text_character<char>);
-static_assert(clap::detail::constant_compatible<unsigned, 0>);
-static_assert(!clap::detail::constant_compatible<unsigned, -1>);
 static_assert([] consteval {
     constexpr clap::settings options{.negative_names = true};
     using Argument = clap::detail::argument;

@@ -88,12 +88,10 @@ clap_add_test(compile_argument compile/accept_argument.cpp COMPILE_ONLY)
 clap_add_test(compile_nothrow compile/accept_nothrow.cpp COMPILE_ONLY)
 clap_add_test(compile_header_order compile/accept_header_order.cpp COMPILE_ONLY)
 clap_add_test(compile_api compile/accept_api.cpp COMPILE_ONLY)
+clap_add_test(compile_accept_constant compile/accept_constant.cpp COMPILE_ONLY)
+clap_add_test(compile_accept_constant_2 compile/accept_constant_2.cpp COMPILE_ONLY)
 clap_add_test(compile_fail_counter compile/fail_counter.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: invalid counter")
-clap_add_test(compile_fail_constant compile/fail_constant.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: incompatible constant")
-clap_add_test(compile_fail_constant_2 compile/fail_constant_2.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: incompatible constant")
 clap_add_test(compile_fail_duplicate compile/fail_duplicate.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
 clap_add_test(compile_fail_duplicate_2 compile/fail_duplicate_2.cpp COMPILE_ONLY

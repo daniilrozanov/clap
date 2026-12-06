@@ -118,30 +118,30 @@ TEST_CASE("aliases retain individual actions and optional element types", "[sche
     CHECK(labels);
 }
 
-TEST_CASE("constant compatibility is checked without textual conversion", "[schema][constant]") {
+TEST_CASE("constant compatibility follows copy-initialization", "[schema][constant]") {
     CHECK(schema_accepts<ConstantField<unsigned, 0>>());
-    CHECK_FALSE(schema_accepts<ConstantField<unsigned, -1>>());
-    CHECK_FALSE(schema_accepts<ConstantField<int, 1.5>>());
+    CHECK(schema_accepts<ConstantField<unsigned, -1>>());
+    CHECK(schema_accepts<ConstantField<int, 1.5>>());
     CHECK(schema_accepts<ConstantField<int, 1.0>>());
     CHECK(schema_accepts<ConstantField<double, 3>>());
-    CHECK_FALSE(schema_accepts<ConstantField<float, 3.14>>());
+    CHECK(schema_accepts<ConstantField<float, 3.14>>());
     CHECK(schema_accepts<ConstantField<float, 3.14f>>());
     CHECK(schema_accepts<ConstantField<bool, false>>());
-    CHECK_FALSE(schema_accepts<ConstantField<bool, 0>>());
+    CHECK(schema_accepts<ConstantField<bool, 0>>());
     CHECK(schema_accepts<ConstantField<Format, Format::Json>>());
     CHECK_FALSE(schema_accepts<ConstantField<Format, 1>>());
     CHECK_FALSE(schema_accepts<ConstantField<std::vector<int>, 1>>());
     CHECK(schema_accepts<ConstantField<signed char, -128>>());
-    CHECK_FALSE(schema_accepts<ConstantField<signed char, -129>>());
+    CHECK(schema_accepts<ConstantField<signed char, -129>>());
     CHECK(schema_accepts<ConstantField<unsigned char, 255>>());
-    CHECK_FALSE(schema_accepts<ConstantField<unsigned char, 256>>());
+    CHECK(schema_accepts<ConstantField<unsigned char, 256>>());
     CHECK(schema_accepts<ConstantField<double, 9007199254740992ULL>>());
-    CHECK_FALSE(schema_accepts<ConstantField<double, 9007199254740993ULL>>());
-    CHECK_FALSE(schema_accepts<ConstantField<long long, 9223372036854775808.0>>());
+    CHECK(schema_accepts<ConstantField<double, 9007199254740993ULL>>());
+    CHECK(schema_accepts<ConstantField<long long, 9223372036854775808.0>>());
     CHECK(schema_accepts<ConstantField<long long, -9223372036854775808.0>>());
-    CHECK_FALSE(schema_accepts<ConstantField<unsigned long long, 18446744073709551616.0>>());
-    CHECK_FALSE(schema_accepts<ConstantField<unsigned, -0.5>>());
-    CHECK_FALSE(schema_accepts<ConstantField<float, std::numeric_limits<double>::max()>>());
+    CHECK(schema_accepts<ConstantField<unsigned long long, 18446744073709551616.0>>());
+    CHECK(schema_accepts<ConstantField<unsigned, -0.5>>());
+    CHECK(schema_accepts<ConstantField<float, std::numeric_limits<double>::max()>>());
 }
 
 TEST_CASE("annotation multiplicity and applicability are declaration errors", "[schema]") {

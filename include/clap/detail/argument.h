@@ -11,9 +11,7 @@
 #include <array>
 #include <concepts>
 #include <cstddef>
-#include <cstdint>
 #include <expected>
-#include <limits>
 #include <meta>
 #include <optional>
 #include <string>
@@ -131,64 +129,6 @@ inline constexpr bool receiver_supported =
          ? std::is_move_constructible_v<typename receiver_traits<T>::element>
          : std::is_assignable_v<std::add_lvalue_reference_t<T>,
                                 std::add_rvalue_reference_t<typename receiver_traits<T>::element>>);
-
-// Compute an exact power-of-two bound for integral range checks.
-consteval long double power_of_two(int exponent) {
-    long double result = 1;
-    while (exponent--)
-        result *= 2;
-    return result;
-}
-
-// Check the half-open integer range before casting, without rounding an integer maximum to Float.
-// This checks range only; callers separately verify that no fractional value is lost.
-template <typename Integer, std::floating_point Float>
-consteval bool float_fits_integer(Float value) {
-    const long double limit = power_of_two(std::numeric_limits<Integer>::digits);
-    const long double number = static_cast<long double>(value);
-    const long double lower = std::is_signed_v<Integer> ? -limit : 0;
-    return number >= lower && number < limit;
-}
-
-// Require exact typed, enum, text or numeric compatibility for a concrete constant value.
-template <typename Target, typename Source>
-consteval bool compatible_constant(Source value) {
-    if constexpr (std::same_as<Target, Source>)
-        return true;
-    else if constexpr (std::same_as<Target, std::string>)
-        return std::same_as<Source, static_text>;
-    else if constexpr (std::same_as<Target, bool> || std::is_enum_v<Target>)
-        return false;
-    else if constexpr (!std::is_arithmetic_v<Target> || !std::is_arithmetic_v<Source>)
-        return false;
-    else if constexpr (std::integral<Target> && std::integral<Source>) {
-        if constexpr (std::is_signed_v<Source>) {
-            if (value < 0) {
-                if constexpr (!std::is_signed_v<Target>)
-                    return false;
-                else
-                    return static_cast<std::intmax_t>(value) >=
-                           static_cast<std::intmax_t>(std::numeric_limits<Target>::lowest());
-            }
-        }
-        return static_cast<std::uintmax_t>(value) <= static_cast<std::uintmax_t>(std::numeric_limits<Target>::max());
-    } else if constexpr (std::integral<Target>) {
-        return float_fits_integer<Target>(value) && static_cast<Source>(static_cast<Target>(value)) == value;
-    } else {
-        const auto wide = static_cast<long double>(value);
-        if (!(wide >= static_cast<long double>(std::numeric_limits<Target>::lowest()) &&
-              wide <= static_cast<long double>(std::numeric_limits<Target>::max())))
-            return false;
-        const Target converted = static_cast<Target>(value);
-        if constexpr (std::integral<Source>)
-            return float_fits_integer<Source>(converted) && static_cast<Source>(converted) == value;
-        else
-            return static_cast<Source>(converted) == value;
-    }
-}
-
-template <typename Target, auto Value>
-inline constexpr bool constant_compatible = compatible_constant<Target>(Value);
 
 // Describe one reflected field's role, aliases, actions and effective parsing policies.
 struct argument {
@@ -377,8 +317,10 @@ private:
                 continue;
             if (shape == receiver_shape::collection)
                 reject("clap: constants cannot target collections", member);
-            if (!std::meta::extract<bool>(std::meta::substitute(^^constant_compatible, std::array{
-                                                                                           arg_type, name.constant})))
+            // Constants must be implicitly convertible to the value type, as in copy-initialization.
+            if (!std::meta::extract<bool>(
+                    std::meta::substitute(^^std::convertible_to, std::array{
+                                                                     std::meta::type_of(name.constant), arg_type})))
                 reject("clap: incompatible constant", member);
         }
     }

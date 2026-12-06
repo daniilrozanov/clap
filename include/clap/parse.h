@@ -74,12 +74,10 @@ namespace clap {
  * - Distinct aliases of one field may have different actions.
  *   They are not mutually exclusive by default.
  *   @ref clap::on_repeat controls repeated occurrences across all aliases.
- * - Alias constants must be compatible with the unwrapped value type.
- *   Identical types are compatible.
- *   Cross-numeric constants must be exactly representable without loss.
- *   Boolean constants must be `bool`.
- *   Enum constants must have the target enum type.
- *   String constants may be string literals or compile-time text.
+ * - Alias constants follow C++ copy-initialization of the unwrapped value type.
+ *   The constant is accepted when `T value = constant;` is valid, equivalently
+ *   when `std::convertible_to<decltype(constant), T>` is satisfied.
+ *   Ordinary implicit conversions apply, including narrowing numeric conversions.
  *   Collections cannot have constant actions.
  *
  * @par Type-derived behavior and requirements

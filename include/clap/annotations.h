@@ -4,6 +4,7 @@
 #include <concepts>
 #include <cstddef>
 #include <meta>
+#include <string>
 #include <string_view>
 #include <type_traits>
 
@@ -31,6 +32,9 @@ struct static_text {
     consteval static_text(std::string_view value) : data(std::define_static_string(value)), size(value.size()) {}
 
     constexpr std::string_view view() const { return data ? std::string_view{data, size} : ""; }
+
+    // Allow copy-initialization of std::string while preserving embedded nulls.
+    constexpr operator std::string() const { return std::string(view()); }
 };
 
 enum class annotation_kind {
@@ -168,7 +172,7 @@ consteval void reject(std::string_view message, std::meta::info where) { throw s
  * With @ref clap::count, it increments the field instead.
  * A constant argument overrides these actions for this name.
  * Flags, increments, and constant assignments take no input value.
- * The constant must be compatible with the field's value type.
+ * The constant must be implicitly convertible to the field's value type.
  *
  * @par Names
  * Names are case-sensitive ASCII letters.
@@ -196,7 +200,7 @@ inline constexpr detail::name_factory<detail::annotation_kind::short_name> short
  * With @ref clap::count, it increments the field instead.
  * A constant argument overrides these actions for this name.
  * Flags, increments, and constant assignments take no input value.
- * The constant must be compatible with the field's value type.
+ * The constant must be implicitly convertible to the field's value type.
  *
  * @par Names
  * Names are case-sensitive.

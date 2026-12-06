@@ -342,10 +342,14 @@ long name: `VeryVerbose` becomes `very-verbose`. Explicit `enum_name` annotation
 replace the inferred name; a bare `enum_name` includes it as an alias. Enum
 constants in `long_arg` are C++ values, independent of these text aliases.
 
-Constant compatibility is checked at compile time. For example, integer `3`
-fits `unsigned`, while `-1` does not. `bool` requires `true`/`false`, enums
-require their own enum type, and `"Json"` is not converted to `Format::Json`
-inside an annotation. Numeric conversions cannot silently lose precision.
+Constant compatibility is checked at compile time and follows C++ copy-initialization:
+a constant is accepted when `T value = constant;` is valid, equivalently when
+`std::convertible_to<decltype(constant), T>` is satisfied. Ordinary implicit
+conversions therefore apply, including narrowing numeric conversions; this is not
+an exact-value check. Enums require their own enum type because integers do not
+implicitly convert to enums, and `"Json"` is not converted to `Format::Json`
+inside an annotation. Boolean targets follow the same rule, so an integer constant
+can initialize a `bool` when copy-initialization permits it.
 
 ### Numeric, character, and positional Boolean values
 
