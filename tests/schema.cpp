@@ -217,6 +217,26 @@ TEST_CASE("built-in and generated names participate in collision checks", "[sche
     CHECK_FALSE(schema_accepts<Flags, clap::settings{.help_names = {clap::long_arg("no-color")}}>());
 }
 
+TEST_CASE("built-in help reserves command names and aliases recursively", "[schema][commands][help]") {
+    struct Help {};
+    struct[[ = clap::command_name("run"), = clap::command_name("help") ]] Alias {};
+    struct Root {
+        [[= clap::subcommand]] std::variant<Help> command;
+    };
+    struct Branch {
+        [[= clap::subcommand]] std::variant<Alias> command;
+    };
+    struct Tree {
+        [[= clap::subcommand]] std::variant<std::monostate, Branch> command;
+    };
+    CHECK_FALSE(schema_accepts<Root>());
+    CHECK_FALSE(schema_accepts<Tree>());
+    CHECK(schema_accepts<Help>());
+    CHECK(schema_accepts<Root, clap::settings{.help = false}>());
+    CHECK(schema_accepts<Tree, clap::settings{.help = false}>());
+    CHECK_FALSE(schema_accepts<Tree, clap::settings{.help_names = {clap::long_arg("usage")}}>());
+}
+
 TEST_CASE("command trees validate unselected alternatives and selectors", "[schema][commands]") {
     // clang-format off
     struct [[=clap::command_name, =clap::command_name("a")]] Add { std::string file; };

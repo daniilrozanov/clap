@@ -708,15 +708,20 @@ With the command schema above in **Commands, aliases, and local option scopes**:
 | Invocation | Outcome |
 | --- | --- |
 | `app --usage` | Root help |
+| `app help` | Same root help; `help_names` changes only option spellings |
 | `app list --usage` | `List` help |
 | `app --help` | Unknown option: the standard name was replaced |
 | `app -V` | Version text `"app 1.2.3"` |
 | `app --version add` | Version; do not process `add` |
 | `app list --version` | Unknown option: built-in version is root-only |
 
-Default help is enabled with `-h` and `--help` in each command. Set `.help=false`
-to disable it. Version is disabled until `.version` supplies text; its default
-name when enabled is only `--version`.
+Default help is enabled with `-h` and `--help` in each command. Commands with
+children also get a `help` subcommand, recursively, returning the same help text
+for the current command. Its name is reserved among that selector's command
+names and aliases. Set `.help=false` to disable both forms and release their
+names. The subcommand is recognized only at the selector's position, after any
+preceding positional arguments. Version is disabled until `.version` supplies
+text; its default name when enabled is only `--version`.
 
 Help text is compiled into static storage and returned as
 `help_request::text`; no `format_help` call is needed. The root name is inferred

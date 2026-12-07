@@ -213,6 +213,7 @@ inline constexpr detail::name_factory<detail::annotation_kind::long_name> long_a
  * The first name is used in help.
  * Names follow the spelling rules of @ref clap::long_arg.
  * Names must be unique among the commands offered by one selector.
+ * The built-in `help` subcommand reserves that name when @ref clap::settings::help is enabled.
  *
  * @warning This annotation belongs on command types, not fields or enumerators.
  */
@@ -275,6 +276,9 @@ inline constexpr detail::annotation count{.kind = detail::annotation_kind::count
  * A leading `std::monostate` makes selection optional.
  * The command name selects the corresponding alternative.
  * The field stores the selected command's arguments.
+ * With @ref clap::settings::help enabled and at least one child command,
+ * the selector also recognizes `help`, returning the current command's help
+ * without selecting an alternative.
  *
  * @par Placement
  * Each command may have one selector.

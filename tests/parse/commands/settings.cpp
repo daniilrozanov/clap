@@ -30,7 +30,32 @@ TEST_CASE("global settings and field overrides apply inside children", "[parse][
 
 TEST_CASE("custom help propagates but version lookup stays at root", "[parse][command][settings]") {
     parse_test::help<Root, configured>({"app", "child", "--usage"});
+    auto option = parse_test::help<Root, configured>({"app", "--usage"});
+    auto command = parse_test::help<Root, configured>({"app", "help"});
+    REQUIRE(option);
+    REQUIRE(command);
+    CHECK(*command == *option);
+    parse_test::error<Root, configured>({"app", "usage"}, clap::parse_errc::unknown_command, 1, "usage");
     parse_test::error<Root, configured>({"app", "child", "--help"}, clap::parse_errc::unknown_option, 2, "help");
     parse_test::version<Root, configured>({"app", "--version", "child"}, "root version");
     parse_test::error<Root, configured>({"app", "child", "--version"}, clap::parse_errc::unknown_option, 2, "version");
+}
+
+TEST_CASE("disabling help releases its command name throughout the tree", "[parse][command][settings]") {
+    constexpr clap::settings disabled{.help = false};
+    struct Help {};
+    struct Branch {
+        [[= clap::subcommand]] std::variant<std::monostate, Help> command;
+    };
+    struct Tree {
+        [[= clap::subcommand]] std::variant<Help, Branch> command;
+    };
+    parse_test::inspect<Tree, disabled>({"app", "help"},
+                                        [](const Tree &args) { CHECK(std::holds_alternative<Help>(args.command)); });
+    parse_test::inspect<Tree, disabled>({"app", "branch", "help"}, [](const Tree &args) {
+        REQUIRE(std::holds_alternative<Branch>(args.command));
+        CHECK(std::holds_alternative<Help>(std::get<Branch>(args.command).command));
+    });
+    parse_test::error<Root, disabled>({"app", "help"}, clap::parse_errc::unknown_command, 1, "help");
+    parse_test::error<Tree, disabled>({"app", "branch", "--help"}, clap::parse_errc::unknown_option, 2, "help");
 }

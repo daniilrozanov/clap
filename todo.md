@@ -37,6 +37,8 @@ tracks implementation status, decisions and deferred extensions.
 - [x] Implement command selection and nested scopes, ordinary separators and
   raw remainder capture.
 - [x] Generate static help and route help/version outcomes in input order.
+- [x] Add a built-in `help` subcommand recursively to commands with children,
+  returning the same help as the help option at the selector's position.
 - [x] Complete runtime diagnostics, owned argument results, exception boundaries and
   tests for input lifetime and initializer side effects.
 - [x] Return static version text and nonallocating structured errors with borrowed
@@ -140,6 +142,8 @@ These are outside the initial feature set, not authorization to implement them.
 - [ ] Implement the planned `clap::make_help_string<Args>(settings)` API declared
   in public `include/clap/help.h`, reusing the existing detail helpers.
   Implementation remains deferred.
+- [ ] Allow customization of the built-in help subcommand's name; currently it
+  is always `help`, independently of `settings::help_names`.
 - [ ] Revisit multi-value occurrences, fixed groups (`--point 10 20`) and comma
   splitting.
 - [ ] Revisit structural containers beyond `vector` and custom integer-like counters.

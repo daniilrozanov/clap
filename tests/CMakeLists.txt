@@ -70,6 +70,10 @@ clap_add_test(parse_commands_scope parse/commands/scope.cpp)
 clap_add_test(parse_commands_nested parse/commands/nested.cpp)
 clap_add_test(parse_commands_initialization parse/commands/initialization.cpp)
 clap_add_test(parse_commands_help parse/commands/help.cpp)
+clap_add_test(compile_help_command_collision compile/fail_help_command_collision.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate command alias")
+clap_add_test(compile_help_command_alias compile/fail_help_command_alias.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate command alias")
 clap_add_test(parse_commands_modes parse/commands/modes.cpp)
 clap_add_test(parse_commands_settings parse/commands/settings.cpp)
 clap_add_test(parse_integration parse/integration.cpp)

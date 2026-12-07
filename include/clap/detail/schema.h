@@ -92,6 +92,7 @@ struct schema_storage {
     static_range<std::size_t> positions;
     static_range<binding_record> bindings;
     static_range<command_record> commands;
+    bool help_command;
     binding_range help;
     binding_range version;
     static_text version_text;
@@ -114,6 +115,7 @@ public:
         return storage.bindings.view().subspan(field.bindings.first, field.bindings.count);
     }
     consteval std::span<const command_record> commands() const { return storage.commands.view(); }
+    consteval bool help_command() const { return storage.help_command; }
     consteval std::span<const binding_record> builtin_bindings() const {
         return storage.bindings.view().subspan(storage.help.first);
     }
@@ -460,6 +462,20 @@ private:
         }
     }
 
+    static consteval void validate_command_names(std::span<const command_record> commands, bool help_command,
+                                                 std::meta::info where) {
+        for (std::size_t i = 0; i < commands.size(); ++i) {
+            for (const auto &name : commands[i].child->names()) {
+                if (help_command && name.view() == "help")
+                    reject("clap: duplicate command alias", where);
+                for (std::size_t j = 0; j < i; ++j)
+                    for (const auto &previous : commands[j].child->names())
+                        if (name.view() == previous.view())
+                            reject("clap: duplicate command alias", where);
+            }
+        }
+    }
+
     static consteval binding_range append_builtin(builtin_names names, bool enabled, binding_action action,
                                                   std::vector<binding_record> &bindings) {
         if (enabled && !names.size)
@@ -503,12 +519,8 @@ private:
             }
         }
         validate_layout(fields);
-        for (std::size_t i = 0; i < commands.size(); ++i)
-            for (std::size_t j = 0; j < i; ++j)
-                for (const auto &name : commands[i].child->names())
-                    for (const auto &previous : commands[j].child->names())
-                        if (name.view() == previous.view())
-                            reject("clap: duplicate command alias", type);
+        const bool help_command = options.help && !commands.empty();
+        validate_command_names(commands, help_command, type);
         const auto help = append_builtin(options.help_names, options.help, binding_action::help, bindings);
         const auto version = append_builtin(options.version_names, root && options.version.configured,
                                             binding_action::version, bindings);
@@ -525,6 +537,7 @@ private:
                 .positions = static_range<std::size_t>{positions},
                 .bindings = static_range<binding_record>{bindings},
                 .commands = static_range<command_record>{commands},
+                .help_command = help_command,
                 .help = help,
                 .version = version,
                 .version_text = root && options.version.configured ? options.version.value : static_text{}};

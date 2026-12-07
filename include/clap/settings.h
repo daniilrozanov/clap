@@ -104,9 +104,22 @@ struct settings {
      * Enable the built-in help request in every command.
      *
      * Enabled by default.
-     * Set false to disable recognition of @ref clap::settings::help_names.
+     * Recognize the option spellings in @ref clap::settings::help_names in every command.
+     * Each command with child commands also gets a built-in `help` subcommand.
+     * This rule applies recursively; leaf commands do not get a `help` subcommand.
+     * Its name is always `help`, independent of @ref clap::settings::help_names,
+     * and cannot collide with a user command name or alias in the same selector.
+     * Set false to disable both forms and release their names.
      * Recognition returns a @ref clap::help_request for the active command.
+     * Both forms return identical text, including `help` in the Commands section where available.
      * Terminal-request precedence is defined by @ref clap::parse.
+     * In particular, `help` returns immediately and ignores trailing tokens;
+     * `app help child` requests the current command's help, not the child's.
+     *
+     * The `help` subcommand is recognized only at the selector's position.
+     * For `app PROJECT COMMAND`, `app help` supplies `"help"` as `PROJECT`,
+     * whereas `app my-project help` requests help. The help option can be
+     * recognized before preceding positional arguments are supplied.
      */
     bool help = true;
 
@@ -115,6 +128,7 @@ struct settings {
      *
      * Defaults to `-h` and `--help`.
      * An explicit list replaces both defaults.
+     * This list does not rename the built-in `help` subcommand.
      * The built-in name requirements of @ref clap::settings apply.
      */
     detail::builtin_names help_names{short_arg('h'), long_arg("help")};

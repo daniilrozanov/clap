@@ -111,6 +111,8 @@ consteval static_text make_help(const schema &command, static_text path) {
             commands += "  " + std::string(entry.child->description().view());
         commands += "\n";
     }
+    if (command.help_command())
+        commands += "  help  Show help\n";
     append_builtin_help(names, command.help_bindings(), "Show help");
     append_builtin_help(names, command.version_bindings(), "Show version");
     if (!positions.empty())

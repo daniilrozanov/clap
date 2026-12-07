@@ -70,6 +70,7 @@ namespace clap {
  *   Collision checks include inferred names, generated negative names, and enabled built-in requests.
  *   Parent and child commands may reuse option names.
  * - Command aliases follow @ref clap::command_name and are unique within one selector.
+ *   An enabled built-in `help` subcommand reserves its name in that selector.
  *   Enumerator aliases follow @ref clap::enum_name and are unique within one enum.
  * - Distinct aliases of one field may have different actions.
  *   They are not mutually exclusive by default.
@@ -156,6 +157,7 @@ namespace clap {
  *   Conversion failure never retries a token against another field.
  * - Named options may occur before, between, or after ordinary positional values while recognition is enabled.
  * - At a selector's position, a command alias selects the child described by @ref clap::subcommand.
+ *   When enabled, the built-in `help` subcommand instead requests help for the active command.
  *   An unknown command name is an error.
  *   After selection, only the child's options and positional layout apply.
  *   Parent option lookup does not resume.
@@ -176,7 +178,9 @@ namespace clap {
  * @par Terminal requests
  * - @ref clap::settings::help and @ref clap::settings::help_names control help recognition.
  *   @ref clap::settings::version and @ref clap::settings::version_names control root version recognition.
- *   These are zero-value option actions subject to the routing rules above.
+ *   The option spellings are zero-value actions subject to the routing rules above.
+ *   Help also has a built-in `help` subcommand in each command with children,
+ *   recognized at the selector's position as described by @ref clap::settings::help.
  * - A recognized request returns immediately for the active command.
  *   Remaining tokens are ignored.
  *   Missing requirements do not prevent the request.

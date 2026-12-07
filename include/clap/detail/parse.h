@@ -325,6 +325,9 @@ scope_result select_command(Args &args, token_cursor &cursor, token_ref token, b
     if (!cursor.recognize)
         return input_error(parse_errc::unexpected_argument, "Command recognition disabled", token.text,
                            token.argument_index);
+    if constexpr (Schema.help_command())
+        if (token.text == "help")
+            return terminal_request<Schema, Path>(binding_action::help, token);
     template for (constexpr auto command : Schema.commands()) {
         constexpr auto index = command.alternative;
         static constexpr auto names = command.child->names();
