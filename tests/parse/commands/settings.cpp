@@ -29,13 +29,18 @@ TEST_CASE("global settings and field overrides apply inside children", "[parse][
 }
 
 TEST_CASE("custom help propagates but version lookup stays at root", "[parse][command][settings]") {
-    parse_test::help<Root, configured>({"app", "child", "--usage"});
+    auto child_option = parse_test::help<Root, configured>({"app", "child", "--usage"});
+    auto child_target = parse_test::help<Root, configured>({"app", "help", "child"});
+    REQUIRE(child_option);
+    REQUIRE(child_target);
+    CHECK(*child_target == *child_option);
     auto option = parse_test::help<Root, configured>({"app", "--usage"});
     auto command = parse_test::help<Root, configured>({"app", "help"});
     REQUIRE(option);
     REQUIRE(command);
     CHECK(*command == *option);
     parse_test::error<Root, configured>({"app", "usage"}, clap::parse_errc::unknown_command, 1, "usage");
+    parse_test::error<Root, configured>({"app", "help", "--usage"}, clap::parse_errc::unknown_command, 2, "--usage");
     parse_test::error<Root, configured>({"app", "child", "--help"}, clap::parse_errc::unknown_option, 2, "help");
     parse_test::version<Root, configured>({"app", "--version", "child"}, "root version");
     parse_test::error<Root, configured>({"app", "child", "--version"}, clap::parse_errc::unknown_option, 2, "version");

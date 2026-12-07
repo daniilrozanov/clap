@@ -39,6 +39,9 @@ tracks implementation status, decisions and deferred extensions.
 - [x] Generate static help and route help/version outcomes in input order.
 - [x] Add a built-in `help` subcommand recursively to commands with children,
   returning the same help as the help option at the selector's position.
+- [x] Accept one optional sibling command alias in `help [COMMAND]`, returning
+  that command's canonical help without selecting or initializing it; report
+  unknown targets and unexpected extra arguments in input order.
 - [x] Complete runtime diagnostics, owned argument results, exception boundaries and
   tests for input lifetime and initializer side effects.
 - [x] Return static version text and nonallocating structured errors with borrowed
@@ -144,6 +147,13 @@ These are outside the initial feature set, not authorization to implement them.
   Implementation remains deferred.
 - [ ] Allow customization of the built-in help subcommand's name; currently it
   is always `help`, independently of `settings::help_names`.
+- [ ] Desired: support option handling within the help subcommand, including
+  `help --help` and `help --version`. Decide the semantics, separator handling,
+  and which behaviors users can customize before implementing. Currently these
+  tokens are matched only as target aliases and produce unknown-command errors.
+- [ ] Desired: support `help help`. Decide what help it should return and how
+  users can customize that behavior before implementing. Currently the built-in
+  help command is not a target and `help help` produces an unknown-command error.
 - [ ] Revisit multi-value occurrences, fixed groups (`--point 10 20`) and comma
   splitting.
 - [ ] Revisit structural containers beyond `vector` and custom integer-like counters.

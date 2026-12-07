@@ -277,8 +277,8 @@ inline constexpr detail::annotation count{.kind = detail::annotation_kind::count
  * The command name selects the corresponding alternative.
  * The field stores the selected command's arguments.
  * With @ref clap::settings::help enabled and at least one child command,
- * the selector also recognizes `help`, returning the current command's help
- * without selecting an alternative.
+ * the selector also recognizes `help [COMMAND]`, returning help for the current
+ * command or a child named by any of its aliases, without selecting an alternative.
  *
  * @par Placement
  * Each command may have one selector.

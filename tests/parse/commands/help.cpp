@@ -26,6 +26,12 @@ TEST_CASE("command help uses canonical paths rather than invocation aliases", "[
     CHECK(parse_test::contains_context(*canonical, "args"));
     CHECK(canonical->find("remove") != std::string_view::npos);
     CHECK(canonical->find("Remove selected files") != std::string_view::npos);
+    auto target = parse_test::help<Args>({"one", "help", "remove"});
+    auto target_alias = parse_test::help<Args>({"two", "help", "rm"});
+    REQUIRE(target);
+    REQUIRE(target_alias);
+    CHECK(*target == *canonical);
+    CHECK(*target_alias == *canonical);
 }
 
 TEST_CASE("root help returns before selecting a child", "[parse][command][help]") {
@@ -34,10 +40,10 @@ TEST_CASE("root help returns before selecting a child", "[parse][command][help]"
     CHECK(text->find("ACTION") != std::string_view::npos);
     CHECK(text->find("Remove selected files") != std::string_view::npos);
     CHECK(text->find("required") != std::string_view::npos);
-    auto command = parse_test::help<Args>({"app", "help", "rm", "--unknown"});
+    auto command = parse_test::help<Args>({"app", "help"});
     REQUIRE(command);
     CHECK(*command == *text);
-    CHECK(text->find("\n  help  Show help\n") != std::string_view::npos);
+    CHECK(text->find("\n  help [COMMAND]  ") != std::string_view::npos);
 }
 
 TEST_CASE("immediate child error precedes parent missing required checks", "[parse][command][help]") {
@@ -64,9 +70,18 @@ TEST_CASE("nested help includes the canonical ancestor path", "[parse][command][
     REQUIRE(parent_option);
     CHECK(*parent == *parent_option);
     CHECK(parent->find("Usage: tool remote ") != std::string_view::npos);
-    CHECK(parent->find("\n  help  Show help\n") != std::string_view::npos);
+    CHECK(parent->find("\n  help [COMMAND]  ") != std::string_view::npos);
     CHECK(canonical->find("\nCommands:\n") == std::string_view::npos);
     parse_test::error<Root>({"app", "r", "rm", "help"}, clap::parse_errc::unexpected_argument, 3, "help");
+    auto target_parent = parse_test::help<Root>({"app", "help", "r"});
+    auto target_child = parse_test::help<Root>({"app", "r", "help", "rm"});
+    REQUIRE(target_parent);
+    REQUIRE(target_child);
+    CHECK(*target_parent == *parent_option);
+    CHECK(*target_child == *canonical);
+    parse_test::error<Root>({"app", "help", "rm"}, clap::parse_errc::unknown_command, 2, "rm");
+    parse_test::error<Root>({"app", "r", "help", "r"}, clap::parse_errc::unknown_command, 3, "r");
+    parse_test::error<Root>({"app", "help", "r", "rm"}, clap::parse_errc::unexpected_argument, 3, "rm");
 }
 
 TEST_CASE("help commands obey positional routing and earlier input errors", "[parse][command][help]") {
@@ -79,10 +94,24 @@ TEST_CASE("help commands obey positional routing and earlier input errors", "[pa
     REQUIRE(option);
     REQUIRE(command);
     CHECK(*command == *option);
+    auto target = parse_test::help<Prefix>({"app", "project", "help", "rm"});
+    auto target_option = parse_test::help<Prefix>({"app", "project", "rm", "--help"});
+    REQUIRE(target);
+    REQUIRE(target_option);
+    CHECK(*target == *target_option);
+    struct Root {
+        [[= clap::subcommand]] std::variant<Prefix> command;
+    };
+    auto prefix_target = parse_test::help<Root>({"app", "help", "prefix"});
+    auto prefix_option = parse_test::help<Root>({"app", "prefix", "--help"});
+    REQUIRE(prefix_target);
+    REQUIRE(prefix_option);
+    CHECK(*prefix_target == *prefix_option);
     parse_test::error<Prefix>({"app", "help"}, clap::parse_errc::missing_command, std::nullopt, "command");
     parse_test::inspect<Prefix>({"app", "help", "rm"}, [](const Prefix &args) { CHECK(args.project == "help"); });
     parse_test::error<Prefix>({"app", "project", "--", "help"}, clap::parse_errc::unexpected_argument, 3, "help");
     parse_test::error<Args>({"app", "--unknown", "help"}, clap::parse_errc::unknown_option, 1, "unknown");
+    parse_test::error<Args>({"app", "--unknown", "help", "rm"}, clap::parse_errc::unknown_option, 1, "unknown");
     parse_test::inspect<Args>({"app", "--required", "help", "rm"},
                               [](const Args &args) { CHECK(args.required == "help"); });
 }
@@ -91,6 +120,7 @@ TEST_CASE("help commands bypass ancestor requirements without constructing a chi
     static int initialized;
     initialized = 0;
     struct Leaf {
+        int required;
         [[= clap::long_arg]] int value = ++initialized;
     };
     struct Branch {
@@ -99,12 +129,50 @@ TEST_CASE("help commands bypass ancestor requirements without constructing a chi
     };
     struct Root {
         [[= clap::long_arg]] int required;
-        [[= clap::subcommand]] std::variant<std::monostate, Branch> command;
+        [[= clap::subcommand]] std::variant<std::monostate, Leaf, Branch> command;
     };
     CHECK(noexcept(clap::parse<Root>(0, nullptr)));
     parse_test::help<Root>({"app", "help"});
     parse_test::help<Root>({"app", "branch", "help"});
+    auto branch = parse_test::help<Root>({"app", "help", "branch"});
+    auto branch_option = parse_test::help<Root>({"app", "branch", "--help"});
+    REQUIRE(branch);
+    REQUIRE(branch_option);
+    CHECK(*branch == *branch_option);
+    auto leaf = parse_test::help<Root>({"app", "branch", "help", "leaf"});
+    REQUIRE(leaf);
+    CHECK(leaf->find("Usage: root branch leaf ") != std::string_view::npos);
+    CHECK(leaf->find("REQUIRED") != std::string_view::npos);
+    auto sibling = parse_test::help<Root>({"app", "help", "leaf"});
+    REQUIRE(sibling);
+    CHECK(sibling->find("Usage: root leaf ") != std::string_view::npos);
     CHECK(initialized == 0);
+}
+
+TEST_CASE("help targets reject unknown aliases and excess arguments in input order", "[parse][command][help]") {
+    constexpr auto unknown = clap::parse_errc::unknown_command;
+    constexpr auto extra = clap::parse_errc::unexpected_argument;
+    parse_test::error<Args>({"app", "help", "missing"}, unknown, 2, "missing");
+    parse_test::error<Args>({"app", "help", "RM"}, unknown, 2, "RM");
+    parse_test::error<Args>({"app", "help", "missing", "extra"}, unknown, 2, "missing");
+    parse_test::error<Args>({"app", "help", "--help"}, unknown, 2, "--help");
+    parse_test::error<Args>({"app", "help", "-h"}, unknown, 2, "-h");
+    parse_test::error<Args>({"app", "help", "--"}, unknown, 2, "--");
+    parse_test::error<Args, clap::settings{.version = "1"}>({"app", "help", "--version"}, unknown, 2, "--version");
+    parse_test::error<Args>({"app", "help", "help"}, unknown, 2, "help");
+    parse_test::error<Args>({"app", "help", "rm", "extra", "later"}, extra, 3, "extra");
+    parse_test::error<Args>({"app", "help", "rm", "--help"}, extra, 3, "--help");
+    parse_test::error<Args>({"app", "help", "rm", "--"}, extra, 3, "--");
+
+    parse_test::argv_input targeted{"app", "help", "rm", "extra"};
+    parse_test::argv_input ordinary{"app", "rm", "extra"};
+    auto targeted_result = clap::parse<Args>(targeted.argc(), targeted.argv());
+    auto ordinary_result = clap::parse<Args>(ordinary.argc(), ordinary.argv());
+    REQUIRE_FALSE(targeted_result);
+    REQUIRE_FALSE(ordinary_result);
+    CHECK(targeted_result.error().code == ordinary_result.error().code);
+    CHECK(targeted_result.error().reason == ordinary_result.error().reason);
+    CHECK(targeted_result.error().context == ordinary_result.error().context);
 }
 
 TEST_CASE("leaf commands keep help as positional and raw data", "[parse][command][help]") {
@@ -125,6 +193,9 @@ TEST_CASE("leaf commands keep help as positional and raw data", "[parse][command
         REQUIRE(std::holds_alternative<Raw>(args.command));
         CHECK(std::get<Raw>(args.command).tail == std::vector<std::string>{"help", "--help"});
     });
+    auto raw = parse_test::help<Root>({"app", "help", "raw"});
+    REQUIRE(raw);
+    CHECK(raw->find("Usage: root raw ") != std::string_view::npos);
     struct EmptySelector {
         [[= clap::subcommand]] std::variant<std::monostate> command;
     };

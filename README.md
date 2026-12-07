@@ -709,6 +709,7 @@ With the command schema above in **Commands, aliases, and local option scopes**:
 | --- | --- |
 | `app --usage` | Root help |
 | `app help` | Same root help; `help_names` changes only option spellings |
+| `app help ls` | `List` help using its canonical path |
 | `app list --usage` | `List` help |
 | `app --help` | Unknown option: the standard name was replaced |
 | `app -V` | Version text `"app 1.2.3"` |
@@ -717,7 +718,12 @@ With the command schema above in **Commands, aliases, and local option scopes**:
 
 Default help is enabled with `-h` and `--help` in each command. Commands with
 children also get a `help` subcommand, recursively, returning the same help text
-for the current command. Its name is reserved among that selector's command
+for the current command when called without arguments. `help COMMAND` accepts
+any alias of a child command and returns its help without constructing it or
+requiring its arguments. Unknown targets are unknown-command errors; any token
+after a valid target is an unexpected-argument error. Options and separators
+are not interpreted after `help`; `help --help` and `help help` are currently
+unknown-command errors. Its name is reserved among that selector's command
 names and aliases. Set `.help=false` to disable both forms and release their
 names. The subcommand is recognized only at the selector's position, after any
 preceding positional arguments. Version is disabled until `.version` supplies
@@ -738,8 +744,9 @@ Labels on flags, counters, or other wholly zero-value fields are invalid.
 Runtime width changes and automatic display of computed defaults are not part
 of the initial help API.
 
-A help/version token is recognized in normal parse order, not by a prescan.
-Earlier errors remain errors; later tokens are ignored. A preceding option
+A help/version request is recognized in normal parse order, not by a prescan.
+Earlier errors remain errors; help/version options ignore later tokens, while
+the help subcommand consumes its optional target as described above. A preceding option
 requiring a value, an ordinary `--`, or active raw capture prevents interpreting
 that token as help/version.
 

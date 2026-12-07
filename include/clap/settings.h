@@ -110,11 +110,20 @@ struct settings {
      * Its name is always `help`, independent of @ref clap::settings::help_names,
      * and cannot collide with a user command name or alias in the same selector.
      * Set false to disable both forms and release their names.
-     * Recognition returns a @ref clap::help_request for the active command.
-     * Both forms return identical text, including `help` in the Commands section where available.
+     * Recognition returns a @ref clap::help_request.
+     * The option form and `help` without arguments return the active command's help.
+     * `help [COMMAND]` accepts one optional alias of a child command in the same selector,
+     * matched exactly and case-sensitively. With a target, it returns that child's help,
+     * using its canonical path, without selecting or constructing the child or parsing its arguments.
+     * Required target fields, including positional prefixes, need no values.
+     * Normal root initialization still occurs as described by @ref clap::parse.
+     * The text is identical to that command's help option, including
+     * `help [COMMAND]` in the Commands section where available.
      * Terminal-request precedence is defined by @ref clap::parse.
-     * In particular, `help` returns immediately and ignores trailing tokens;
-     * `app help child` requests the current command's help, not the child's.
+     * An unknown target returns @ref clap::parse_errc::unknown_command.
+     * After a valid target, any extra token returns @ref clap::parse_errc::unexpected_argument.
+     * No options or separators are interpreted after `help`;
+     * option-looking targets and `help help` are unknown commands.
      *
      * The `help` subcommand is recognized only at the selector's position.
      * For `app PROJECT COMMAND`, `app help` supplies `"help"` as `PROJECT`,
