@@ -1,6 +1,7 @@
 #include "../support.hpp"
 #include <catch2/catch_template_test_macros.hpp>
 #include <limits>
+#include <ranges>
 #include <type_traits>
 #include <typeinfo>
 
@@ -11,12 +12,12 @@ struct Args {
     bool operator==(const Args &) const = default;
 };
 std::string increment_decimal(std::string text) {
-    for (auto i = text.size(); i > 0; --i) {
-        if (text[i - 1] != '9') {
-            ++text[i - 1];
+    for (const auto i : std::views::indices(text.size()) | std::views::reverse) {
+        if (text[i] != '9') {
+            ++text[i];
             return text;
         }
-        text[i - 1] = '0';
+        text[i] = '0';
     }
     return "1" + text;
 }

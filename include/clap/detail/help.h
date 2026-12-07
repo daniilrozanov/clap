@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <meta>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -60,7 +61,7 @@ consteval void append_builtin_help(std::string &text, std::span<const binding_re
     if (bindings.empty())
         return;
     text += "  ";
-    for (std::size_t i = 0; i < bindings.size(); ++i) {
+    for (const auto i : std::views::indices(bindings.size())) {
         if (i)
             text += ", ";
         text += (bindings[i].is_short ? "-" : "--") + std::string(bindings[i].name.view());

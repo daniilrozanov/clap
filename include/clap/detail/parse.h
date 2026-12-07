@@ -19,6 +19,7 @@
 #include <limits>
 #include <meta>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -281,7 +282,7 @@ scope_result parse_long(Args &args, token_cursor &cursor, scope_state<Schema> &s
 // A matched value-taking spelling consumes the rest of the group, including any '='.
 template <schema Schema, static_text Path, typename Args>
 scope_result parse_short(Args &args, token_cursor &cursor, scope_state<Schema> &state, token_ref token) {
-    for (std::size_t offset = 1; offset < token.text.size(); ++offset) {
+    for (const auto offset : std::views::indices(token.text.size()) | std::views::drop(1)) {
         if constexpr (!Schema.builtin_bindings().empty())
             if (const auto request = find_builtin<Schema>(true, token.text.substr(offset, 1));
                 request != binding_action::none)

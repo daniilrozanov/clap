@@ -10,6 +10,7 @@
 #include <expected>
 #include <meta>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -44,7 +45,7 @@ constexpr bool is_boundary(char prev, char curr, char next) {
 // Convert identifiers to lowercase kebab-case while collapsing and trimming separators.
 constexpr std::string to_kebab_case(std::string_view input) {
     std::string result;
-    for (std::size_t i = 0; i < input.size(); ++i) {
+    for (const auto i : std::views::indices(input.size())) {
         const char c = input[i];
         const char next = i + 1 < input.size() ? input[i + 1] : '\0';
         if (c == '_' || c == '-') {

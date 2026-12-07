@@ -12,6 +12,7 @@
 #include <meta>
 #include <optional>
 #include <ostream>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -51,7 +52,7 @@ consteval std::string_view type_name() {
 }
 
 inline void indent(std::ostream &out, std::size_t depth) {
-    for (std::size_t i = 0; i < depth; ++i)
+    for (const auto _ : std::views::indices(depth))
         out << "    ";
 }
 

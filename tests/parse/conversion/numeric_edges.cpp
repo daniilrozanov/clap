@@ -4,6 +4,7 @@
 #include <charconv>
 #include <cmath>
 #include <limits>
+#include <ranges>
 #include <system_error>
 
 namespace {
@@ -14,12 +15,12 @@ struct Number {
 };
 
 std::string increment_decimal(std::string text) {
-    for (auto i = text.size(); i > 0; --i) {
-        if (text[i - 1] != '9') {
-            ++text[i - 1];
+    for (const auto i : std::views::indices(text.size()) | std::views::reverse) {
+        if (text[i] != '9') {
+            ++text[i];
             return text;
         }
-        text[i - 1] = '0';
+        text[i] = '0';
     }
     return "1" + text;
 }
@@ -104,7 +105,7 @@ void floating_halfway() {
     const auto precision = std::numeric_limits<T>::digits;
     std::string fraction(precision, '0');
     fraction.front() = '5';
-    for (int power = 1; power < precision; ++power) {
+    for (const auto _ : std::views::indices(precision) | std::views::drop(1)) {
         int remainder = 0;
         for (auto &digit : fraction) {
             const int value = remainder * 10 + digit - '0';

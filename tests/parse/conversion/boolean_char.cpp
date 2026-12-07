@@ -1,4 +1,5 @@
 #include "../support.hpp"
+#include <ranges>
 #include <string>
 namespace {
 struct Bool {
@@ -14,9 +15,9 @@ TEST_CASE("positional bool accepts all ASCII case variants", "[parse][boolean]")
     for (const auto &item :
          {std::pair{"true", true}, std::pair{"false", false}, std::pair{"t", true}, std::pair{"f", false}}) {
         const std::string base = item.first;
-        for (std::size_t mask = 0; mask < (std::size_t{1} << base.size()); ++mask) {
+        for (const auto mask : std::views::indices(std::size_t{1} << base.size())) {
             auto value = base;
-            for (std::size_t i = 0; i < value.size(); ++i)
+            for (const auto i : std::views::indices(value.size()))
                 if (mask & (std::size_t{1} << i))
                     value[i] = static_cast<char>(value[i] - 'a' + 'A');
             INFO("spelling: " << value);

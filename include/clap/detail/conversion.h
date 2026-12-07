@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <expected>
 #include <meta>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -72,7 +73,7 @@ inline bool negative_number(std::string_view text) { return text.starts_with('-'
 inline bool ascii_equal_folded(std::string_view text, std::string_view expected) {
     if (text.size() != expected.size())
         return false;
-    for (std::size_t i = 0; i < text.size(); ++i)
+    for (const auto i : std::views::indices(text.size()))
         if (to_lower(text[i]) != expected[i])
             return false;
     return true;

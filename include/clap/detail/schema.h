@@ -110,7 +110,7 @@ public:
     consteval std::span<const static_text> names() const { return storage.metadata.names.view(); }
     consteval static_text description() const { return storage.metadata.description; }
     consteval std::span<const field_record> fields() const { return storage.fields.view(); }
-    consteval auto indices() const { return std::views::iota(std::size_t{0}, fields().size()); }
+    consteval auto indices() const { return std::views::indices(fields().size()); }
     consteval std::span<const binding_record> bindings(const field_record &field) const {
         return storage.bindings.view().subspan(field.bindings.first, field.bindings.count);
     }
@@ -185,10 +185,10 @@ private:
         if ((!explicit_name || inferred) && declaration_identifier(declaration).empty())
             reject("clap: name cannot be inferred; provide an explicit name", declaration);
         const auto names = metadata.names.view();
-        for (std::size_t i = 0; i < names.size(); ++i) {
+        for (const auto i : std::views::indices(names.size())) {
             if (kind == annotation_kind::command_name && !valid_long_name(names[i].view()))
                 reject("clap: invalid command name", declaration);
-            for (std::size_t j = 0; j < i; ++j)
+            for (const auto j : std::views::indices(i))
                 if (names[i].view() == names[j].view())
                     reject("clap: duplicate text alias", declaration);
         }
@@ -368,7 +368,7 @@ private:
         // Generate inverse names only for positive explicit long Boolean aliases.
         if (kind == field_kind::named && boolean && declaration.negative_names.value_or(options.negative_names)) {
             const auto end = bindings.size();
-            for (std::size_t i = first; i < end; ++i)
+            for (const auto i : std::views::indices(end) | std::views::drop(first))
                 if (!bindings[i].is_short && bindings[i].constant == std::meta::reflect_constant(true))
                     bindings.push_back({.is_short = false,
                                         .name = static_text{"no-" + std::string(bindings[i].name.view())},
@@ -381,7 +381,7 @@ private:
                         !(kind == field_kind::named && boolean);
         if (kind == field_kind::selector) {
             const auto alternatives = std::meta::template_arguments_of(type);
-            for (std::size_t i = 0; i < alternatives.size(); ++i) {
+            for (const auto i : std::views::indices(alternatives.size())) {
                 const auto child = std::meta::dealias(alternatives[i]);
                 if (child == ^^std::monostate) {
                     if (i != 0)
@@ -447,7 +447,7 @@ private:
     }
 
     static consteval void validate_bindings(std::span<const binding_record> bindings, std::meta::info where) {
-        for (std::size_t i = 0; i < bindings.size(); ++i) {
+        for (const auto i : std::views::indices(bindings.size())) {
             const auto &binding = bindings[i];
             const auto name = binding.name.view();
             if (binding.is_short) {
@@ -456,7 +456,7 @@ private:
             } else if (!valid_long_name(name)) {
                 reject("clap: invalid long name", where);
             }
-            for (std::size_t j = 0; j < i; ++j)
+            for (const auto j : std::views::indices(i))
                 if (binding.is_short == bindings[j].is_short && name == bindings[j].name.view())
                     reject("clap: duplicate option name", where);
         }
@@ -464,11 +464,11 @@ private:
 
     static consteval void validate_command_names(std::span<const command_record> commands, bool help_command,
                                                  std::meta::info where) {
-        for (std::size_t i = 0; i < commands.size(); ++i) {
+        for (const auto i : std::views::indices(commands.size())) {
             for (const auto &name : commands[i].child->names()) {
                 if (help_command && name.view() == "help")
                     reject("clap: duplicate command alias", where);
-                for (std::size_t j = 0; j < i; ++j)
+                for (const auto j : std::views::indices(i))
                     for (const auto &previous : commands[j].child->names())
                         if (name.view() == previous.view())
                             reject("clap: duplicate command alias", where);
@@ -481,7 +481,7 @@ private:
         if (enabled && !names.size)
             reject("clap: enabled built-in requires names", ^^settings);
         std::vector<binding_record> values;
-        for (std::size_t i = 0; i < names.size; ++i) {
+        for (const auto i : std::views::indices(names.size)) {
             const auto &name = names.data[i];
             values.push_back({.is_short = name.is_short,
                               .name = name.is_short ? static_text{std::string(1, name.short_name)} : name.long_name,
@@ -527,7 +527,7 @@ private:
         validate_bindings(bindings, type);
         std::vector<std::size_t> positions(fields.size());
         std::size_t position = 0;
-        for (std::size_t i = 0; i < fields.size(); ++i) {
+        for (const auto i : std::views::indices(fields.size())) {
             positions[i] = position;
             position += !fields[i].named();
         }
