@@ -78,6 +78,10 @@ ghosts.
 ## Declarations
 
 - Never declare arrays inside range based for loop. Declare it before loop.
+- Use range-based loops over C++26 `std::views::indices(end)` instead of
+  incrementing integer-counter `for` loops. For nonzero starts, compose with
+  `std::views::drop(first)`; for descending indices, compose with
+  `std::views::reverse`. Include `<ranges>` directly where used.
 
 ## Naming Conventions
 
