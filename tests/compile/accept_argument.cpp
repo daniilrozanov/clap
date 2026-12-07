@@ -1,4 +1,5 @@
 #include <clap/detail/argument.h>
+#include <clap/detail/schema.h>
 
 #include <optional>
 #include <string>
@@ -22,22 +23,12 @@ static_assert(clap::countable_type<unsigned>);
 static_assert(clap::text_character<char>);
 static_assert([] consteval {
     constexpr clap::settings options{.negative_names = true};
-    using Argument = clap::detail::argument;
-    const Argument counter(^^Args::verbosity, options);
-    const Argument number(^^Args::number, options);
-    const Argument color(^^Args::color, options);
-    const Argument input(^^Args::input, options);
-    const Argument tail(^^Args::tail, options);
-    const std::vector<Argument> fields{counter, number, color, input, tail};
-    clap::detail::validate_short_names(fields);
-    clap::detail::validate_long_names(fields);
-    clap::detail::validate_positional_multiargs(fields);
-    clap::detail::validate_optional_positional_args(fields);
-    std::vector<Argument::binding> builtins;
-    clap::detail::validate_builtin_names(options.help_names, options.help, builtins);
-    return counter.names[0].action == Argument::Action::Increment &&
-           counter.names[1].action == Argument::Action::Constant &&
-           (number.arg_type == ^^int)&&color.names[1].name == "no-color" &&
-           input.requirement == Argument::Requirement::Required && tail.kind == Argument::Kind::Remainder &&
-           builtins.size() == 2;
+    const clap::detail::schema command{^^Args, options};
+    const auto fields = command.fields();
+    const auto counter_names = command.bindings(fields[0]);
+    const auto color_names = command.bindings(fields[2]);
+    return counter_names[0].action == clap::detail::binding_action::increment &&
+           counter_names[1].action == clap::detail::binding_action::constant &&
+           (fields[1].value_type == ^^int)&&color_names[1].name.view() == "no-color" && fields[3].required &&
+           fields[4].kind == clap::detail::field_kind::remainder && command.help_bindings().size() == 2;
 }());

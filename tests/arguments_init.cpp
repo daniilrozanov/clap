@@ -22,14 +22,8 @@ struct A {
 
     int c;
 
-    std::vector<int> d;
-
     [[=clap::short_arg]]
     std::vector<int> e;
-
-    vec<int> f;
-
-    vec_int g;
 
     int h = 5;
 
@@ -38,31 +32,41 @@ struct A {
     [[=clap::short_arg('m')]]
     int j;
 };
+
+struct D {
+    std::vector<int> d;
+};
+
+struct F {
+    vec<int> f;
+};
+
+struct G {
+    vec_int g;
+};
 // clang-format on
 
 TEST_CASE("argument initialization", "[argument]") {
-    using enum clap::detail::argument::Kind;
-    using enum clap::detail::argument::Action;
-    using enum clap::detail::argument::Requirement;
-    using enum clap::detail::argument::Appearance;
+    using enum clap::detail::field_kind;
+    using enum clap::detail::binding_action;
+    using enum clap::detail::receiver_shape;
 
-    CHECK(argument_matches(^^A::a, Named, Value, Required, Single, std::nullopt));
-    CHECK(argument_matches(^^A::b, Named, Value, Required, Single, 'b'));
-    CHECK(argument_matches(^^A::c, Positional, None, Required, Single, std::nullopt));
-    CHECK(argument_matches(^^A::d, Positional, None, Optional, Multiple, std::nullopt));
-    CHECK(argument_matches(^^A::e, Named, Value, Optional, Multiple, 'e'));
-    CHECK(argument_matches(^^A::f, Positional, None, Optional, Multiple, std::nullopt));
-    CHECK(argument_matches(^^A::g, Positional, None, Optional, Multiple, std::nullopt));
-    CHECK(argument_matches(^^A::h, Positional, None, Optional, Single, std::nullopt));
-    CHECK(argument_matches(^^A::i, Positional, None, Optional, Single, std::nullopt));
-    CHECK(argument_matches(^^A::j, Named, Value, Required, Single, 'm'));
+    CHECK(argument_matches(^^A::a, named, value, true, scalar, std::nullopt));
+    CHECK(argument_matches(^^A::b, named, value, true, scalar, 'b'));
+    CHECK(argument_matches(^^A::c, positional, none, true, scalar, std::nullopt));
+    CHECK(argument_matches(^^D::d, positional, none, false, collection, std::nullopt));
+    CHECK(argument_matches(^^A::e, named, value, false, collection, 'e'));
+    CHECK(argument_matches(^^F::f, positional, none, false, collection, std::nullopt));
+    CHECK(argument_matches(^^G::g, positional, none, false, collection, std::nullopt));
+    CHECK(argument_matches(^^A::h, positional, none, false, scalar, std::nullopt));
+    CHECK(argument_matches(^^A::i, positional, none, false, optional, std::nullopt));
+    CHECK(argument_matches(^^A::j, named, value, true, scalar, 'm'));
 }
 
 TEST_CASE("named flag and count initialization", "[argument][annotations]") {
-    using enum clap::detail::argument::Kind;
-    using enum clap::detail::argument::Action;
-    using enum clap::detail::argument::Requirement;
-    using enum clap::detail::argument::Appearance;
+    using enum clap::detail::field_kind;
+    using enum clap::detail::binding_action;
+    using enum clap::detail::receiver_shape;
 
     // clang-format off
     struct Args {
@@ -76,11 +80,11 @@ TEST_CASE("named flag and count initialization", "[argument][annotations]") {
     };
     // clang-format on
 
-    CHECK(argument_matches(^^Args::flag, Named, Constant, Optional, Single, std::nullopt));
-    CHECK(argument_matches(^^Args::shortFlag, Named, Constant, Optional, Single, 's'));
-    CHECK(argument_matches(^^Args::verbosity, Named, Increment, Optional, Single, std::nullopt));
-    CHECK(argument_matches(^^Args::repetitions, Named, Increment, Optional, Single, 'r'));
-    CHECK(argument_matches(^^Args::initialized, Named, Increment, Optional, Single, std::nullopt));
-    CHECK(argument_matches(^^Args::value, Named, Value, Optional, Single, std::nullopt));
-    CHECK(argument_matches(^^Args::optionalValue, Named, Value, Optional, Single, std::nullopt));
+    CHECK(argument_matches(^^Args::flag, named, constant, false, scalar, std::nullopt));
+    CHECK(argument_matches(^^Args::shortFlag, named, constant, false, scalar, 's'));
+    CHECK(argument_matches(^^Args::verbosity, counter, increment, false, scalar, std::nullopt));
+    CHECK(argument_matches(^^Args::repetitions, counter, increment, false, scalar, 'r'));
+    CHECK(argument_matches(^^Args::initialized, counter, increment, false, scalar, std::nullopt));
+    CHECK(argument_matches(^^Args::value, named, value, false, scalar, std::nullopt));
+    CHECK(argument_matches(^^Args::optionalValue, named, value, false, optional, std::nullopt));
 }

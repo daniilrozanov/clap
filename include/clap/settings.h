@@ -2,6 +2,7 @@
 #define CLAP_SETTINGS_H
 
 #include <clap/annotations.h>
+#include <clap/detail/utils.h>
 
 #include <cstddef>
 #include <initializer_list>

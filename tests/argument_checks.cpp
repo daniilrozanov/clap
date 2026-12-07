@@ -16,10 +16,9 @@ template <typename T>
 using vec = std::vector<T>;
 
 TEST_CASE("argument annotation inference", "[argument][annotations]") {
-    using enum clap::detail::argument::Kind;
-    using enum clap::detail::argument::Action;
-    using enum clap::detail::argument::Requirement;
-    using enum clap::detail::argument::Appearance;
+    using enum clap::detail::field_kind;
+    using enum clap::detail::binding_action;
+    using enum clap::detail::receiver_shape;
     using vec_int = std::vector<int>;
 
     // clang-format off
@@ -27,24 +26,24 @@ TEST_CASE("argument annotation inference", "[argument][annotations]") {
         [[=clap::long_arg]] int a;
         [[=clap::short_arg]] int b;
         int c;
-        std::vector<int> d;
         [[= clap::short_arg]] std::vector<int> e;
-        vec<int> f;
-        vec_int g;
         int h = 5;
         std::optional<int> i;
     };
+    struct D { std::vector<int> d; };
+    struct F { vec<int> f; };
+    struct G { vec_int g; };
     // clang-format on
 
-    CHECK(argument_matches(^^A::a, Named, Value, Required, Single, std::nullopt));
-    CHECK(argument_matches(^^A::b, Named, Value, Required, Single, 'b'));
-    CHECK(argument_matches(^^A::c, Positional, None, Required, Single, std::nullopt));
-    CHECK(argument_matches(^^A::d, Positional, None, Optional, Multiple, std::nullopt));
-    CHECK(argument_matches(^^A::e, Named, Value, Optional, Multiple, 'e'));
-    CHECK(argument_matches(^^A::f, Positional, None, Optional, Multiple, std::nullopt));
-    CHECK(argument_matches(^^A::g, Positional, None, Optional, Multiple, std::nullopt));
-    CHECK(argument_matches(^^A::h, Positional, None, Optional, Single, std::nullopt));
-    CHECK(argument_matches(^^A::i, Positional, None, Optional, Single, std::nullopt));
+    CHECK(argument_matches(^^A::a, named, value, true, scalar, std::nullopt));
+    CHECK(argument_matches(^^A::b, named, value, true, scalar, 'b'));
+    CHECK(argument_matches(^^A::c, positional, none, true, scalar, std::nullopt));
+    CHECK(argument_matches(^^D::d, positional, none, false, collection, std::nullopt));
+    CHECK(argument_matches(^^A::e, named, value, false, collection, 'e'));
+    CHECK(argument_matches(^^F::f, positional, none, false, collection, std::nullopt));
+    CHECK(argument_matches(^^G::g, positional, none, false, collection, std::nullopt));
+    CHECK(argument_matches(^^A::h, positional, none, false, scalar, std::nullopt));
+    CHECK(argument_matches(^^A::i, positional, none, false, optional, std::nullopt));
 }
 
 TEST_CASE("argument reflects member types and receiver shapes", "[argument][metadata]") {
@@ -55,34 +54,36 @@ TEST_CASE("argument reflects member types and receiver shapes", "[argument][meta
         Integer scalar;
         MaybeInteger optional = 2;
         Integers collection;
+    };
+    struct Flags {
         std::vector<bool> flags;
     };
     constexpr auto checks = [] consteval {
-        using clap::detail::argument;
+        using clap::detail::field_kind;
         using clap::detail::receiver_shape;
-        const argument scalar(^^Fields::scalar);
-        const argument optional(^^Fields::optional);
-        const argument collection(^^Fields::collection);
-        const argument flags(^^Fields::flags);
+        const clap::detail::schema command{^^Fields};
+        const clap::detail::schema boolean_command{^^Flags};
+        const auto &scalar = command.fields()[0];
+        const auto &optional = command.fields()[1];
+        const auto &collection = command.fields()[2];
+        const auto &flags = boolean_command.fields()[0];
         return std::array{
-            scalar.member == (^^Fields::scalar) && scalar.arg_type == (^^int)&&scalar.shape == receiver_shape::scalar &&
-                !scalar.has_initializer && scalar.kind == argument::Kind::Positional &&
-                scalar.requirement == argument::Requirement::Required &&
-                scalar.appearance == argument::Appearance::Single && scalar.names.empty() && !scalar.is_count_annotated,
+            scalar.member == (^^Fields::scalar) &&
+                scalar.value_type == (^^int)&&scalar.shape == receiver_shape::scalar &&
+                scalar.kind == field_kind::positional && scalar.required && !scalar.multiple() &&
+                command.bindings(scalar).empty(),
             optional.member == (^^Fields::optional) &&
-                optional.arg_type == (^^int)&&optional.shape == receiver_shape::optional && optional.has_initializer &&
-                optional.kind == argument::Kind::Positional &&
-                optional.requirement == argument::Requirement::Optional &&
-                optional.appearance == argument::Appearance::Single && optional.names.empty(),
+                optional.value_type == (^^int)&&optional.shape == receiver_shape::optional &&
+                optional.kind == field_kind::positional && !optional.required && !optional.multiple() &&
+                command.bindings(optional).empty(),
             collection.member == (^^Fields::collection) &&
-                collection.arg_type == (^^int)&&collection.shape == receiver_shape::collection &&
-                !collection.has_initializer && collection.kind == argument::Kind::Positional &&
-                collection.requirement == argument::Requirement::Optional &&
-                collection.appearance == argument::Appearance::Multiple && collection.names.empty(),
-            flags.member == (^^Fields::flags) &&
-                flags.arg_type == (^^bool)&&flags.shape == receiver_shape::collection && !flags.has_initializer &&
-                flags.kind == argument::Kind::Positional && flags.requirement == argument::Requirement::Optional &&
-                flags.appearance == argument::Appearance::Multiple && flags.names.empty(),
+                collection.value_type == (^^int)&&collection.shape == receiver_shape::collection &&
+                collection.kind == field_kind::positional && !collection.required && collection.multiple() &&
+                command.bindings(collection).empty(),
+            flags.member == (^^Flags::flags) &&
+                flags.value_type == (^^bool)&&flags.shape == receiver_shape::collection &&
+                flags.kind == field_kind::positional && !flags.required && flags.multiple() &&
+                boolean_command.bindings(flags).empty(),
         };
     }();
     CHECK(checks[0]);
@@ -107,45 +108,44 @@ TEST_CASE("argument preserves counter and enum alias actions", "[argument][bindi
     };
     // clang-format on
     constexpr auto checks = [] consteval {
-        using clap::detail::argument;
+        using clap::detail::field_kind;
         using clap::detail::receiver_shape;
-        using Action = argument::Action;
-        const argument counter(^^Fields::verbosity);
-        const argument format(^^Fields::format);
-        const argument preset(^^Fields::preset);
+        using Action = clap::detail::binding_action;
+        const clap::detail::schema command{^^Fields};
+        const auto &counter = command.fields()[0];
+        const auto &format = command.fields()[1];
+        const auto &preset = command.fields()[2];
+        const auto counter_names = command.bindings(counter);
+        const auto format_names = command.bindings(format);
+        const auto preset_names = command.bindings(preset);
         return std::array{
             counter.member == (^^Fields::verbosity) &&
-                counter.arg_type == (^^unsigned)&&counter.shape == receiver_shape::scalar && counter.has_initializer &&
-                counter.is_count_annotated && counter.kind == argument::Kind::Named &&
-                counter.requirement == argument::Requirement::Optional &&
-                counter.appearance == argument::Appearance::Single && counter.names.size() == 3 &&
-                counter.description.empty() && counter.value_name == "VERBOSITY",
-            counter.names.size() == 3 && counter.names[0].is_short && counter.names[0].name == "v" &&
-                counter.names[0].action == Action::Increment && counter.names[0].constant == std::meta::info{} &&
-                !counter.names[0].generated && !counter.names[1].is_short && counter.names[1].name == "debug" &&
-                counter.names[1].action == Action::Constant &&
-                std::meta::extract<int>(counter.names[1].constant) == 3 && !counter.names[1].generated &&
-                !counter.names[2].is_short && counter.names[2].name == "verbosity" &&
-                counter.names[2].action == Action::Increment && counter.names[2].constant == std::meta::info{} &&
-                !counter.names[2].generated,
-            format.member == (^^Fields::format) && format.arg_type == (^^Format) &&
-                format.shape == receiver_shape::optional && !format.has_initializer && !format.is_count_annotated &&
-                format.kind == argument::Kind::Named && format.requirement == argument::Requirement::Optional &&
-                format.appearance == argument::Appearance::Single && format.names.size() == 3 &&
-                format.description == "Output format" && format.value_name == "FORMAT",
-            format.names.size() == 3 && !format.names[0].is_short && format.names[0].name == "format" &&
-                format.names[0].action == Action::Value && format.names[0].constant == std::meta::info{} &&
-                !format.names[0].generated && format.names[1].is_short && format.names[1].name == "J" &&
-                format.names[1].action == Action::Constant &&
-                std::meta::extract<Format>(format.names[1].constant) == Format::Json && !format.names[1].generated &&
-                !format.names[2].is_short && format.names[2].name == "json" &&
-                format.names[2].action == Action::Constant &&
-                std::meta::extract<Format>(format.names[2].constant) == Format::Json && !format.names[2].generated,
-            preset.arg_type == (^^Format) && !preset.has_initializer && preset.kind == argument::Kind::Named &&
-                preset.requirement == argument::Requirement::Required && preset.names.size() == 1 &&
-                !preset.names[0].is_short && preset.names[0].name == "text" &&
-                preset.names[0].action == Action::Constant &&
-                std::meta::extract<Format>(preset.names[0].constant) == Format::Text && !preset.names[0].generated,
+                counter.value_type == (^^unsigned)&&counter.shape == receiver_shape::scalar &&
+                counter.kind == field_kind::counter && counter.named() && !counter.required && !counter.multiple() &&
+                counter_names.size() == 3 && counter.description.view().empty() &&
+                counter.value_name.view() == "VERBOSITY",
+            counter_names.size() == 3 && counter_names[0].is_short && counter_names[0].name.view() == "v" &&
+                counter_names[0].action == Action::increment && counter_names[0].constant == std::meta::info{} &&
+                !counter_names[1].is_short && counter_names[1].name.view() == "debug" &&
+                counter_names[1].action == Action::constant &&
+                std::meta::extract<int>(counter_names[1].constant) == 3 && !counter_names[2].is_short &&
+                counter_names[2].name.view() == "verbosity" && counter_names[2].action == Action::increment &&
+                counter_names[2].constant == std::meta::info{},
+            format.member == (^^Fields::format) && format.value_type == (^^Format) &&
+                format.shape == receiver_shape::optional && format.kind == field_kind::named && !format.required &&
+                !format.multiple() && format_names.size() == 3 && format.description.view() == "Output format" &&
+                format.value_name.view() == "FORMAT",
+            format_names.size() == 3 && !format_names[0].is_short && format_names[0].name.view() == "format" &&
+                format_names[0].action == Action::value && format_names[0].constant == std::meta::info{} &&
+                format_names[1].is_short && format_names[1].name.view() == "J" &&
+                format_names[1].action == Action::constant &&
+                std::meta::extract<Format>(format_names[1].constant) == Format::Json && !format_names[2].is_short &&
+                format_names[2].name.view() == "json" && format_names[2].action == Action::constant &&
+                std::meta::extract<Format>(format_names[2].constant) == Format::Json,
+            preset.value_type == (^^Format) && preset.kind == field_kind::named && preset.required &&
+                preset_names.size() == 1 && !preset_names[0].is_short && preset_names[0].name.view() == "text" &&
+                preset_names[0].action == Action::constant &&
+                std::meta::extract<Format>(preset_names[0].constant) == Format::Text,
         };
     }();
     CHECK(checks[0]);
@@ -165,27 +165,25 @@ TEST_CASE("argument generates inverse bindings after explicit Boolean aliases", 
     // clang-format on
     constexpr clap::settings options{.negative_names = true};
     constexpr auto checks = [] consteval {
-        using clap::detail::argument;
-        const argument field(^^Fields::color, options);
-        if (field.names.size() != 7)
+        const clap::detail::schema command{^^Fields, options};
+        const auto &field = command.fields()[0];
+        const auto names = command.bindings(field);
+        if (names.size() != 7)
             return std::array{false, false, false};
-        const auto matches = [](const argument::binding &name, bool short_name, std::string_view spelling, bool value,
-                                bool generated) {
-            return name.is_short == short_name && name.name == spelling && name.action == argument::Action::Constant &&
-                   std::meta::extract<bool>(name.constant) == value && name.generated == generated;
+        const auto matches = [](const clap::detail::binding_record &name, bool short_name, std::string_view spelling,
+                                bool value) {
+            return name.is_short == short_name && name.name.view() == spelling &&
+                   name.action == clap::detail::binding_action::constant &&
+                   std::meta::extract<bool>(name.constant) == value;
         };
         return std::array{
             field.member == (^^Fields::color) &&
-                field.arg_type == (^^bool)&&field.shape == clap::detail::receiver_shape::optional &&
-                !field.has_initializer && !field.is_count_annotated && field.kind == argument::Kind::Named &&
-                field.requirement == argument::Requirement::Optional &&
-                field.appearance == argument::Appearance::Single && field.negative_names,
-            matches(field.names[0], false, "color", true, false) && matches(field.names[1], true, "C", false, false) &&
-                matches(field.names[2], false, "colour", true, false) &&
-                matches(field.names[3], false, "disable", false, false) &&
-                matches(field.names[4], true, "c", true, false),
-            matches(field.names[5], false, "no-color", false, true) &&
-                matches(field.names[6], false, "no-colour", false, true),
+                field.value_type == (^^bool)&&field.shape == clap::detail::receiver_shape::optional &&
+                field.kind == clap::detail::field_kind::named && !field.required && !field.multiple(),
+            matches(names[0], false, "color", true) && matches(names[1], true, "C", false) &&
+                matches(names[2], false, "colour", true) && matches(names[3], false, "disable", false) &&
+                matches(names[4], true, "c", true),
+            matches(names[5], false, "no-color", false) && matches(names[6], false, "no-colour", false),
         };
     }();
     CHECK(checks[0]);
@@ -196,12 +194,18 @@ TEST_CASE("argument generates inverse bindings after explicit Boolean aliases", 
 TEST_CASE("argument classifies selectors, raw tails and policies", "[argument][metadata]") {
     struct Child {};
     // clang-format off
-    struct Fields {
+    struct OptionalSelector {
         [[=clap::subcommand, =clap::value_name("COMMAND")]]
         std::variant<std::monostate, Child> optional;
+    };
+    struct RequiredSelector {
         [[=clap::subcommand]] std::variant<Child> required;
+    };
+    struct RawTail {
         [[=clap::remainder, =clap::description("Raw input")]]
         std::vector<std::string> tail = {"default"};
+    };
+    struct Fields {
         [[=clap::long_arg, =clap::on_repeat(clap::repeat_policy::last_wins)]] int outputFile;
         [[=clap::long_arg, =clap::negative_names(false)]] bool color;
     };
@@ -211,35 +215,35 @@ TEST_CASE("argument classifies selectors, raw tails and policies", "[argument][m
         .negative_names = true,
     };
     constexpr auto checks = [] consteval {
-        using clap::detail::argument;
+        using clap::detail::field_kind;
         using clap::detail::receiver_shape;
-        const argument optional(^^Fields::optional, options);
-        const argument required(^^Fields::required, options);
-        const argument tail(^^Fields::tail, options);
-        const argument output(^^Fields::outputFile, options);
-        const argument color(^^Fields::color, options);
+        const clap::detail::schema optional_command{^^OptionalSelector, options};
+        const clap::detail::schema required_command{^^RequiredSelector, options};
+        const clap::detail::schema raw_command{^^RawTail, options};
+        const clap::detail::schema command{^^Fields, options};
+        const auto &optional = optional_command.fields()[0];
+        const auto &required = required_command.fields()[0];
+        const auto &tail = raw_command.fields()[0];
+        const auto &output = command.fields()[0];
+        const auto &color = command.fields()[1];
+        const auto color_names = command.bindings(color);
         return std::array{
-            optional.member == (^^Fields::optional) &&
-                optional.arg_type == (^^void)&&optional.shape == receiver_shape::variant && !optional.has_initializer &&
-                optional.kind == argument::Kind::Selector && optional.requirement == argument::Requirement::Optional &&
-                optional.appearance == argument::Appearance::Single && optional.names.empty() &&
-                optional.value_name == "COMMAND",
-            required.member == (^^Fields::required) &&
-                required.arg_type == (^^void)&&required.shape == receiver_shape::variant && !required.has_initializer &&
-                required.kind == argument::Kind::Selector && required.requirement == argument::Requirement::Required &&
-                required.appearance == argument::Appearance::Single && required.names.empty() &&
-                required.value_name == "REQUIRED",
-            tail.member == (^^Fields::tail) && tail.arg_type == std::meta::dealias(^^std::string) &&
-                tail.shape == receiver_shape::collection && tail.has_initializer &&
-                tail.kind == argument::Kind::Remainder && tail.requirement == argument::Requirement::Optional &&
-                tail.appearance == argument::Appearance::Multiple && tail.names.empty() &&
-                tail.description == "Raw input" && tail.value_name == "TAIL" &&
-                tail.on_repeat == clap::repeat_policy::error && tail.negative_names,
-            output.kind == argument::Kind::Named && output.value_name == "OUTPUT_FILE" && output.description.empty() &&
-                output.on_repeat == clap::repeat_policy::last_wins && output.negative_names,
-            color.kind == argument::Kind::Named && !color.negative_names &&
-                color.on_repeat == clap::repeat_policy::error && color.names.size() == 1 &&
-                color.names[0].name == "color" && !color.names[0].generated,
+            optional.member == (^^OptionalSelector::optional) &&
+                optional.value_type == (^^void)&&optional.shape == receiver_shape::variant &&
+                optional.kind == field_kind::selector && !optional.required && !optional.multiple() &&
+                optional_command.bindings(optional).empty() && optional.value_name.view() == "COMMAND",
+            required.member == (^^RequiredSelector::required) &&
+                required.value_type == (^^void)&&required.shape == receiver_shape::variant &&
+                required.kind == field_kind::selector && required.required && !required.multiple() &&
+                required_command.bindings(required).empty() && required.value_name.view() == "REQUIRED",
+            tail.member == (^^RawTail::tail) && tail.value_type == std::meta::dealias(^^std::string) &&
+                tail.shape == receiver_shape::collection && tail.kind == field_kind::remainder && !tail.required &&
+                tail.multiple() && raw_command.bindings(tail).empty() && tail.description.view() == "Raw input" &&
+                tail.value_name.view() == "TAIL" && tail.on_repeat == clap::repeat_policy::last_wins,
+            output.kind == field_kind::named && output.value_name.view() == "OUTPUT_FILE" &&
+                output.description.view().empty() && output.on_repeat == clap::repeat_policy::last_wins,
+            color.kind == field_kind::named && color.on_repeat == clap::repeat_policy::error &&
+                color_names.size() == 1 && color_names[0].name.view() == "color",
         };
     }();
     CHECK(checks[0]);
@@ -258,9 +262,7 @@ struct NamedCounter {
 
 template <typename T>
 consteval bool accepts_counter() {
-    return accepts(^^NamedCounter<T>, [](const auto &) {
-      clap::detail::validate_schema(^^NamedCounter<T>);
-    });
+    return accepts(^^NamedCounter<T>);
 }
 
 TEST_CASE("countable type currently follows integral", "[argument][count]") {
@@ -279,9 +281,7 @@ TEST_CASE("count annotation validation", "[validation][count]") {
         [[=clap::count]] int value;
     };
     // clang-format on
-    CHECK_FALSE(accepts(^^PositionalCount, [](const auto &) {
-      clap::detail::validate_schema(^^PositionalCount);
-    }));
+    CHECK_FALSE(accepts(^^PositionalCount));
 
     CHECK(accepts_counter<short>());
     CHECK(accepts_counter<unsigned short>());

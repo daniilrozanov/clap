@@ -25,7 +25,7 @@ namespace clap {
  * Neither `argv[0]` nor `argv[argc]` is read.
  *
  * @pre `Args` and every child command satisfy the declaration, layout, name, and receiver requirements documented here.
- * These requirements are checked at compile time.
+ * These requirements are checked at compile time when parser instantiation constructs the immutable command schema.
  *
  * @par Argument structure
  * - Each command is an aggregate with valid value initialization and construction from an rvalue.
@@ -225,8 +225,10 @@ namespace clap {
  *   String receivers, vector receivers, and raw tails may allocate and do not satisfy them.
  * - Help, version, and structured input errors introduce no throwing operations.
  *   @ref clap::parse_error::to_string is a separate, potentially allocating operation.
- * - Exception analysis is not declaration validation.
- *   Invalid declarations remain compile-time errors in the parser's schema-validation path.
+ * - Immutable command schema construction exclusively owns declaration checks.
+ *   Exception analysis consumes its validated persistent records without repeating these checks.
+ *   Inspecting the exception specification requires valid declarations for the root
+ *   and every selectable child command.
  *
  * @returns A @ref clap::parse_result containing the populated `Args`, a @ref clap::help_request,
  * a @ref clap::version_request, or an unexpected @ref clap::parse_error.

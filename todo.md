@@ -8,7 +8,8 @@ tracks implementation status, decisions and deferred extensions.
 
 - [x] Provide declaration annotations, structural settings and stable storage
   for their text and initializer-list metadata.
-- [x] Infer field metadata and validate complete command schemas at compile time,
+- [x] Infer field metadata and validate complete command schemas at compile time
+  during immutable schema construction required by parser instantiation,
   including unselected alternatives, names, constants and positional layouts.
 - [x] Provide result types and `parse`: construct `Args{}` and
   reset counters and raw tails in active storage before reading tokens.
@@ -18,8 +19,10 @@ tracks implementation status, decisions and deferred extensions.
 ## Parser implementation
 
 - [x] Generate specialized field/name dispatch from reflected members and stable
-  compile-time bindings. Keep consteval schema validation in `detail/schema.h`
-  and parsing in `parse.h`, with separate input and conversion helpers.
+  compile-time bindings. Immutable command schema construction in
+  `detail/schema.h` exclusively owns declaration checks. Parsing, help generation,
+  and exception analysis query persistent schema records, with separate input
+  and scanner conversion helpers.
 - [x] Extend static schema metadata with enum text-to-value tables, command
   aliases, canonical paths and generated help.
 - [x] Implement built-in string, character, Boolean and decimal numeric
@@ -118,11 +121,14 @@ not wait.
   other ordinary C++ exceptions still propagate. A scan failure keeps
   `parse_errc::invalid_value`, its original context/index, and an optional cause;
   `to_string()` uses the cause's message through `reason`. Non-scan causes are null.
-- Validate declarations only through the `parse_input` schema path.
+- Parser instantiation requires valid declarations for every selectable command;
+  immutable command schema construction exclusively owns declaration checks.
   `nothrow_parseable` is an implementation detail of parse exception analysis,
-  not a supported public customization API. For valid schemas it checks scanner
-  `noexcept` and other parsing operations without schema validation; retain
-  coverage of these exception-analysis boundaries.
+  not a supported public customization API. It consumes the valid schema and
+  checks scanner `noexcept` and other runtime parsing operations without repeating
+  declaration checks. There is no independent nonvalidating exception-analysis
+  path; inspecting the parser's exception specification also requires valid
+  declarations. Retain coverage of these exception-analysis boundaries.
 - This contract does not approve user validators or the earlier `converter<T>`,
   `convert_with`, or `validate` proposals. Verification counts above are unchanged;
   they do not establish scanner-refactor verification.

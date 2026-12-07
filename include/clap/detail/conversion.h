@@ -1,8 +1,9 @@
 #ifndef CLAP_DETAIL_CONVERSION_H
 #define CLAP_DETAIL_CONVERSION_H
 
+#include <clap/detail/annotations.h>
 #include <clap/detail/argument.h>
-#include <clap/detail/schema.h>
+#include <clap/detail/utils.h>
 #include <clap/scan_error.h>
 #include <clap/scanner.h>
 
@@ -30,9 +31,9 @@ struct enum_entry {
 template <typename T>
 consteval auto enum_entries() {
     std::vector<enum_entry<T>> result;
-    for (auto enumerator : std::meta::enumerators_of(^^T))
-        for (const auto &name : read_named_metadata(enumerator, annotation_kind::enum_name).names)
-            result.push_back({static_text{name}, std::meta::extract<T>(enumerator)});
+    for (const auto &choice : enum_description<^^T>.view())
+        for (const auto &name : choice.metadata.names.view())
+            result.push_back({name, std::meta::extract<T>(choice.value)});
     return std::define_static_array(result);
 }
 

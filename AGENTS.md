@@ -25,8 +25,9 @@
 
 # Validation ownership
 
-- Declaration/schema validation has one owner: the parser's schema-validation
-  path reached from `detail::parse_input`.
+- Declaration/schema validation has one owner: immutable command schema
+  construction required by parser instantiation, including inspection of its
+  exception specification.
 - Scanners, metadata extraction, lookup-table generation, help generation, and
   exception analysis must not repeat declaration checks. Distinguish declaration
   validation from runtime input conversion checks.
@@ -58,7 +59,7 @@ This project is distributed and developed using nix flakes. All dependencies, in
 
 # Workflow
 
-- Understand and design yourself. Read the code in order and think in this conversation. Use a subagent for a narrow factual lookup — one or two at most — and keep judgments and design in this conversation. Mechanical batches (migrations, scans, multi-dimension review, the docs sync) go to subagents whose prompt fixes the spec and the acceptance criteria. Set subagent's reasonong level lower than yours depending on task's complexity - Medium or Lower.
+- Understand and design yourself. Read the code in order and think in this conversation. Use a subagent for a narrow factual lookup — one or two at most — and keep judgments and design in this conversation. Mechanical batches (migrations, scans, multi-dimension review, the docs sync) go to subagents whose prompt fixes the spec and the acceptance criteria. Set subagent's reasonong level and model lower than yours depending on task's complexity - Medium or Lower/Sol or terra.
 - Optimize the real scenario. First ask when the code actually runs and what the user experiences.
 - Stay in scope. Report a problem outside the task.
 - Refactoring means improving the abstraction; treat moving code as a separate change. Understand what design problem the refactor solves before touching anything.
@@ -80,7 +81,7 @@ This project is distributed and developed using nix flakes. All dependencies, in
 - `./include/clap/` — public headers;
 - `./include/clap/clap.h` — all library API
 - `./include/clap/annotations.h` — declarations only needed for user's argument struct definition. As small as possible: favor light includes and minimal template instantiation.
-- `./include/clap/parse.h` — parse functions, it's helpers and support struct
+- `./include/clap/parse.h` — parse function
 - `./tests/` — shared test sources
 - `./cmake/` — helpers and `ClapConfig.cmake.in`.
 - `./examples/` — separate targets, built locally and kept out of the install set;

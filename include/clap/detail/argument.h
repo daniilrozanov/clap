@@ -1,23 +1,18 @@
 #ifndef CLAP_DETAIL_ARGUMENT_H
 #define CLAP_DETAIL_ARGUMENT_H
 
-#include <clap/annotations.h>
-#include <clap/detail/annotations.h>
 #include <clap/scan_error.h>
 #include <clap/scanner.h>
-#include <clap/settings.h>
 
-#include <algorithm>
-#include <array>
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <meta>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
-#include <utility>
 #include <variant>
 #include <vector>
 
@@ -66,6 +61,16 @@ constexpr std::string to_kebab_case(std::string_view input) {
     return result;
 }
 
+// Check the shared ASCII alphabet and leading-character rule for long and command names.
+constexpr bool valid_long_name(std::string_view name) {
+    if (name.empty() || !(is_letter(name.front()) || is_digit(name.front())))
+        return false;
+    for (char c : name)
+        if (!is_letter(c) && !is_digit(c) && c != '-' && c != '_' && c != '.')
+            return false;
+    return true;
+}
+
 template <typename T>
 inline constexpr bool is_count_type = countable_type<T> && !std::same_as<T, bool> && !text_character<T> &&
                                       !std::same_as<T, signed char> && !std::same_as<T, unsigned char>;
@@ -75,7 +80,7 @@ inline constexpr bool scalar_type = requires(std::string_view text) {
     { scanner<T>::scan(text) } -> std::same_as<std::expected<T, scan_error>>;
 };
 
-enum class receiver_shape {
+enum class receiver_shape : std::uint8_t {
     scalar,
     optional,
     collection,
@@ -129,376 +134,6 @@ inline constexpr bool receiver_supported =
          ? std::is_move_constructible_v<typename receiver_traits<T>::element>
          : std::is_assignable_v<std::add_lvalue_reference_t<T>,
                                 std::add_rvalue_reference_t<typename receiver_traits<T>::element>>);
-
-// Describe one reflected field's role, aliases, actions and effective parsing policies.
-struct argument {
-    enum class Kind {
-        Named,
-        Positional,
-        Selector,
-        Remainder
-    } kind;
-    enum class Action {
-        Value,
-        Constant,
-        Increment,
-        None
-    };
-    enum class Requirement {
-        Required,
-        Optional
-    } requirement;
-    enum class Appearance {
-        Single,
-        Multiple
-    } appearance;
-
-    // Associate one option spelling with its action, constant payload and generation status.
-    struct binding {
-        bool is_short;
-        std::string name;
-        Action action;
-        std::meta::info constant{};
-        bool generated = false;
-    };
-
-    receiver_shape shape;
-    bool is_count_annotated = false;
-    bool has_initializer;
-    std::vector<binding> names;
-    std::meta::info arg_type;
-    std::meta::info member;
-    std::string description;
-    std::string value_name;
-    repeat_policy on_repeat;
-    bool negative_names;
-
-private:
-    // Hold facts about the C++ member independently of its CLI annotations.
-    struct member_info {
-        std::meta::info type;
-        receiver_info receiver;
-        bool has_initializer;
-    };
-
-    // Preserve declared aliases and distinguish absent overrides from explicit values.
-    struct field_declaration {
-        std::vector<annotation> names;
-        bool count = false;
-        bool selector = false;
-        bool remainder = false;
-        static_text description{};
-        std::optional<static_text> value_name;
-        std::optional<repeat_policy> on_repeat;
-        std::optional<bool> negative_names;
-    };
-
-    // Classify the member before interpreting its annotations.
-    static consteval member_info inspect_member(std::meta::info m) {
-        const auto type = std::meta::dealias(std::meta::type_of(m));
-        const auto classification = std::meta::extract<receiver_info>(std::meta::substitute(^^receiver, std::array{
-                                                                                                            type}));
-        return {type, classification, std::meta::has_default_member_initializer(m)};
-    }
-
-    // Collect field annotations without deriving their effective behavior.
-    static consteval field_declaration read_field_declaration(std::meta::info m) {
-        field_declaration declaration;
-        for (const auto &a : annotations{m}) {
-            switch (a.kind) {
-            case annotation_kind::short_name:
-            case annotation_kind::long_name:
-                declaration.names.push_back(a);
-                break;
-            case annotation_kind::count:
-                declaration.count = true;
-                break;
-            case annotation_kind::subcommand:
-                declaration.selector = true;
-                break;
-            case annotation_kind::remainder:
-                declaration.remainder = true;
-                break;
-            case annotation_kind::description:
-                declaration.description = a.text;
-                break;
-            case annotation_kind::value_name:
-                declaration.value_name = a.text;
-                break;
-            case annotation_kind::on_repeat:
-                declaration.on_repeat = a.repetition;
-                break;
-            case annotation_kind::negative_names:
-                declaration.negative_names = a.enabled;
-                break;
-            default:
-                break;
-            }
-        }
-        return declaration;
-    }
-
-    // Resolve role markers and effective field policies before building aliases.
-    consteval void resolve_declaration(const field_declaration &declaration, settings options) {
-        is_count_annotated = declaration.count;
-        description = declaration.description.view();
-        on_repeat = declaration.on_repeat.value_or(options.on_repeat);
-        negative_names = declaration.negative_names.value_or(options.negative_names);
-        kind = declaration.selector         ? Kind::Selector
-               : declaration.remainder      ? Kind::Remainder
-               : !declaration.names.empty() ? Kind::Named
-                                            : Kind::Positional;
-    }
-
-    // Derive one explicit alias spelling and its individual action.
-    consteval binding make_binding(const annotation &a) const {
-        const bool short_name = a.kind == annotation_kind::short_name;
-        std::string name;
-        if (a.inferred)
-            name = short_name ? std::string(1, std::meta::identifier_of(member).front())
-                              : to_kebab_case(std::meta::identifier_of(member));
-        else
-            name = short_name ? std::string(1, a.letter) : std::string(a.text.view());
-        const bool constant = a.constant != std::meta::info{};
-        const bool boolean = arg_type == ^^bool;
-        const auto action = constant || boolean  ? Action::Constant
-                            : is_count_annotated ? Action::Increment
-                                                 : Action::Value;
-        return {short_name, std::move(name), action,
-                constant  ? a.constant
-                : boolean ? std::meta::reflect_constant(true)
-                          : std::meta::info{}};
-    }
-
-    // Retain the order of explicit aliases.
-    consteval void make_explicit_bindings(const field_declaration &declaration) {
-        for (const auto &a : declaration.names) {
-            names.push_back(make_binding(a));
-        }
-    }
-
-    // Check receiver and policy constraints once the field role is known.
-    consteval void validate_field(const member_info &info, const field_declaration &declaration) const {
-        const bool boolean = arg_type == ^^bool;
-        if (on_repeat != repeat_policy::last_wins && on_repeat != repeat_policy::error)
-            reject("clap: invalid repetition policy", member);
-        if ((declaration.selector && declaration.remainder) ||
-            ((declaration.selector || declaration.remainder) && is_count_annotated))
-            reject("clap: incompatible field roles", member);
-        if (!declaration.names.empty() && (declaration.selector || declaration.remainder))
-            reject("clap: names are not applicable to selector or remainder", member);
-        if (declaration.selector) {
-            if (shape != receiver_shape::variant || has_initializer)
-                reject("clap: selector requires a variant without an initializer", member);
-        } else if (!std::meta::extract<bool>(std::meta::substitute(^^receiver_supported, std::array{
-                                                                                             info.type}))) {
-            reject("clap: unsupported value receiver", member);
-        }
-        if (declaration.remainder &&
-            (shape != receiver_shape::collection || arg_type != std::meta::dealias(^^std::string)))
-            reject("clap: remainder requires vector<string>", member);
-        if (kind == Kind::Named && boolean && shape == receiver_shape::collection)
-            reject("clap: named vector<bool> is not supported", member);
-        if (is_count_annotated && (kind != Kind::Named || shape != receiver_shape::scalar || !info.receiver.countable))
-            reject("clap: invalid counter", member);
-        if (declaration.on_repeat && (kind != Kind::Named || is_count_annotated || shape == receiver_shape::collection))
-            reject("clap: repetition override is not applicable", member);
-        if (declaration.negative_names && (kind != Kind::Named || !boolean))
-            reject("clap: negative names override requires a Boolean flag", member);
-        const bool consumes = kind == Kind::Positional || kind == Kind::Selector || kind == Kind::Remainder ||
-                              std::ranges::any_of(names, [](const auto &name) { return name.action == Action::Value; });
-        if (declaration.value_name && !consumes)
-            reject("clap: value_name requires input consumption", member);
-    }
-
-    consteval void validate_constants() const {
-        for (const auto &name : names) {
-            if (name.action != Action::Constant)
-                continue;
-            if (shape == receiver_shape::collection)
-                reject("clap: constants cannot target collections", member);
-            // Constants must be implicitly convertible to the value type, as in copy-initialization.
-            if (!std::meta::extract<bool>(
-                    std::meta::substitute(^^std::convertible_to, std::array{
-                                                                     std::meta::type_of(name.constant), arg_type})))
-                reject("clap: incompatible constant", member);
-        }
-    }
-
-    // Generate inverse names only for positive explicit long Boolean aliases.
-    consteval void append_negative_bindings() {
-        const bool boolean = arg_type == ^^bool;
-        if (kind == Kind::Named && boolean && negative_names) {
-            const auto explicit_count = names.size();
-            for (std::size_t i = 0; i < explicit_count; ++i) {
-                if (!names[i].is_short && names[i].constant == std::meta::reflect_constant(true))
-                    names.push_back(
-                        {false, "no-" + names[i].name, Action::Constant, std::meta::reflect_constant(false), true});
-            }
-        }
-    }
-
-    // Infer the placeholder after all alias actions are known.
-    consteval void resolve_value_name(const field_declaration &declaration) {
-        if (declaration.value_name) {
-            value_name = declaration.value_name->view();
-        } else {
-            value_name = to_kebab_case(std::meta::identifier_of(member));
-            for (char &c : value_name)
-                c = c == '-' ? '_' : is_lower(c) ? c - 'a' + 'A' : c;
-        }
-    }
-
-    // Infer requiredness from storage, field role and selector alternatives.
-    consteval void resolve_requirement(const member_info &info) {
-        requirement = has_initializer || shape == receiver_shape::optional || shape == receiver_shape::collection ||
-                              is_count_annotated || (kind == Kind::Named && arg_type == ^^bool)
-                          ? Requirement::Optional
-                          : Requirement::Required;
-        if (kind == Kind::Selector && shape == receiver_shape::variant) {
-            const auto alternatives = std::meta::template_arguments_of(info.type);
-            if (!alternatives.empty() && std::meta::dealias(alternatives.front()) == ^^std::monostate)
-                requirement = Requirement::Optional;
-        }
-    }
-
-public:
-    static consteval void validate_member(std::meta::info m) {
-        if (!std::meta::is_nonstatic_data_member(m) || !std::meta::is_public(m) || std::meta::is_bit_field(m) ||
-            !std::meta::has_identifier(m))
-            reject("clap: unsupported instance member", m);
-        const auto type = std::meta::dealias(std::meta::type_of(m));
-        if (std::meta::is_const_type(type) || std::meta::is_volatile_type(type) || std::meta::is_reference_type(type) ||
-            std::meta::is_array_type(type))
-            reject("clap: unsupported member type", m);
-    }
-
-    consteval void validate() const {
-        for (const auto &a : annotations{member})
-            switch (a.kind) {
-            case annotation_kind::short_name:
-            case annotation_kind::long_name:
-            case annotation_kind::count:
-            case annotation_kind::subcommand:
-            case annotation_kind::remainder:
-            case annotation_kind::description:
-            case annotation_kind::value_name:
-            case annotation_kind::on_repeat:
-            case annotation_kind::negative_names:
-                break;
-            default:
-                reject("clap: annotation is not applicable to a field", member);
-            }
-        const auto info = inspect_member(member);
-        const auto declaration = read_field_declaration(member);
-        validate_field(info, declaration);
-        validate_constants();
-    }
-
-    // Infer a field's complete CLI metadata from its declaration.
-    consteval explicit argument(std::meta::info m, settings options = {}) : member(m) {
-        const auto info = inspect_member(m);
-        shape = info.receiver.shape;
-        arg_type = std::meta::dealias(info.receiver.element);
-        has_initializer = info.has_initializer;
-        appearance = shape == receiver_shape::collection ? Appearance::Multiple : Appearance::Single;
-        const auto declaration = read_field_declaration(m);
-        resolve_declaration(declaration, options);
-        make_explicit_bindings(declaration);
-        append_negative_bindings();
-        resolve_value_name(declaration);
-        resolve_requirement(info);
-    }
-};
-
-// Check the shared ASCII alphabet and leading-character rule for long and command names.
-constexpr bool valid_long_name(std::string_view name) {
-    if (name.empty() || !(is_letter(name.front()) || is_digit(name.front())))
-        return false;
-    for (char c : name)
-        if (!is_letter(c) && !is_digit(c) && c != '-' && c != '_' && c != '.')
-            return false;
-    return true;
-}
-
-// Reject invalid short or long spellings and attach errors to the source declaration.
-consteval void validate_name(const argument::binding &name, std::meta::info where) {
-    if (name.is_short) {
-        if (name.name.size() != 1 || !is_letter(name.name.front()))
-            reject("clap: invalid short name", where);
-    } else if (!valid_long_name(name.name))
-        reject("clap: invalid long name", where);
-}
-
-// Validate option spellings and reject duplicates within the separate short/long namespaces.
-consteval void validate_bindings(const std::vector<argument::binding> &names, std::meta::info where) {
-    for (std::size_t i = 0; i < names.size(); ++i) {
-        validate_name(names[i], where);
-        for (std::size_t j = 0; j < i; ++j)
-            if (names[i].is_short == names[j].is_short && names[i].name == names[j].name)
-                reject("clap: duplicate option name", where);
-    }
-}
-
-// Check every short alias across the supplied fields, including inferred names.
-consteval void validate_short_names(const std::vector<argument> &fields) {
-    std::vector<argument::binding> names;
-    for (const auto &field : fields)
-        for (const auto &name : field.names)
-            if (name.is_short)
-                names.push_back(name);
-    validate_bindings(names, ^^validate_short_names);
-}
-
-// Check explicit, inferred and generated long aliases for invalid spellings or collisions.
-consteval void validate_long_names(const std::vector<argument> &fields) {
-    std::vector<argument::binding> names;
-    for (const auto &field : fields)
-        for (const auto &name : field.names)
-            if (!name.is_short)
-                names.push_back(name);
-    validate_bindings(names, ^^validate_long_names);
-}
-
-// Require positional collections, raw tails and selectors to terminate the positional layout.
-consteval void validate_positional_multiargs(const std::vector<argument> &fields) {
-    bool tail = false;
-    for (const auto &field : fields) {
-        if (field.kind == argument::Kind::Named)
-            continue;
-        if (tail)
-            reject("clap: positional argument after a tail or selector", field.member);
-        tail = field.appearance == argument::Appearance::Multiple || field.kind == argument::Kind::Selector;
-    }
-}
-
-// Require optional positional receivers to follow all required positional receivers.
-consteval void validate_optional_positional_args(const std::vector<argument> &fields) {
-    bool optional = false;
-    for (const auto &field : fields) {
-        if (field.kind == argument::Kind::Named)
-            continue;
-        if (optional && field.requirement == argument::Requirement::Required)
-            reject("clap: required positional argument after optional", field.member);
-        optional = optional || field.requirement == argument::Requirement::Optional;
-    }
-}
-
-// Validate a built-in name list and add its names to collision checks only when enabled.
-consteval void validate_builtin_names(builtin_names list, bool enabled, std::vector<argument::binding> &all) {
-    if (enabled && !list.size)
-        reject("clap: enabled built-in requires names", ^^settings);
-    std::vector<argument::binding> names;
-    for (std::size_t i = 0; i < list.size; ++i) {
-        const auto &name = list.data[i];
-        names.push_back({name.is_short,
-                         name.is_short ? std::string(1, name.short_name) : std::string(name.long_name.view()),
-                         argument::Action::None});
-    }
-    validate_bindings(names, ^^settings);
-    if (enabled)
-        all.insert(all.end(), names.begin(), names.end());
-}
 
 } // namespace detail
 

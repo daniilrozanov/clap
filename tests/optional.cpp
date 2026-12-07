@@ -39,20 +39,19 @@ struct ErrOptionalInBetween {
 };
 
 TEST_CASE("optional positional validation", "[validation][optional]") {
-    CHECK(valid_optional(^^OkEmpty));
-    CHECK(valid_optional(^^OkOnlyOptional));
-    CHECK(valid_optional(^^OkOnlyRequired));
-    CHECK(valid_optional(^^OkAfter));
-    CHECK(valid_optional(^^Ok2After));
-    CHECK_FALSE(valid_optional(^^ErrOptionalFirst));
-    CHECK_FALSE(valid_optional(^^ErrOptionalInBetween));
+    CHECK(accepts(^^OkEmpty));
+    CHECK(accepts(^^OkOnlyOptional));
+    CHECK(accepts(^^OkOnlyRequired));
+    CHECK(accepts(^^OkAfter));
+    CHECK(accepts(^^Ok2After));
+    CHECK_FALSE(accepts(^^ErrOptionalFirst));
+    CHECK_FALSE(accepts(^^ErrOptionalInBetween));
 }
 
 TEST_CASE("positional boolean requirement", "[argument][optional]") {
-    using enum clap::detail::argument::Kind;
-    using enum clap::detail::argument::Action;
-    using enum clap::detail::argument::Requirement;
-    using enum clap::detail::argument::Appearance;
+    using enum clap::detail::field_kind;
+    using enum clap::detail::binding_action;
+    using enum clap::detail::receiver_shape;
 
     struct Args {
         bool required;
@@ -60,20 +59,20 @@ TEST_CASE("positional boolean requirement", "[argument][optional]") {
         std::optional<bool> optional;
     };
 
-    CHECK(argument_matches(^^Args::required, Positional, None, Required, Single, std::nullopt));
-    CHECK(argument_matches(^^Args::initialized, Positional, None, Optional, Single, std::nullopt));
-    CHECK(argument_matches(^^Args::optional, Positional, None, Optional, Single, std::nullopt));
-    CHECK(valid_optional(^^Args));
+    CHECK(argument_matches(^^Args::required, positional, none, true, scalar, std::nullopt));
+    CHECK(argument_matches(^^Args::initialized, positional, none, false, scalar, std::nullopt));
+    CHECK(argument_matches(^^Args::optional, positional, none, false, optional, std::nullopt));
+    CHECK(accepts(^^Args));
 
     struct RequiredBeforeValue {
         bool boolean;
         int value;
     };
-    CHECK(valid_optional(^^RequiredBeforeValue));
+    CHECK(accepts(^^RequiredBeforeValue));
 
     struct OptionalBeforeBoolean {
         int value{};
         bool boolean;
     };
-    CHECK_FALSE(valid_optional(^^OptionalBeforeBoolean));
+    CHECK_FALSE(accepts(^^OptionalBeforeBoolean));
 }

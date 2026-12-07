@@ -21,7 +21,7 @@ can also be included separately through `<clap/annotations.h>` and
 customization template; its built-in specializations, parsing, and result types
 are available through `<clap/parse.h>`. Scan errors are also available separately
 through `<clap/scan_error.h>`. Internal field metadata remains in `clap::detail`,
-in `<clap/detail/argument.h>`.
+in `<clap/detail/schema.h>`.
 
 ## Capabilities
 
@@ -816,12 +816,18 @@ Initializers execute even for overridden fields, help, version, or erroneous
 input. Counter/raw-tail values are reset after C++ initialization, so ignoring
 their values does not suppress initializer side effects.
 
+Instantiating `parse` requires valid declarations for the root and every
+selectable child, including when inspecting its exception specification.
+Construction of the immutable command schema exclusively owns these compile-time
+checks. Parsing, help generation, and exception analysis query its persistent
+records; scanner conversion remains separate.
+
 `parse` is conditionally `noexcept`. Its exception analysis uses
 `nothrow_parseable` as an implementation detail, not a supported public
-customization API. For a valid schema, the analysis checks initialization and destruction, result transfer,
+customization API. The analysis consumes the valid schema and checks runtime
+parsing operations: initialization and destruction, result transfer,
 `noexcept(scanner<T>::scan(...))`, assignment, collection operations and every
-selectable child. This analysis does not validate declarations and is only for valid
-schemas; declaration validation occurs in the `parse_input` schema path when parsing.
+selectable child. It does not duplicate declaration checks.
 
 ```cpp
 struct Count {

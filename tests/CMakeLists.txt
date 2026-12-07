@@ -86,6 +86,10 @@ clap_add_test(compile_annotations compile/accept_annotations.cpp COMPILE_ONLY)
 clap_add_test(compile_settings compile/accept_settings.cpp COMPILE_ONLY)
 clap_add_test(compile_argument compile/accept_argument.cpp COMPILE_ONLY)
 clap_add_test(compile_nothrow compile/accept_nothrow.cpp COMPILE_ONLY)
+clap_add_test(compile_noexcept_schema compile/fail_noexcept_schema.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+clap_add_test(compile_noexcept_child compile/fail_noexcept_child.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: unsupported value receiver")
 clap_add_test(compile_header_order compile/accept_header_order.cpp COMPILE_ONLY)
 clap_add_test(compile_api compile/accept_api.cpp COMPILE_ONLY)
 clap_add_test(compile_accept_constant compile/accept_constant.cpp COMPILE_ONLY)
@@ -126,6 +130,8 @@ clap_add_test(compile_fail_builtin_empty compile/fail_builtin_empty.cpp COMPILE_
     EXPECT_FAILURE DIAGNOSTIC "clap: enabled built-in requires names")
 clap_add_test(compile_fail_singleton compile/fail_singleton.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate singleton annotation")
+clap_add_test(compile_fail_annotation_factory compile/fail_annotation_factory.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: annotation factory must be called")
 clap_add_test(compile_fail_policy compile/fail_policy.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: repetition override is not applicable")
 clap_add_test(compile_fail_member compile/fail_member.cpp COMPILE_ONLY

@@ -1,7 +1,6 @@
 #ifndef CLAP_DETAIL_NOTHROW_H
 #define CLAP_DETAIL_NOTHROW_H
 
-#include <clap/detail/argument.h>
 #include <clap/detail/conversion.h>
 #include <clap/detail/schema.h>
 #include <clap/settings.h>
@@ -12,7 +11,6 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
-#include <variant>
 
 namespace clap::detail {
 
@@ -21,65 +19,65 @@ inline constexpr bool nothrow_conversion = requires(std::string_view text) {
     { scanner<T>::scan(text) } noexcept;
 };
 
-template <std::meta::info Member, settings Options>
+template <field_record Field>
 inline constexpr bool nothrow_text_assignment = [] consteval {
-    using Field = [:std::meta::type_of(Member):];
-    using T = [:argument(Member, Options).arg_type:];
-    if constexpr (argument(Member, Options).shape == receiver_shape::collection)
-        return nothrow_conversion<T> && noexcept(std::declval<Field &>().clear()) &&
-               noexcept(std::declval<Field &>().push_back(std::declval<T &&>()));
+    using Receiver = [:std::meta::type_of(Field.member):];
+    using T = [:Field.value_type:];
+    if constexpr (Field.shape == receiver_shape::collection)
+        return nothrow_conversion<T> && noexcept(std::declval<Receiver &>().clear()) &&
+               noexcept(std::declval<Receiver &>().push_back(std::declval<T &&>()));
     else
-        return nothrow_conversion<T> && std::is_nothrow_assignable_v<Field &, T &&>;
+        return nothrow_conversion<T> && std::is_nothrow_assignable_v<Receiver &, T &&>;
 }();
 
-template <std::meta::info Member, parse_binding Binding, settings Options>
+template <field_record Field, binding_record Binding>
 inline constexpr bool nothrow_binding = [] consteval {
-    using Field = [:std::meta::type_of(Member):];
-    using T = [:argument(Member, Options).arg_type:];
-    if constexpr (Binding.action == argument::Action::Value)
-        return nothrow_text_assignment<Member, Options>;
-    else if constexpr (Binding.action == argument::Action::Increment)
-        return requires(Field &field) {
+    using Receiver = [:std::meta::type_of(Field.member):];
+    using T = [:Field.value_type:];
+    if constexpr (Binding.action == binding_action::value)
+        return nothrow_text_assignment<Field>;
+    else if constexpr (Binding.action == binding_action::increment)
+        return requires(Receiver &field) {
             { ++field } noexcept;
         };
     else if constexpr (std::same_as<T, std::string>)
-        return noexcept(std::declval<Field &>() = T{[:Binding.constant:].view()});
+        return noexcept(std::declval<Receiver &>() = T{[:Binding.constant:].view()});
     else
-        // noexcept(assignment) is ill-formed for vector<bool> so requires used instead
-        return requires(Field &field) {
-            { field = static_cast<T>([:Binding.constant:]) } noexcept;
-        };
+        return noexcept(std::declval<Receiver &>() = static_cast<T>([:Binding.constant:]));
 }();
 
-template <typename Args, settings Options>
-consteval bool nothrow_parse_input() {
+template <schema Schema>
+consteval bool nothrow_schema() {
+    using Args = [:Schema.type():];
     if constexpr (!noexcept(Args{}) || !std::is_nothrow_move_constructible_v<Args>)
         return false;
-    template for (constexpr auto field : parse_fields<Args, Options>()) {
-        using Field = [:std::meta::type_of(field.member):];
-        if constexpr (argument(field.member, Options).kind == argument::Kind::Selector) {
-            template for (constexpr auto child :
-                          std::define_static_array(std::meta::template_arguments_of(std::meta::dealias(^^Field)))) {
-                using Child = [:child:];
-                if constexpr (!std::same_as<Child, std::monostate>)
-                    if constexpr (!nothrow_parse_input<Child, Options>())
-                        return false;
+    template for (constexpr auto field : Schema.fields()) {
+        using Receiver = [:std::meta::type_of(field.member):];
+        if constexpr (field.kind == field_kind::selector) {
+            template for (constexpr auto command : Schema.commands()) {
+                if constexpr (!nothrow_schema<*command.child>())
+                    return false;
             }
-        } else if constexpr (argument(field.member, Options).kind == argument::Kind::Remainder) {
-            if constexpr (!noexcept(std::declval<Field &>().clear()) ||
-                          !noexcept(std::declval<Field &>().emplace_back(std::declval<std::string_view>())))
+        } else if constexpr (field.kind == field_kind::remainder) {
+            if constexpr (!noexcept(std::declval<Receiver &>().clear()) ||
+                          !noexcept(std::declval<Receiver &>().emplace_back(std::declval<std::string_view>())))
                 return false;
-        } else if constexpr (argument(field.member, Options).kind == argument::Kind::Positional) {
-            if constexpr (!nothrow_text_assignment<field.member, Options>)
+        } else if constexpr (field.kind == field_kind::positional) {
+            if constexpr (!nothrow_text_assignment<field>)
                 return false;
         } else {
-            template for (constexpr auto binding : parse_bindings(field.member, Options)) {
-                if constexpr (!nothrow_binding<field.member, binding, Options>)
+            template for (constexpr auto binding : Schema.bindings(field)) {
+                if constexpr (!nothrow_binding<field, binding>)
                     return false;
             }
         }
     }
     return true;
+}
+
+template <typename Args, settings Options>
+consteval bool nothrow_parse_input() {
+    return nothrow_schema<command_schema<Args, Options>>();
 }
 
 } // namespace clap::detail

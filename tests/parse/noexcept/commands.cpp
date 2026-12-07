@@ -5,7 +5,23 @@
 namespace {
 struct Large {
     // Exceed libstdc++'s small trivially-copyable alternative optimization.
-    long double a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q;
+    long double a;
+    long double b;
+    long double c;
+    long double d;
+    long double e;
+    long double f;
+    long double g;
+    long double h;
+    long double i;
+    long double j;
+    long double k;
+    long double l;
+    long double m;
+    long double n;
+    long double o;
+    long double p;
+    long double q;
 };
 
 struct initialization_failure {};
@@ -33,7 +49,7 @@ TEST_CASE("reset handles valueless command storage left by a nonthrowing initial
     STATIC_REQUIRE(clap::nothrow_parseable<Root>);
     Root args{};
     REQUIRE(args.command.valueless_by_exception());
-    CHECK_NOTHROW((clap::detail::reset_fields<Root, clap::settings{}>(args)));
+    CHECK_NOTHROW((clap::detail::reset_fields<clap::detail::command_schema<Root, clap::settings{}>>(args)));
 }
 
 TEST_CASE("valueless command storage does not prevent terminal or error outcomes", "[parse][noexcept][command]") {

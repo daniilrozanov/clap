@@ -19,13 +19,14 @@ struct Args {
 // clang-format on
 
 static_assert([] consteval {
-    using Argument = clap::detail::argument;
-    const Argument counter(^^Args::verbosity);
-    const Argument format(^^Args::format);
-    return counter.names[0].action == Argument::Action::Increment &&
-           counter.names[1].action == Argument::Action::Constant &&
-           counter.names[2].action == Argument::Action::Constant &&
-           format.names[0].action == Argument::Action::Constant && format.names[1].action == Argument::Action::Constant;
+    const clap::detail::schema command{^^Args};
+    const auto counter = command.bindings(command.fields()[0]);
+    const auto format = command.bindings(command.fields()[1]);
+    return counter[0].action == clap::detail::binding_action::increment &&
+           counter[1].action == clap::detail::binding_action::constant &&
+           counter[2].action == clap::detail::binding_action::constant &&
+           format[0].action == clap::detail::binding_action::constant &&
+           format[1].action == clap::detail::binding_action::constant;
 }());
 
 auto probe() { return clap::parse<Args>(0, nullptr); }

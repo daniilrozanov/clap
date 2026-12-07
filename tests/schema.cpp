@@ -41,12 +41,7 @@ namespace {
 
 template <typename T, clap::settings Settings = clap::settings{}>
 consteval bool schema_accepts() {
-    try {
-        clap::detail::validate_schema(^^T, Settings);
-        return true;
-    } catch (const std::meta::exception &) {
-        return false;
-    }
+    return accepts(^^T, Settings);
 }
 
 enum class Format {
@@ -100,20 +95,23 @@ struct IgnoredMembers {
 
 TEST_CASE("aliases retain individual actions and optional element types", "[schema][metadata]") {
     constexpr bool correct = [] consteval {
-        const clap::detail::argument field(^^Mixed::format);
-        using Action = clap::detail::argument::Action;
-        return (field.arg_type == ^^Format) && field.names.size() == 3 && field.names[0].action == Action::Value &&
-               field.names[1].action == Action::Value && field.names[2].action == Action::Constant &&
-               std::meta::extract<Format>(field.names[2].constant) == Format::Json &&
-               field.description == "Output format." && field.value_name == "FORMAT";
+        const clap::detail::schema command{^^Mixed};
+        const auto &field = command.fields()[0];
+        const auto names = command.bindings(field);
+        using Action = clap::detail::binding_action;
+        return (field.value_type == ^^Format) && names.size() == 3 && names[0].action == Action::value &&
+               names[1].action == Action::value && names[2].action == Action::constant &&
+               std::meta::extract<Format>(names[2].constant) == Format::Json &&
+               field.description.view() == "Output format." && field.value_name.view() == "FORMAT";
     }();
     CHECK(correct);
     CHECK(schema_accepts<Mixed>());
     CHECK(schema_accepts<Flags>());
     constexpr bool labels = [] consteval {
-        const clap::detail::argument output(^^Labels::outputFile);
-        const clap::detail::argument speed(^^Labels::speed);
-        return output.value_name == "OUTPUT_FILE" && speed.requirement == clap::detail::argument::Requirement::Required;
+        const clap::detail::schema command{^^Labels};
+        const auto &output = command.fields()[0];
+        const auto &speed = command.fields()[1];
+        return output.value_name.view() == "OUTPUT_FILE" && speed.required;
     }();
     CHECK(labels);
 }
@@ -249,7 +247,7 @@ TEST_CASE("supported receiver forms are classified by type rather than range", "
     CHECK_FALSE(schema_accepts<NamedField<custom_schema::unassignable>>());
     CHECK_FALSE(schema_accepts<NamedField<std::optional<custom_schema::unassignable>>>());
     CHECK(schema_accepts<NamedField<std::vector<custom_schema::unassignable>>>());
-    constexpr auto shape = clap::detail::argument(^^NamedField<custom_schema::value>::value).shape;
+    constexpr auto shape = clap::detail::schema{^^NamedField<custom_schema::value>}.fields()[0].shape;
     CHECK(shape == clap::detail::receiver_shape::scalar);
     CHECK(schema_accepts<PositionalField<short>>());
     CHECK(schema_accepts<PositionalField<unsigned short>>());
@@ -355,19 +353,29 @@ TEST_CASE("field settings override global policies without changing actions", "[
     };
     CHECK(schema_accepts<Fields, strict>());
     constexpr bool correct = [] consteval {
-        const clap::detail::argument value(^^Fields::value, strict);
-        const clap::detail::argument color(^^Fields::color, strict);
-        const clap::detail::argument counter(^^Fields::verbosity, strict);
-        return value.on_repeat == clap::repeat_policy::last_wins && color.names.size() == 2 &&
-               counter.names[0].action == clap::detail::argument::Action::Increment &&
-               counter.names[1].action == clap::detail::argument::Action::Constant;
+        const clap::detail::schema command{^^Fields, strict};
+        const auto &value = command.fields()[0];
+        const auto &color = command.fields()[1];
+        const auto &counter = command.fields()[2];
+        const auto &number = command.fields()[3];
+        const auto counter_names = command.bindings(counter);
+        return value.on_repeat == clap::repeat_policy::last_wins && command.bindings(color).size() == 2 &&
+               counter_names[0].action == clap::detail::binding_action::increment &&
+               counter_names[1].action == clap::detail::binding_action::constant &&
+               counter.on_repeat == clap::repeat_policy::last_wins &&
+               number.on_repeat == clap::repeat_policy::last_wins;
     }();
     CHECK(correct);
     constexpr bool inverses = [] consteval {
-        const clap::detail::argument field(^^Flags::color);
-        return field.names.size() == 5 && field.names[3].name == "no-color" && field.names[4].name == "no-colour" &&
-               !std::meta::extract<bool>(field.names[3].constant) && field.names[3].generated &&
-               !field.names[2].generated;
+        const clap::detail::schema command{^^Flags};
+        const auto names = command.bindings(command.fields()[0]);
+        return names.size() == 5 && names[3].name.view() == "no-color" && names[4].name.view() == "no-colour" &&
+               names[3].action == clap::detail::binding_action::constant &&
+               !std::meta::extract<bool>(names[3].constant) &&
+               names[4].action == clap::detail::binding_action::constant &&
+               !std::meta::extract<bool>(names[4].constant) && names[2].is_short && names[2].name.view() == "C" &&
+               names[2].action == clap::detail::binding_action::constant &&
+               !std::meta::extract<bool>(names[2].constant);
     }();
     CHECK(inverses);
 }
@@ -387,10 +395,11 @@ TEST_CASE("explicit empty labels and false overrides remain distinguishable", "[
         .negative_names = true,
     };
     constexpr bool correct = [] consteval {
-        const clap::detail::argument input(^^Fields::input, options);
-        const clap::detail::argument color(^^Fields::color, options);
-        const clap::detail::argument value(^^Fields::value, options);
-        return input.value_name.empty() && !color.negative_names && color.names.size() == 1 &&
+        const clap::detail::schema command{^^Fields, options};
+        const auto &input = command.fields()[0];
+        const auto &color = command.fields()[1];
+        const auto &value = command.fields()[2];
+        return input.value_name.view().empty() && command.bindings(color).size() == 1 &&
                value.on_repeat == clap::repeat_policy::last_wins;
     }();
     CHECK(correct);
@@ -412,93 +421,94 @@ TEST_CASE("string constants and static annotation text preserve their lengths", 
     CHECK(schema_accepts<Text>());
     CHECK_FALSE(schema_accepts<InvalidName>());
     constexpr bool preserved = [] consteval {
-        const clap::detail::argument field(^^Text::value);
-        const auto text = std::meta::extract<clap::detail::static_text>(field.names[1].constant);
-        return text.size == 3 && text.view()[1] == '\0' && text.view()[2] == 'b' && field.description.size() > 50;
+        const clap::detail::schema command{^^Text};
+        const auto &field = command.fields()[0];
+        const auto text = std::meta::extract<clap::detail::static_text>(command.bindings(field)[1].constant);
+        return text.size == 3 && text.view()[1] == '\0' && text.view()[2] == 'b' && field.description.size > 50;
     }();
     CHECK(preserved);
 }
 
 TEST_CASE("positional multiarg validation", "[validation][positional]") {
     struct OkEmpty {};
-    CHECK(valid_positional(^^OkEmpty));
+    CHECK(accepts(^^OkEmpty));
 
     // clang-format off
     struct OkNoPositional {
         [[=clap::long_arg]] int a;
     };
     // clang-format on
-    CHECK(valid_positional(^^OkNoPositional));
+    CHECK(accepts(^^OkNoPositional));
 
     struct OkNoMultiArg {
         int a;
     };
-    CHECK(valid_positional(^^OkNoMultiArg));
+    CHECK(accepts(^^OkNoMultiArg));
 
     struct OkOnlyMultiArg {
         std::vector<int> a;
     };
-    CHECK(valid_positional(^^OkOnlyMultiArg));
+    CHECK(accepts(^^OkOnlyMultiArg));
 
     struct OkLastMultiArg {
         int a;
         int b;
         std::vector<int> c;
     };
-    CHECK(valid_positional(^^OkLastMultiArg));
+    CHECK(accepts(^^OkLastMultiArg));
 
     struct ErrNotLastMultiArg {
         std::vector<int> a;
         int b;
     };
-    CHECK_FALSE(valid_positional(^^ErrNotLastMultiArg));
+    CHECK_FALSE(accepts(^^ErrNotLastMultiArg));
 
     struct ErrMoreThan1MultiArg {
         std::vector<int> a;
         std::vector<int> b;
     };
-    CHECK_FALSE(valid_positional(^^ErrMoreThan1MultiArg));
+    CHECK_FALSE(accepts(^^ErrMoreThan1MultiArg));
 }
 
 TEST_CASE("optional positional validation", "[validation][optional]") {
     struct OkEmpty {};
-    CHECK(valid_optional(^^OkEmpty));
+    CHECK(accepts(^^OkEmpty));
 
     struct OkOnlyOptional {
         std::optional<int> i;
     };
-    CHECK(valid_optional(^^OkOnlyOptional));
+    CHECK(accepts(^^OkOnlyOptional));
 
     struct OkOnlyRequired {
         int i;
     };
-    CHECK(valid_optional(^^OkOnlyRequired));
+    CHECK(accepts(^^OkOnlyRequired));
 
     struct OkAfter {
         int i;
         int j{};
     };
-    CHECK(valid_optional(^^OkAfter));
+    CHECK(accepts(^^OkAfter));
 
     struct Ok2After {
         int i;
         int j{};
         int k{};
     };
-    CHECK(valid_optional(^^Ok2After));
+    CHECK(accepts(^^Ok2After));
 
     struct ErrOptionalFirst {
         int i{};
         int j;
     };
-    CHECK_FALSE(valid_optional(^^ErrOptionalFirst));
+    CHECK_FALSE(accepts(^^ErrOptionalFirst));
 
     struct ErrOptionalInBetween {
         int i;
         int j{};
         int k;
     };
-    CHECK_FALSE(valid_optional(^^ErrOptionalInBetween));
+    CHECK_FALSE(accepts(^^ErrOptionalInBetween));
 }
 
 TEST_CASE("positional layouts distinguish selectors and raw tails", "[schema][layout]") {
@@ -549,10 +559,7 @@ TEST_CASE("positional layouts distinguish selectors and raw tails", "[schema][la
     CHECK_FALSE(schema_accepts<DuplicateMonostate>());
     CHECK_FALSE(schema_accepts<AfterSelector>());
     CHECK_FALSE(schema_accepts<DuplicateSelector>());
-    constexpr bool optional = [] consteval {
-        return clap::detail::argument(^^OptionalSelector::command).requirement ==
-               clap::detail::argument::Requirement::Optional;
-    }();
+    constexpr bool optional = [] consteval { return !clap::detail::schema{^^OptionalSelector}.fields()[0].required; }();
     CHECK(optional);
 }
 
@@ -571,12 +578,14 @@ TEST_CASE("command and enumerator aliases replace inference unless requested", "
     struct EnumField { DuplicateText value; };
     // clang-format on
     constexpr bool names = [] consteval {
-        const auto command = clap::detail::read_named_metadata(^^Remove, clap::detail::annotation_kind::command_name);
-        const auto json = clap::detail::read_named_metadata(^^Format::Json, clap::detail::annotation_kind::enum_name);
-        const auto yaml = clap::detail::read_named_metadata(^^Format::Yaml, clap::detail::annotation_kind::enum_name);
-        return command.names == std::vector<std::string>{"remove", "rm"} &&
-               json.names == std::vector<std::string>{"json", "application/json"} &&
-               yaml.names == std::vector<std::string>{"yaml"};
+        const clap::detail::schema command{^^Remove};
+        const auto choices = clap::detail::enum_choices(^^Format).view();
+        const auto json = choices[1].metadata.names.view();
+        const auto yaml = choices[2].metadata.names.view();
+        return command.names().size() == 2 && command.names()[0].view() == "remove" &&
+               command.names()[1].view() == "rm" && choices[1].value == (^^Format::Json) && json.size() == 2 &&
+               json[0].view() == "json" && json[1].view() == "application/json" &&
+               choices[2].value == (^^Format::Yaml) && yaml.size() == 1 && yaml[0].view() == "yaml";
     }();
     CHECK(names);
     CHECK_FALSE(schema_accepts<DuplicateCommands>());
@@ -610,20 +619,21 @@ TEST_CASE("enumerator names infer kebab-case and apply replacement rules", "[sch
     struct DuplicateFieldWithRenamed { DuplicateWithRenamed value; };
     // clang-format on
     constexpr bool names = [] consteval {
-        using clap::detail::annotation_kind;
-        using clap::detail::read_named_metadata;
-        return read_named_metadata(^^Implicit::VeryVerbose, annotation_kind::enum_name).names ==
-                   std::vector<std::string>{"very-verbose"} &&
-               read_named_metadata(^^Implicit::HTTPServer, annotation_kind::enum_name).names ==
-                   std::vector<std::string>{"http-server"} &&
-               read_named_metadata(^^Implicit::__number_of_lines, annotation_kind::enum_name).names ==
-                   std::vector<std::string>{"number-of-lines"} &&
-               read_named_metadata(^^Implicit::oneTwoTHREE, annotation_kind::enum_name).names ==
-                   std::vector<std::string>{"one-two-three"} &&
-               read_named_metadata(^^Replacement::First, annotation_kind::enum_name).names ==
-                   std::vector<std::string>{"one"} &&
-               read_named_metadata(^^Replacement::Second, annotation_kind::enum_name).names ==
-                   std::vector<std::string>{"second", "two"};
+        const auto implicit = clap::detail::enum_choices(^^Implicit).view();
+        const auto replacement = clap::detail::enum_choices(^^Replacement).view();
+        return implicit[0].value == (^^Implicit::VeryVerbose) && implicit[0].metadata.names.view().size() == 1 &&
+               implicit[0].metadata.names.view()[0].view() == "very-verbose" &&
+               implicit[1].value == (^^Implicit::HTTPServer) && implicit[1].metadata.names.view().size() == 1 &&
+               implicit[1].metadata.names.view()[0].view() == "http-server" &&
+               implicit[2].value == (^^Implicit::__number_of_lines) && implicit[2].metadata.names.view().size() == 1 &&
+               implicit[2].metadata.names.view()[0].view() == "number-of-lines" &&
+               implicit[3].value == (^^Implicit::oneTwoTHREE) && implicit[3].metadata.names.view().size() == 1 &&
+               implicit[3].metadata.names.view()[0].view() == "one-two-three" &&
+               replacement[0].value == (^^Replacement::First) && replacement[0].metadata.names.view().size() == 1 &&
+               replacement[0].metadata.names.view()[0].view() == "one" &&
+               replacement[1].value == (^^Replacement::Second) && replacement[1].metadata.names.view().size() == 2 &&
+               replacement[1].metadata.names.view()[0].view() == "second" &&
+               replacement[1].metadata.names.view()[1].view() == "two";
     }();
     CHECK(names);
     CHECK(schema_accepts<ImplicitField>());

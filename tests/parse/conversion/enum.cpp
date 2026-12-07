@@ -31,6 +31,19 @@ struct ExplicitArgs {
     Explicit value;
     bool operator==(const ExplicitArgs &) const = default;
 };
+
+template <typename Underlying>
+void parse_local_enum() {
+    enum class Local : Underlying {
+        first,
+        second
+    };
+    struct Receiver {
+        Local value;
+        bool operator==(const Receiver &) const = default;
+    };
+    parse_test::success(Receiver{Local::second}, {"app", "second"});
+}
 } // namespace
 TEST_CASE("enum names infer kebab-case and explicit aliases extend or replace them", "[parse][enum]") {
     parse_test::success(Args{Format::Text}, {"app", "text"});
@@ -69,6 +82,19 @@ TEST_CASE("distinct enumerators may share an underlying value", "[parse][enum]")
     };
     parse_test::success(Receiver{Same::One}, {"app", "one"});
     parse_test::success(Receiver{Same::Other}, {"app", "other"});
+}
+
+TEST_CASE("same-named local enums retain their receiver types", "[parse][enum]") {
+    enum class Local : int {
+        first,
+        second
+    };
+    struct Receiver {
+        Local value;
+        bool operator==(const Receiver &) const = default;
+    };
+    parse_test::success(Receiver{Local::first}, {"app", "first"});
+    parse_local_enum<int>();
 }
 
 TEMPLATE_TEST_CASE("enum conversion works with each receiver shape", "[parse][enum]", Format, std::optional<Format>,

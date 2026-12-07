@@ -1,10 +1,11 @@
 #ifndef CLAP_ANNOTATIONS_H
 #define CLAP_ANNOTATIONS_H
 
+#include <clap/detail/utils.h>
+
 #include <concepts>
 #include <cstddef>
 #include <meta>
-#include <string>
 #include <string_view>
 #include <type_traits>
 
@@ -19,23 +20,6 @@ enum class repeat_policy {
 };
 
 namespace detail {
-
-// Hold text promoted to static storage for reflected annotations and structural NTTPs.
-// Public members keep the type structural; input strings are never borrowed.
-struct static_text {
-    const char *data = nullptr;
-    std::size_t size = 0;
-
-    constexpr static_text() = default;
-
-    // Promote text to static storage so reflected annotations and NTTPs never borrow input data.
-    consteval static_text(std::string_view value) : data(std::define_static_string(value)), size(value.size()) {}
-
-    constexpr std::string_view view() const { return data ? std::string_view{data, size} : ""; }
-
-    // Allow copy-initialization of std::string while preserving embedded nulls.
-    constexpr operator std::string() const { return std::string(view()); }
-};
 
 enum class annotation_kind {
     short_name,
@@ -152,9 +136,6 @@ struct negative_factory {
         return {.kind = annotation_kind::negative_names, .enabled = enabled};
     }
 };
-
-// Raise a compile-time schema-validation error associated with the offending declaration.
-consteval void reject(std::string_view message, std::meta::info where) { throw std::meta::exception(message, where); }
 
 } // namespace detail
 
