@@ -34,6 +34,8 @@ tracks implementation status, decisions and deferred extensions.
   Boolean actions, last-wins assignments and requiredness checks.
 - [x] Implement optional/default interactions, collections, enum
   conversion, non-Boolean constants, counters and repetition policies.
+- [x] Implement configurable delimiter splitting for ordinary named and positional
+  vectors, with global settings and field overrides.
 - [x] Implement command selection and nested scopes, ordinary separators and
   raw remainder capture.
 - [x] Generate static help and route help/version outcomes in input order.
@@ -138,6 +140,26 @@ not wait.
   `convert_with`, or `validate` proposals. Verification counts above are unchanged;
   they do not establish scanner-refactor verification.
 
+## Agreed delimiter contract
+
+- `settings::delimiter` defaults to `","` and matches an exact string separator,
+  including multi-character strings. `.delimiter = clap::no_delim` or
+  `.delimiter = ""` disables splitting.
+- `[[=clap::delimiter(";")]]` overrides the global setting, including re-enabling
+  splitting when globally disabled. `clap::delimiter(clap::no_delim)` and
+  `clap::delimiter("")` disable splitting for the annotated field.
+- Only ordinary named and positional `std::vector<T>` fields support delimiter
+  annotations; reject them on scalar, optional, and raw remainder fields.
+  Raw remainder tokens remain verbatim regardless of the global delimiter.
+- Each named occurrence consumes one value token, then splits it. Append pieces
+  and repeated occurrences in command-line order, preserving duplicates. The
+  first supplied element replaces initializer defaults.
+- Preserve all empty pieces, including leading/trailing pieces; empty input
+  produces one empty piece. The element scanner determines validity. Do not trim
+  or process CSV quoting or escapes; shell quotes do not disable splitting.
+- Scan each piece separately and stop at the first error, retaining the original
+  token index and existing field/alias context.
+
 ## Deferred extensions
 
 These are outside the initial feature set, not authorization to implement them.
@@ -154,8 +176,7 @@ These are outside the initial feature set, not authorization to implement them.
 - [ ] Desired: support `help help`. Decide what help it should return and how
   users can customize that behavior before implementing. Currently the built-in
   help command is not a target and `help help` produces an unknown-command error.
-- [ ] Revisit multi-value occurrences, fixed groups (`--point 10 20`) and comma
-  splitting.
+- [ ] Revisit multi-token occurrences and fixed groups (`--point 10 20`).
 - [ ] Revisit structural containers beyond `vector` and custom integer-like counters.
 - [ ] Revisit additional numeric formats, including hexadecimal.
 - [ ] Revisit Unicode names.

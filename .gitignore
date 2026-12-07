@@ -1,5 +1,8 @@
 build/
 .direnv/
+.cache/
+.opencode/plan/
+.opencode/plans/
 result
 result-*
 

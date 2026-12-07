@@ -1,5 +1,6 @@
 #include "../support.hpp"
 #include <catch2/catch_template_test_macros.hpp>
+#include <cstdint>
 #include <optional>
 #include <vector>
 namespace {
@@ -122,4 +123,20 @@ TEST_CASE("enum errors are not rerouted or repaired by later assignments", "[par
         std::optional<std::string> tail;
     };
     parse_test::error<Positional>({"app", "bad"}, clap::parse_errc::invalid_value, 1, "value");
+}
+
+TEST_CASE("enum collections split before alias lookup and permit empty aliases", "[parse][enum][delimiter]") {
+    enum class Value : std::uint8_t {
+        empty[[= clap::enum_name("")]],
+        text,
+        pair[[= clap::enum_name("a,b")]]
+    };
+    struct Values {
+        [[= clap::long_arg]] std::vector<Value> values;
+        bool operator==(const Values &) const = default;
+    };
+    parse_test::success(Values{{Value::empty, Value::text, Value::empty}}, {"app", "--values=,text,"});
+    parse_test::success<Values, clap::settings{.delimiter = clap::no_delim}>(Values{{Value::pair}},
+                                                                             {"app", "--values=a,b"});
+    parse_test::error<Values>({"app", "--values=text,a,b"}, clap::parse_errc::invalid_value, 1, "values");
 }

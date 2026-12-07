@@ -11,6 +11,14 @@
 
 namespace clap {
 
+/** Tag type for disabling collection delimiter splitting. */
+struct no_delim_t {
+    explicit constexpr no_delim_t() = default;
+};
+
+/** Disable splitting in @ref clap::settings::delimiter or @ref clap::delimiter. */
+inline constexpr no_delim_t no_delim{};
+
 /** Select how ordinary named single values and flags handle repeated occurrences. */
 enum class repeat_policy {
     /// Apply every occurrence in input order and retain the last value.
@@ -33,7 +41,17 @@ enum class annotation_kind {
     value_name,
     on_repeat,
     negative_names,
+    delimiter,
     size,
+};
+
+struct delimiter_text {
+    static_text value;
+
+    constexpr delimiter_text(no_delim_t) {}
+    consteval delimiter_text(std::string_view text) : value(text) {}
+    template <std::size_t N>
+    consteval delimiter_text(const char (&text)[N]) : delimiter_text(std::string_view{text, N - 1}) {}
 };
 
 // Store the common payload of clap annotations for compile-time metadata extraction.
@@ -134,6 +152,12 @@ struct negative_factory {
     // Record a field-level override of automatic inverse Boolean name generation.
     consteval annotation operator()(bool enabled) const {
         return {.kind = annotation_kind::negative_names, .enabled = enabled};
+    }
+};
+
+struct delimiter_factory {
+    consteval annotation operator()(delimiter_text value) const {
+        return {.kind = annotation_kind::delimiter, .text = value.value};
     }
 };
 
@@ -387,6 +411,31 @@ inline constexpr detail::repeat_factory on_repeat{};
  * The Boolean argument is required.
  */
 inline constexpr detail::negative_factory negative_names{};
+
+/**
+ * Override delimiter splitting for an ordinary vector field.
+ *
+ * Use `[[=clap::delimiter(";")]]` to split each input token at the exact string.
+ * The delimiter may contain multiple characters.
+ * Use `[[=clap::delimiter(clap::no_delim)]]` or `[[=clap::delimiter("")]]`
+ * to keep each token as one element.
+ * Without this annotation, the field follows @ref clap::settings::delimiter.
+ * An explicit delimiter enables splitting even when globally disabled.
+ *
+ * @par Behavior
+ * Applies to named and positional `std::vector<T>` fields.
+ * Split left to right at non-overlapping matches, preserving empty elements and whitespace.
+ * An empty input token supplies one empty element.
+ * Each element is converted by @ref clap::scanner; the first failure stops parsing.
+ * Quoting and escape sequences have no special meaning during splitting.
+ * Elements from all occurrences append in input order, including duplicates.
+ * Initializer replacement follows @ref clap::parse.
+ *
+ * @warning Use this annotation at most once per ordinary vector field.
+ * It conflicts with @ref clap::remainder and is invalid on other receiver types.
+ * The delimiter argument is required.
+ */
+inline constexpr detail::delimiter_factory delimiter{};
 
 } // namespace clap
 

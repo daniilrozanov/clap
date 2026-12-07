@@ -94,8 +94,11 @@ namespace clap {
  *   Without a member initializer, its absent value is empty.
  *   An initializer is preserved until the first supplied element replaces its contents.
  *   Later elements append in input order.
- *   A named occurrence consumes one element.
+ *   A named occurrence consumes one input token.
  *   A positional vector consumes all remaining positional values.
+ *   Each token is split into elements according to @ref clap::settings::delimiter,
+ *   overridden by @ref clap::delimiter on the field.
+ *   Delimited and repeated occurrences accumulate together, preserving duplicates.
  * - Named `bool` and `std::optional<bool>` are zero-value flags.
  *   Their alias actions follow @ref clap::long_arg and @ref clap::short_arg.
  *   A named `bool` without a member initializer is false when absent.
@@ -169,6 +172,8 @@ namespace clap {
  *   @ref clap::count controls counter updates.
  *   @ref clap::settings::negative_names controls generated Boolean aliases.
  * - Text assignments invoke @ref clap::scanner for the unwrapped value type.
+ *   Vector tokens are split before scanning; each element is scanned in order.
+ *   A split-element failure retains the original token index and field or alias context.
  *   Constants, counter updates, and raw capture bypass scanning.
  *   Assignments and counter overflow checks occur immediately in input order.
  *   Later input cannot repair an earlier error.

@@ -16,6 +16,8 @@ TEST_CASE("remainder captures without interpreting tokens", "[parse][remainder]"
     parse_test::success(Args{"image", {"--", "--help", "a=b", ""}}, {"app", "image", "--", "--help", "a=b", ""});
     parse_test::success(Args{"image", {"--help"}}, {"app", "--", "image", "--help"});
     parse_test::success(Raw{{"--help"}}, {"app", "--help"});
+    parse_test::success(Raw{{"a,,b,", ""}}, {"app", "a,,b,", ""});
+    parse_test::success<Raw, clap::settings{.delimiter = "::"}>(Raw{{"a::b"}}, {"app", "a::b"});
 }
 
 TEST_CASE("raw capture preserves empty long and malformed-looking values", "[parse][remainder]") {

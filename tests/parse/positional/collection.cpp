@@ -15,6 +15,25 @@ TEST_CASE("positional collection preserves defaults until first element", "[pars
     parse_test::success(Args{"a", false, {"default"}}, {"app", "a"});
     parse_test::success(Args{"a", false, {""}}, {"app", "a", ""});
     parse_test::success(Args{"a", true, {"b", "c"}}, {"app", "a", "b", "--quiet", "c"});
+    parse_test::success(Args{"a,b", true, {"c", "d", "e", "f", "", "-g", "h"}},
+                        {"app", "a,b", "c", "d,e", "--quiet", "f,", "--", "-g,h"});
+}
+
+TEST_CASE("positional vector delimiter overrides preserve scalar routing", "[parse][collection][delimiter]") {
+    struct Layout {
+        std::optional<std::string> first;
+        [[= clap::delimiter("::")]] std::vector<std::string> rest = {"default"};
+        bool operator==(const Layout &) const = default;
+    };
+    parse_test::success<Layout, clap::settings{.delimiter = clap::no_delim}>(Layout{"a::b", {"", "c", "", "d", ""}},
+                                                                             {"app", "a::b", "::c::::d::"});
+    parse_test::success<Args, clap::settings{.delimiter = clap::no_delim}>(Args{"a", false, {"b,c", "", "d,e"}},
+                                                                           {"app", "a", "b,c", "", "d,e"});
+    struct Disabled {
+        [[= clap::delimiter(clap::no_delim)]] std::vector<std::string> rest;
+        bool operator==(const Disabled &) const = default;
+    };
+    parse_test::success(Disabled{{"a,b", "c,d"}}, {"app", "a,b", "c,d"});
 }
 
 TEST_CASE("optional positional singles fill before the trailing collection", "[parse][collection]") {
@@ -37,6 +56,8 @@ TEST_CASE("positional collections still recognize value options", "[parse][colle
     };
     parse_test::success(Layout{{1, 2}, "file"}, {"app", "1", "--output", "file", "2"});
     parse_test::error<Layout>({"app", "1", "bad", "2"}, clap::parse_errc::invalid_value, 2, "values");
+    parse_test::error<Layout>({"app", "1", "2,bad,3"}, clap::parse_errc::invalid_value, 2, "values");
+    parse_test::error<Layout>({"app", "1,"}, clap::parse_errc::invalid_value, 1, "values");
 }
 
 TEMPLATE_TEST_CASE("positional collection supports every builtin element", "[parse][collection]", short, unsigned short,
@@ -57,4 +78,5 @@ TEMPLATE_TEST_CASE("positional collection supports every builtin element", "[par
     }();
     parse_test::success(Collection{{}}, {"app"});
     parse_test::success(Collection{{value, value}}, {"app", "1", "1"});
+    parse_test::success(Collection{{value, value}}, {"app", "1,1"});
 }

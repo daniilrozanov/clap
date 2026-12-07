@@ -52,6 +52,8 @@ clap_add_test(compile_positional_collection_before_scalar compile/fail_positiona
 clap_add_test(compile_positional_multiple_collections compile/fail_positional_multiple_collections.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
 clap_add_test(parse_collections_named parse/named_arg/collections.cpp)
+clap_add_test(compile_delimiter compile/fail_delimiter.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: delimiter requires an ordinary vector")
 clap_add_test(compile_named_arg_boolean_collection compile/fail_named_arg_boolean_collection.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: named vector<bool> is not supported")
 clap_add_test(parse_conversion_enum parse/conversion/enum.cpp)

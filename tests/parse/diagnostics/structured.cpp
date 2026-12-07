@@ -106,6 +106,26 @@ TEST_CASE("structured diagnostics preserve exact positional and command messages
     diagnostic<Empty>({"app", "--help=value"}, clap::parse_errc::unexpected_value, 1, "Unexpected value: --help=value");
 }
 
+TEST_CASE("split elements use custom scanners and preserve the first failure", "[parse][errors][delimiter]") {
+    struct AddressList {
+        [[ = clap::long_arg, = clap::short_arg('v') ]] std::vector<custom_scan::octet> values;
+        bool operator==(const AddressList &) const = default;
+    };
+    parse_test::success(AddressList{{{1}, {255}, {3}}}, {"app", "--values=1,255", "-v3"});
+    diagnostic<AddressList>({"app", "--values", "1,300,bad", "--help"}, clap::parse_errc::invalid_value, 2,
+                            "IP octet is greater than 255: values");
+    diagnostic<AddressList>({"app", "-v1,300,bad"}, clap::parse_errc::invalid_value, 1,
+                            "IP octet is greater than 255: v");
+    const char *tokens[]{"app", "--values=1,300,bad"};
+    const auto result = clap::parse<AddressList>(2, tokens);
+    REQUIRE_FALSE(result);
+    CHECK(result.error().argument_index == 1);
+    CHECK(result.error().context == "values");
+    REQUIRE(result.error().cause);
+    CHECK(result.error().cause->code() == clap::scan_error::value_positive_overflow);
+    CHECK(result.error().cause->msg() == custom_scan::octet::message);
+}
+
 TEST_CASE("structured errors expose nonthrowing metadata and defer formatting", "[parse][errors]") {
     STATIC_REQUIRE(std::is_aggregate_v<clap::parse_error>);
     STATIC_REQUIRE(std::is_trivially_copyable_v<clap::parse_error>);

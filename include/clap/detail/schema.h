@@ -66,6 +66,7 @@ struct field_record {
     field_kind kind;
     bool required;
     repeat_policy on_repeat;
+    static_text delimiter;
     static_text description;
     static_text value_name;
     binding_range bindings;
@@ -151,6 +152,7 @@ private:
         std::optional<static_text> value_name;
         std::optional<repeat_policy> on_repeat;
         std::optional<bool> negative_names;
+        std::optional<static_text> delimiter;
     };
 
     // Reject known factories used without their required arguments and repeated singleton markers.
@@ -260,6 +262,9 @@ private:
             case annotation_kind::negative_names:
                 result.negative_names = value.enabled;
                 break;
+            case annotation_kind::delimiter:
+                result.delimiter = value.text;
+                break;
             default:
                 reject("clap: annotation is not applicable to a field", member);
             }
@@ -318,6 +323,8 @@ private:
             reject("clap: repetition override is not applicable", member);
         if (declaration.negative_names && (kind != field_kind::named || !boolean))
             reject("clap: negative names override requires a Boolean flag", member);
+        if (declaration.delimiter && (receiver.shape != receiver_shape::collection || declaration.remainder))
+            reject("clap: delimiter requires an ordinary vector", member);
         const bool consumes =
             kind == field_kind::positional || kind == field_kind::selector || kind == field_kind::remainder ||
             std::ranges::any_of(bindings, [](const auto &binding) { return binding.action == binding_action::value; });
@@ -417,6 +424,9 @@ private:
                 .on_repeat = kind == field_kind::named && receiver.shape != receiver_shape::collection
                                  ? repetition
                                  : repeat_policy::last_wins,
+                .delimiter = receiver.shape == receiver_shape::collection && kind != field_kind::remainder
+                                 ? declaration.delimiter.value_or(options.delimiter.value)
+                                 : static_text{},
                 .description = declaration.description,
                 .value_name = label,
                 .bindings = {.first = first, .count = bindings.size() - first},

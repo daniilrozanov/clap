@@ -174,22 +174,30 @@ template <field_record Field, typename Args>
 scope_result assign_text(Args &args, token_ref value, std::string_view context,
                          bool &seen) noexcept(nothrow_text_assignment<Field>) {
     using T = [:Field.value_type:];
-    auto converted = scanner<T>::scan(value.text);
-    if (!converted)
-        return std::unexpected(parse_error{.code = parse_errc::invalid_value,
-                                           .argument_index = value.argument_index,
-                                           .reason = converted.error().msg(),
-                                           .context = context,
-                                           .cause = converted.error()});
-    if constexpr (Field.shape == receiver_shape::collection) {
-        if (!seen)
-            args.[:Field.member:].clear();
-        args.[:Field.member:].push_back(std::move(*converted));
-    } else {
-        args.[:Field.member:] = std::move(*converted);
+    constexpr auto delimiter = Field.delimiter.view();
+    while (true) {
+        auto end = std::string_view::npos;
+        if constexpr (!delimiter.empty())
+            end = value.text.find(delimiter);
+        auto converted = scanner<T>::scan(value.text.substr(0, end));
+        if (!converted)
+            return std::unexpected(parse_error{.code = parse_errc::invalid_value,
+                                               .argument_index = value.argument_index,
+                                               .reason = converted.error().msg(),
+                                               .context = context,
+                                               .cause = converted.error()});
+        if constexpr (Field.shape == receiver_shape::collection) {
+            if (!seen)
+                args.[:Field.member:].clear();
+            args.[:Field.member:].push_back(std::move(*converted));
+        } else {
+            args.[:Field.member:] = std::move(*converted);
+        }
+        seen = true;
+        if (end == std::string_view::npos)
+            return {};
+        value.text.remove_prefix(end + delimiter.size());
     }
-    seen = true;
-    return {};
 }
 
 template <field_record Field>

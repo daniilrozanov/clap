@@ -19,6 +19,23 @@ struct Root {
 };
 } // namespace
 
+TEST_CASE("delimiter settings propagate to children with local overrides", "[parse][command][settings][delimiter]") {
+    struct Leaf {
+        [[= clap::long_arg]] std::vector<int> inherited;
+        [[ = clap::long_arg, = clap::delimiter(",") ]] std::vector<int> local;
+        [[= clap::delimiter(clap::no_delim)]] std::vector<std::string> raw_values;
+        bool operator==(const Leaf &) const = default;
+    };
+    struct Tree {
+        [[= clap::long_arg]] std::vector<int> inherited;
+        [[= clap::subcommand]] std::variant<Leaf> command;
+        bool operator==(const Tree &) const = default;
+    };
+    parse_test::success<Tree, clap::settings{.delimiter = ";"}>(
+        Tree{{1, 2}, Leaf{{3, 4, 5}, {6, 7}, {"a;b"}}},
+        {"app", "--inherited=1;2", "leaf", "--inherited=3;4", "--local=6,7", "a;b", "--inherited=5"});
+}
+
 TEST_CASE("global settings and field overrides apply inside children", "[parse][command][settings]") {
     parse_test::success<Root, configured>(Root{Child{false, 2, 0, true}},
                                           {"app", "child", "--no-color", "--value", "1", "--value", "2"});

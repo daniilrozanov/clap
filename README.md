@@ -31,6 +31,7 @@ in `<clap/detail/schema.h>`.
   and enums with optional annotated text aliases, or explicitly specialize
   `clap::scanner<T>` for a custom value type.
 - Use required/defaulted single values, `optional<T>`, and `vector<T>`.
+- Split ordinary collection tokens with a configurable delimiter (comma by default).
 - Assign constants through zero-value names, including positive/negative Boolean
   flags and enum selectors. Counters combine increments and constant assignments.
 - Intermix ordinary positions and options, group short options, select nested
@@ -53,8 +54,8 @@ The initial API deliberately excludes:
   positional, nonintegral, Boolean, or character counters.
 - Required positions after optional positions, multiple ordinary positional
   collections, and a required tail after a variadic position.
-- Optional textual values for flags, multi-value named occurrences, comma
-  splitting, and separate raw forwarding triggered by `--`.
+- Optional textual values for flags, multi-token named occurrences, and separate
+  raw forwarding triggered by `--`.
 - Automatic cross-field dependencies or mutual-exclusion checks.
 
 See the API doc comments in [parse.h](include/clap/parse.h),
@@ -460,11 +461,36 @@ struct Args {
 | `app a.cpp -Iuser b.cpp --inc local --number -1 --number 2` | `{"user","local"}` | `{-1,2}` | `{"a.cpp","b.cpp"}` |
 | `app --include first second` | `{"first"}` | `{}` | `{"second"}` |
 | `app --include ""` | `{""}` | `{}` | `{}` |
-| `app --include a,b` | `{"a,b"}` | `{}` | `{}` |
+| `app --include a,b -Ic --inc a,d --number 1,2 --number 3 x.cpp,y.cpp` | `{"a","b","c","a","d"}` | `{1,2,3}` | `{"x.cpp","y.cpp"}` |
+| `app --include ",a,,"` | `{"","a","",""}` | `{}` | `{}` |
 
-The first supplied element replaces defaults; later occurrences append.
-Neither a comma nor an empty string denotes multiple or zero elements.
-Invalid numeric elements fail immediately rather than falling back to `files`.
+Each named occurrence consumes one value token, then splits it; ordinary
+positional collection tokens split the same way. Pieces and repeated occurrences
+append in command-line order, preserving duplicates. The first supplied element
+replaces initializer defaults.
+
+`settings::delimiter` defaults to `","`. It is an exact string separator, so
+multi-character delimiters such as `"::"` are supported. Set `.delimiter = ";"`
+in `clap::settings` to change it globally, or `.delimiter = clap::no_delim`
+(equivalently `.delimiter = ""`) to disable splitting.
+
+A field annotation such as `[[=clap::delimiter(";")]]` overrides the setting,
+including re-enabling splitting when globally disabled. For example, an annotated
+named vector accepts `--include 'a;b' --include c` as `{"a","b","c"}`.
+`[[=clap::delimiter(clap::no_delim)]]` or `[[=clap::delimiter("")]]` disables
+splitting for that field. Delimiter annotations apply only to ordinary named or
+positional `std::vector<T>` fields; they are invalid on scalars, optionals, and
+raw remainder fields.
+
+Empty pieces are preserved, including leading and trailing pieces; an empty
+token produces one empty piece. Each piece is scanned separately, and the element
+scanner decides its validity. Parsing stops at the first scan error, retaining
+the original token index and existing field/alias context. Invalid numeric
+elements fail immediately rather than falling back to `files`.
+
+There is no trimming, CSV quoting, or escape processing. Shell quotes do not
+disable splitting: `--include "a,b"` still supplies two elements. Raw remainder
+capture always preserves tokens verbatim.
 
 Ordinary positional collections use the same default replacement:
 

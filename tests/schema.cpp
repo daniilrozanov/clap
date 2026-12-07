@@ -168,6 +168,84 @@ TEST_CASE("annotation multiplicity and applicability are declaration errors", "[
     CHECK_FALSE(schema_accepts<Nested>());
 }
 
+TEST_CASE("delimiter annotations require ordinary vectors and an explicit argument", "[schema][delimiter]") {
+    struct Scalar {
+        [[= clap::delimiter(",")]] std::string value;
+    };
+    struct DisabledScalar {
+        [[= clap::delimiter(clap::no_delim)]] int value;
+    };
+    struct Optional {
+        [[= clap::delimiter("")]] std::optional<int> value;
+    };
+    struct Raw {
+        [[ = clap::remainder, = clap::delimiter(clap::no_delim) ]] std::vector<std::string> value;
+    };
+    struct Duplicate {
+        [[ = clap::delimiter(","), = clap::delimiter("") ]] std::vector<int> value;
+    };
+    struct Bare {
+        [[= clap::delimiter]] std::vector<int> value;
+    };
+    struct[[= clap::delimiter(",")]] Command {};
+    enum class Choice : std::uint8_t {
+        value[[= clap::delimiter(",")]]
+    };
+    struct Enumeration {
+        Choice value;
+    };
+    struct Method {
+        [[= clap::delimiter(",")]] void method() {}
+    };
+    struct Child {};
+    struct Selector {
+        [[ = clap::subcommand, = clap::delimiter(",") ]] std::variant<Child> command;
+    };
+    CHECK_FALSE(schema_accepts<Scalar>());
+    CHECK_FALSE(schema_accepts<DisabledScalar>());
+    CHECK_FALSE(schema_accepts<Optional>());
+    CHECK_FALSE(schema_accepts<Raw>());
+    CHECK_FALSE(schema_accepts<Duplicate>());
+    CHECK_FALSE(schema_accepts<Bare>());
+    CHECK_FALSE(schema_accepts<Command>());
+    CHECK_FALSE(schema_accepts<Enumeration>());
+    CHECK_FALSE(schema_accepts<Method>());
+    CHECK_FALSE(schema_accepts<Selector>());
+}
+
+TEST_CASE("schema resolves vector delimiters from settings and annotations", "[schema][metadata][delimiter]") {
+    struct Fields {
+        [[= clap::long_arg]] std::vector<int> inherited;
+        [[ = clap::long_arg, = clap::delimiter("::") ]] std::vector<int> custom;
+        [[ = clap::long_arg, = clap::delimiter(clap::no_delim) ]] std::vector<int> disabled;
+        [[ = clap::long_arg, = clap::delimiter("") ]] std::vector<int> empty;
+        [[= clap::long_arg]] std::optional<std::string> scalar;
+        [[= clap::delimiter(";")]] std::vector<bool> positional;
+    };
+    constexpr auto checks = [] consteval {
+        const clap::detail::schema defaults{^^Fields};
+        const clap::detail::schema custom{^^Fields,
+                                          {
+                                              .delimiter = "|"}};
+        const clap::detail::schema disabled{^^Fields,
+                                            {
+                                                .delimiter = clap::no_delim}};
+        return std::array{
+            defaults.fields()[0].delimiter.view() == ",",
+            custom.fields()[0].delimiter.view() == "|",
+            disabled.fields()[0].delimiter.view().empty(),
+            disabled.fields()[1].delimiter.view() == "::",
+            defaults.fields()[2].delimiter.view().empty(),
+            defaults.fields()[3].delimiter.view().empty(),
+            defaults.fields()[4].delimiter.view().empty(),
+            disabled.fields()[5].delimiter.view() == ";",
+            defaults.fields()[5].kind == clap::detail::field_kind::positional,
+        };
+    }();
+    for (const bool check : checks)
+        CHECK(check);
+}
+
 TEST_CASE("all singleton annotations reject repetition on their valid targets", "[schema]") {
     // clang-format off
     struct Description {

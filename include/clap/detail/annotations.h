@@ -36,7 +36,8 @@ consteval std::optional<annotation> read_annotation(std::meta::info reflected) {
     if (type == std::meta::remove_cvref(^^decltype(description)) ||
         type == std::meta::remove_cvref(^^decltype(value_name)) ||
         type == std::meta::remove_cvref(^^decltype(on_repeat)) ||
-        type == std::meta::remove_cvref(^^decltype(negative_names)))
+        type == std::meta::remove_cvref(^^decltype(negative_names)) ||
+        type == std::meta::remove_cvref(^^decltype(delimiter)))
         return annotation{.kind = annotation_kind::size};
     return std::nullopt;
 }
