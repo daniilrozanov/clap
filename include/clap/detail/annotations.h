@@ -25,6 +25,8 @@ consteval std::optional<annotation> read_annotation(std::meta::info reflected) {
     const auto type = std::meta::remove_cvref(std::meta::type_of(reflected));
     if (type == ^^annotation)
         return std::meta::extract<annotation>(reflected);
+    if (type == ^^no_delim_t)
+        return delimiter(no_delim);
     if (type == std::meta::remove_cvref(^^decltype(short_arg)))
         return annotation{.kind = annotation_kind::short_name, .inferred = true};
     if (type == std::meta::remove_cvref(^^decltype(long_arg)))

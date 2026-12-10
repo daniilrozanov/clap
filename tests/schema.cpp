@@ -201,6 +201,18 @@ TEST_CASE("delimiter annotations require ordinary vectors and an explicit argume
     struct Selector {
         [[ = clap::subcommand, = clap::delimiter(",") ]] std::variant<Child> command;
     };
+    struct ShorthandScalar {
+        [[= clap::no_delim]] int value;
+    };
+    struct ShorthandRaw {
+        [[ = clap::remainder, = clap::no_delim ]] std::vector<std::string> value;
+    };
+    struct ShorthandDuplicate {
+        [[ = clap::no_delim, = clap::no_delim ]] std::vector<int> value;
+    };
+    struct ShorthandMixed {
+        [[ = clap::delimiter(","), = clap::no_delim ]] std::vector<int> value;
+    };
     CHECK_FALSE(schema_accepts<Scalar>());
     CHECK_FALSE(schema_accepts<DisabledScalar>());
     CHECK_FALSE(schema_accepts<Optional>());
@@ -211,6 +223,10 @@ TEST_CASE("delimiter annotations require ordinary vectors and an explicit argume
     CHECK_FALSE(schema_accepts<Enumeration>());
     CHECK_FALSE(schema_accepts<Method>());
     CHECK_FALSE(schema_accepts<Selector>());
+    CHECK_FALSE(schema_accepts<ShorthandScalar>());
+    CHECK_FALSE(schema_accepts<ShorthandRaw>());
+    CHECK_FALSE(schema_accepts<ShorthandDuplicate>());
+    CHECK_FALSE(schema_accepts<ShorthandMixed>());
 }
 
 TEST_CASE("schema resolves vector delimiters from settings and annotations", "[schema][metadata][delimiter]") {
@@ -221,6 +237,7 @@ TEST_CASE("schema resolves vector delimiters from settings and annotations", "[s
         [[ = clap::long_arg, = clap::delimiter("") ]] std::vector<int> empty;
         [[= clap::long_arg]] std::optional<std::string> scalar;
         [[= clap::delimiter(";")]] std::vector<bool> positional;
+        [[ = clap::long_arg, = clap::no_delim ]] std::vector<int> shorthand;
     };
     constexpr auto checks = [] consteval {
         const clap::detail::schema defaults{^^Fields};
@@ -240,6 +257,8 @@ TEST_CASE("schema resolves vector delimiters from settings and annotations", "[s
             defaults.fields()[4].delimiter.view().empty(),
             disabled.fields()[5].delimiter.view() == ";",
             defaults.fields()[5].kind == clap::detail::field_kind::positional,
+            defaults.fields()[6].delimiter.view().empty(),
+            custom.fields()[6].delimiter.view().empty(),
         };
     }();
     for (const bool check : checks)

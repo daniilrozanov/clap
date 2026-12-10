@@ -16,7 +16,12 @@ struct no_delim_t {
     explicit constexpr no_delim_t() = default;
 };
 
-/** Disable splitting in @ref clap::settings::delimiter or @ref clap::delimiter. */
+/**
+ * Disable splitting in @ref clap::settings::delimiter or @ref clap::delimiter.
+ *
+ * As a field annotation, `[[=clap::no_delim]]` is equivalent to
+ * `[[=clap::delimiter(clap::no_delim)]]`, with the same applicability and singleton rules.
+ */
 inline constexpr no_delim_t no_delim{};
 
 /** Select how ordinary named single values and flags handle repeated occurrences. */
@@ -417,8 +422,8 @@ inline constexpr detail::negative_factory negative_names{};
  *
  * Use `[[=clap::delimiter(";")]]` to split each input token at the exact string.
  * The delimiter may contain multiple characters.
- * Use `[[=clap::delimiter(clap::no_delim)]]` or `[[=clap::delimiter("")]]`
- * to keep each token as one element.
+ * Use `[[=clap::no_delim]]`, `[[=clap::delimiter(clap::no_delim)]]`, or
+ * `[[=clap::delimiter("")]]` to keep each token as one element.
  * Without this annotation, the field follows @ref clap::settings::delimiter.
  * An explicit delimiter enables splitting even when globally disabled.
  *
@@ -432,6 +437,7 @@ inline constexpr detail::negative_factory negative_names{};
  * Initializer replacement follows @ref clap::parse.
  *
  * @warning Use this annotation at most once per ordinary vector field.
+ * The shorthand @ref clap::no_delim counts as the same annotation.
  * It conflicts with @ref clap::remainder and is invalid on other receiver types.
  * The delimiter argument is required.
  */

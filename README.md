@@ -477,10 +477,12 @@ in `clap::settings` to change it globally, or `.delimiter = clap::no_delim`
 A field annotation such as `[[=clap::delimiter(";")]]` overrides the setting,
 including re-enabling splitting when globally disabled. For example, an annotated
 named vector accepts `--include 'a;b' --include c` as `{"a","b","c"}`.
-`[[=clap::delimiter(clap::no_delim)]]` or `[[=clap::delimiter("")]]` disables
-splitting for that field. Delimiter annotations apply only to ordinary named or
-positional `std::vector<T>` fields; they are invalid on scalars, optionals, and
-raw remainder fields.
+`[[=clap::no_delim]]` is shorthand for `[[=clap::delimiter(clap::no_delim)]]`;
+both it and `[[=clap::delimiter("")]]` disable splitting for that field. Delimiter
+annotations apply only to ordinary named or positional `std::vector<T>` fields;
+they are invalid on scalars, optionals, and raw remainder fields. Only one
+delimiter annotation is allowed per field: repeating `no_delim` or mixing it
+with another delimiter annotation is a duplicate annotation error.
 
 Empty pieces are preserved, including leading and trailing pieces; an empty
 token produces one empty piece. Each piece is scanned separately, and the element

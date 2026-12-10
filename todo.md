@@ -146,10 +146,13 @@ not wait.
   including multi-character strings. `.delimiter = clap::no_delim` or
   `.delimiter = ""` disables splitting.
 - `[[=clap::delimiter(";")]]` overrides the global setting, including re-enabling
-  splitting when globally disabled. `clap::delimiter(clap::no_delim)` and
-  `clap::delimiter("")` disable splitting for the annotated field.
+  splitting when globally disabled. `[[=clap::no_delim]]` is shorthand for
+  `[[=clap::delimiter(clap::no_delim)]]`; both it and `[[=clap::delimiter("")]]`
+  disable splitting for the annotated field.
 - Only ordinary named and positional `std::vector<T>` fields support delimiter
   annotations; reject them on scalar, optional, and raw remainder fields.
+  Only one delimiter annotation is allowed per field: repeating `no_delim` or
+  mixing it with another delimiter annotation is a duplicate annotation error.
   Raw remainder tokens remain verbatim regardless of the global delimiter.
 - Each named occurrence consumes one value token, then splits it. Append pieces
   and repeated occurrences in command-line order, preserving duplicates. The
@@ -189,17 +192,3 @@ These are outside the initial feature set, not authorization to implement them.
 
 Nested wrappers, positional skipping and rejected layouts remain restrictions,
 not implicit extension points.
-
-## Решено: explicit long names на GCC 16.2
-
-`clap::long_arg("...")` теперь использует `std::define_static_string`: указатель
-в аннотации ссылается на строку со статическим хранением, допустимую для
-`reflect_constant`, а не на строковый литерал. Фабрика стала `consteval`.
-
-Явные кейсы включены без ограничений по версии GCC. Проверяются также извлечение
-имён, длинные строки, дубликаты и недопустимые символы.
-
-```sh
-cmake --build build --target longnames
-ctest --test-dir build -R "longnames::" --output-on-failure
-```

@@ -69,6 +69,20 @@ TEST_CASE("delimiter splitting preserves empty elements and literal bytes", "[pa
     parse_test::success(Args{{"--help", "--", "-x"}}, {"app", "--include", "--help,--,-x"});
 }
 
+TEST_CASE("bare no_delim disables splitting for named and positional vectors", "[parse][collection][delimiter]") {
+    struct Disabled {
+        [[ = clap::long_arg, = clap::short_arg('v'), = clap::no_delim ]] std::vector<std::string> values = {"default"};
+        [[= clap::no_delim]] std::vector<std::string> rest;
+        bool operator==(const Disabled &) const = default;
+    };
+    parse_test::success(Disabled{{"default"}, {}}, {"app"});
+    const Disabled expected{{"a,b;c", "", "d,e;f"}, {"g,h;i", ""}};
+    const std::initializer_list<std::string_view> input{"app",      "--values=a,b;c", "-v",    "",
+                                                        "--values", "d,e;f",          "g,h;i", ""};
+    parse_test::success(expected, input);
+    parse_test::success<Disabled, clap::settings{.delimiter = ";"}>(expected, input);
+}
+
 TEST_CASE("named collection conversion stops on the first bad element", "[parse][collection]") {
     struct Integers {
         [[= clap::long_arg]] std::vector<int> values = {4, 5};
