@@ -52,17 +52,12 @@ consteval bool nothrow_schema() {
     if constexpr (!noexcept(Args{}) || !std::is_nothrow_move_constructible_v<Args>)
         return false;
     template for (constexpr auto field : Schema.fields()) {
-        using Receiver = [:std::meta::type_of(field.member):];
         if constexpr (field.kind == field_kind::selector) {
             template for (constexpr auto command : Schema.commands()) {
                 if constexpr (!nothrow_schema<*command.child>())
                     return false;
             }
-        } else if constexpr (field.kind == field_kind::remainder) {
-            if constexpr (!noexcept(std::declval<Receiver &>().clear()) ||
-                          !noexcept(std::declval<Receiver &>().emplace_back(std::declval<std::string_view>())))
-                return false;
-        } else if constexpr (field.kind == field_kind::positional) {
+        } else if constexpr (field.kind == field_kind::positional || field.kind == field_kind::remainder) {
             if constexpr (!nothrow_text_assignment<field>)
                 return false;
         } else {

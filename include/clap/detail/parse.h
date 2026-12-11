@@ -187,8 +187,9 @@ scope_result assign_text(Args &args, token_ref value, std::string_view context,
                                                .context = context,
                                                .cause = converted.error()});
         if constexpr (Field.shape == receiver_shape::collection) {
-            if (!seen)
-                args.[:Field.member:].clear();
+            if constexpr (Field.kind != field_kind::remainder)
+                if (!seen)
+                    args.[:Field.member:].clear();
             args.[:Field.member:].push_back(std::move(*converted));
         } else {
             args.[:Field.member:] = std::move(*converted);
@@ -434,8 +435,10 @@ scope_result parse_scope(Args &args, token_cursor &cursor) {
             if constexpr (field.kind == field_kind::remainder) {
                 constexpr auto position = Schema.position(index);
                 if (state.position == position) {
+                    constexpr auto context = std::meta::identifier_of(field.member);
                     while (!cursor.empty())
-                        args.[:field.member:].emplace_back(cursor.take().text);
+                        if (auto result = assign_text<field>(args, cursor.take(), context, state.seen[index]); !result)
+                            return result;
                     return finish_scope(state);
                 }
             }

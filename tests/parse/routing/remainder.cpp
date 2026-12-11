@@ -48,3 +48,33 @@ TEST_CASE("raw strings survive input destruction", "[parse][remainder]") {
     CHECK(std::get<Args>(*result).image == "image");
     CHECK(std::get<Args>(*result).tail == std::vector<std::string>{std::string(300, 'x')});
 }
+
+TEST_CASE("remainder converts whole tokens and discards initializer elements", "[parse][remainder]") {
+    struct args {
+        [[= clap::remainder]] std::vector<int> values = {99};
+        bool operator==(const args &) const = default;
+    };
+    parse_test::success(args{{}}, {"app"});
+    parse_test::success(args{{12, -7, 0}}, {"app", "12", "-7", "0"});
+    constexpr clap::settings options{.delimiter = "2", .version = "app 1"};
+    parse_test::success<args, options>(args{{12, 22}}, {"app", "12", "22"});
+    for (const auto text : {"--help", "--version", "--", "-v", "", "1,2"})
+        parse_test::error<args, options>({"app", "12", text, "42"}, clap::parse_errc::invalid_value, 2, "values");
+}
+
+TEST_CASE("remainder string views borrow complete tokens", "[parse][remainder][string_view]") {
+    struct args {
+        [[= clap::remainder]] std::vector<std::string_view> values = {"default"};
+    };
+    parse_test::argv_input input{"app", "--help", "--", "a,,b,", ""};
+    auto result = clap::parse<args>(input.argc(), input.argv());
+    REQUIRE(result);
+    REQUIRE(std::holds_alternative<args>(*result));
+    auto moved = std::move(result);
+    const auto &values = std::get<args>(*moved).values;
+    REQUIRE(values == std::vector<std::string_view>{"--help", "--", "a,,b,", ""});
+    CHECK(values[0].data() == input.storage[1].data());
+    CHECK(values[2].data() == input.storage[3].data());
+    CHECK(values[3].data() == input.storage[4].data());
+    CHECK(input.storage[3] == "a,,b,");
+}

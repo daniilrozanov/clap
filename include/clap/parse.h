@@ -99,6 +99,7 @@ namespace clap {
  *   Each token is split into elements according to @ref clap::settings::delimiter,
  *   overridden by @ref clap::delimiter on the field.
  *   Delimited and repeated occurrences accumulate together, preserving duplicates.
+ *   For @ref clap::remainder, initialization and whole-token consumption follow that annotation instead.
  * - Named `bool` and `std::optional<bool>` are zero-value flags.
  *   Their alias actions follow @ref clap::long_arg and @ref clap::short_arg.
  *   A named `bool` without a member initializer is false when absent.
@@ -135,6 +136,7 @@ namespace clap {
  *   No next token is a missing-value error.
  * - **Active raw remainder:** @ref clap::remainder captures as soon as its preceding positions are filled.
  *   Capture takes precedence over every remaining recognition rule.
+ *   Each whole token is converted through the element scanner without delimiter splitting.
  *   An ordinary positional vector does not activate raw capture.
  * - **Separator:** outside raw capture and option values, the first `--` is removed.
  *   It disables option, built-in request, and subcommand recognition for the remaining invocation.
@@ -172,9 +174,10 @@ namespace clap {
  *   @ref clap::count controls counter updates.
  *   @ref clap::settings::negative_names controls generated Boolean aliases.
  * - Text assignments invoke @ref clap::scanner for the unwrapped value type.
- *   Vector tokens are split before scanning; each element is scanned in order.
+ *   Ordinary vector tokens are split before scanning; each element is scanned in order.
+ *   Remainders scan each whole token once.
  *   A split-element failure retains the original token index and field or alias context.
- *   Constants, counter updates, and raw capture bypass scanning.
+ *   Constants and counter updates bypass scanning.
  *   Assignments and counter overflow checks occur immediately in input order.
  *   Later input cannot repair an earlier error.
  * - @ref clap::settings::on_repeat supplies the ordinary named single-value policy.

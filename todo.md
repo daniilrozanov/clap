@@ -150,7 +150,8 @@ These are outside the initial feature set, not authorization to implement them.
   scan(std::string_view)`. There is no constructor or stream inference.
 - Built-in/string/enum scanners retain existing formats and enum aliases;
   optional/vector remain structural wrappers and custom ranges remain scalar.
-  Constants, counters and raw capture bypass scanners.
+  Constants and counters bypass scanners. Raw remainders scan whole tokens
+  without delimiter splitting.
 - `std::string_view` has a nonthrowing built-in scanner that borrows the complete
   supplied view, including empty input and delimiter-separated pieces.
   Preserve input bytes while using the result. Constant-alias string views use
@@ -179,6 +180,34 @@ These are outside the initial feature set, not authorization to implement them.
   `convert_with`, or `validate` proposals. Verification counts above are unchanged;
   they do not establish scanner-refactor verification.
 
+## Agreed remainder contract
+
+- `[[=clap::remainder]]` accepts `std::vector<T>` for every otherwise-supported
+  scalar `T` with a valid `clap::scanner<T>`, including built-in numbers, Booleans,
+  enums, `std::string`, `std::string_view`, and custom types with explicit
+  scanners. Custom strings use the same scanner contract; no new traits,
+  constructor fallback, or type inference is introduced.
+- Capture starts as soon as the preceding positional fields are filled.
+  Pass each remaining whole token unchanged to `scanner<T>` exactly once and
+  append converted elements in input order, stopping at the first error.
+  Do not split tokens: ignore the global delimiter and keep delimiter
+  annotations invalid on remainders.
+- Once capture starts, option, help, version, and command spellings and `--`
+  are data for the scanner, which can reject them. Before capture, existing
+  required-value, separator, and routing rules still apply. Immediately active
+  capture may leave enabled help/version requests unreachable.
+- Conversion failures use `parse_errc::invalid_value`, the original input index,
+  field context, and scanner error in `cause`. Ordinary scanner exceptions
+  propagate.
+- `std::string` results own their bytes; `std::string_view` results borrow whole
+  tokens from caller storage, which must remain alive and unchanged while the
+  views are used. Custom scanners determine their result's ownership and lifetime.
+- Preserve eager reset of initializer elements after C++ initialization, before
+  reading tokens, including when capture receives no tokens. Preserve existing
+  declaration restrictions: one remainder per command, last positional field,
+  no preceding positional collection or selector, no named fields in an
+  immediately capturing command, and the existing annotation conflicts.
+
 ## Agreed delimiter contract
 
 - `settings::delimiter` defaults to `","` and matches an exact string separator,
@@ -192,7 +221,8 @@ These are outside the initial feature set, not authorization to implement them.
   annotations; reject them on scalar, optional, and raw remainder fields.
   Only one delimiter annotation is allowed per field: repeating `no_delim` or
   mixing it with another delimiter annotation is a duplicate annotation error.
-  Raw remainder tokens remain verbatim regardless of the global delimiter.
+  Raw remainder tokens reach their element scanner unchanged regardless of the
+  global delimiter.
 - Each named occurrence consumes one value token, then splits it. Append pieces
   and repeated occurrences in command-line order, preserving duplicates. The
   first supplied element replaces initializer defaults.

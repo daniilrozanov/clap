@@ -64,8 +64,9 @@ namespace clap {
  * @par Parser integration
  * - `std::optional<T>` and `std::vector<T>` use the scanner for `T`.
  *   Their structural requirements are documented by @ref clap::parse.
- *   Vector input is split according to @ref clap::delimiter before scanning each element.
- * - Constant aliases, counters, command selection, and raw remainders bypass scanning.
+ *   Ordinary vector input is split according to @ref clap::delimiter before scanning each element.
+ *   A @ref clap::remainder vector scans each whole token once without splitting.
+ * - Constant aliases, counters, and command selection bypass scanning.
  * - Include `<clap/parse.h>` or `<clap/clap.h>` for built-in scanner definitions.
  *   `<clap/scanner.h>` provides only this customization declaration.
  *   `<clap/scan_error.h>` defines the error type.

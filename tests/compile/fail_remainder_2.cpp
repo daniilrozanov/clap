@@ -2,7 +2,7 @@
 
 // clang-format off
 struct Bad {
-    [[=clap::remainder]] std::vector<int> tail;
+    [[=clap::remainder]] int tail;
 };
 // clang-format on
 

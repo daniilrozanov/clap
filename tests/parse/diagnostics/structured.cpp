@@ -126,6 +126,31 @@ TEST_CASE("split elements use custom scanners and preserve the first failure", "
     CHECK(result.error().cause->msg() == custom_scan::octet::message);
 }
 
+TEST_CASE("child remainders use custom scanners and preserve the first failure", "[parse][errors][remainder]") {
+    struct Child {
+        unsigned prefix;
+        [[= clap::remainder]] std::vector<custom_scan::octet> values = {{99}};
+    };
+    struct Root {
+        [[= clap::subcommand]] std::variant<std::monostate, Child> command;
+    };
+    parse_test::inspect<Root>({"app", "child", "7"},
+                              [](const auto &actual) { CHECK(std::get<Child>(actual.command).values.empty()); });
+    parse_test::inspect<Root>({"app", "child", "7", "1", "255"}, [](const auto &actual) {
+        CHECK(std::get<Child>(actual.command).values == std::vector<custom_scan::octet>{{1}, {255}});
+    });
+    diagnostic<Root>({"app", "child", "7", "1", "300", "--help"}, clap::parse_errc::invalid_value, 4,
+                     "IP octet is greater than 255: values");
+    const char *tokens[]{"app", "child", "7", "300", "1"};
+    const auto result = clap::parse<Root>(5, tokens);
+    REQUIRE_FALSE(result);
+    CHECK(result.error().argument_index == 3);
+    CHECK(result.error().context == "values");
+    REQUIRE(result.error().cause);
+    CHECK(result.error().cause->code() == clap::scan_error::value_positive_overflow);
+    CHECK(result.error().cause->msg() == custom_scan::octet::message);
+}
+
 TEST_CASE("structured errors expose nonthrowing metadata and defer formatting", "[parse][errors]") {
     STATIC_REQUIRE(std::is_aggregate_v<clap::parse_error>);
     STATIC_REQUIRE(std::is_trivially_copyable_v<clap::parse_error>);

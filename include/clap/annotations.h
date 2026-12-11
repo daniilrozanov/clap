@@ -321,9 +321,10 @@ inline constexpr detail::annotation count{.kind = detail::annotation_kind::count
 inline constexpr detail::annotation subcommand{.kind = detail::annotation_kind::subcommand};
 
 /**
- * Capture the remaining tokens verbatim in a positional string vector.
+ * Convert the remaining tokens into a positional vector.
  *
- * Use `[[=clap::remainder]]` on a `std::vector<std::string>` field.
+ * Use `[[=clap::remainder]]` on a `std::vector<T>` field.
+ * `T` must satisfy the scalar scanner and vector element requirements of @ref clap::parse.
  * The field must be the last positional field.
  * Each command may have one remainder field.
  *
@@ -331,8 +332,11 @@ inline constexpr detail::annotation subcommand{.kind = detail::annotation_kind::
  * The field starts empty.
  * A member initializer does not supply default elements.
  * Capture starts when the preceding positional fields are filled.
- * Every remaining token is stored unchanged.
- * Option names and `--` are stored as ordinary text.
+ * Each remaining token is passed unchanged to @ref clap::scanner for `T`, producing one element.
+ * Tokens are never delimiter-split.
+ * Option names, command names, built-in requests, and `--` are ordinary scanner input.
+ * Conversion stops at the first failure, retaining the original token index and field context.
+ * Scanner exceptions propagate as documented by @ref clap::parse.
  * Built-in requests may remain enabled even when capture starts immediately.
  *
  * @warning Conflicts with @ref clap::short_arg, @ref clap::long_arg, @ref clap::count, @ref clap::subcommand,

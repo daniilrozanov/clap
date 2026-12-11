@@ -311,9 +311,8 @@ private:
                                                                                              info.type}))) {
             reject("clap: unsupported value receiver", member);
         }
-        if (declaration.remainder &&
-            (receiver.shape != receiver_shape::collection || receiver.element != std::meta::dealias(^^std::string)))
-            reject("clap: remainder requires vector<string>", member);
+        if (declaration.remainder && receiver.shape != receiver_shape::collection)
+            reject("clap: remainder requires vector", member);
         if (kind == field_kind::named && boolean && receiver.shape == receiver_shape::collection)
             reject("clap: named vector<bool> is not supported", member);
         if (declaration.count &&

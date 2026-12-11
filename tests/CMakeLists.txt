@@ -241,7 +241,7 @@ clap_add_test(compile_fail_policy_2 compile/fail_policy_2.cpp COMPILE_ONLY
 clap_add_test(compile_fail_policy_3 compile/fail_policy_3.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: repetition override is not applicable")
 clap_add_test(compile_fail_remainder_2 compile/fail_remainder_2.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: remainder requires vector<string>")
+    EXPECT_FAILURE DIAGNOSTIC "clap: remainder requires vector")
 clap_add_test(compile_fail_remainder_3 compile/fail_remainder_3.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
 clap_add_test(compile_action_namespaces_1 compile/accept_action_namespaces_1.cpp COMPILE_ONLY)

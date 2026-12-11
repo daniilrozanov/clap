@@ -13,6 +13,8 @@
 #include <vector>
 
 namespace custom_noexcept {
+struct scanner_exception {};
+
 template <bool Nothrow>
 struct value {
     int data;
@@ -24,6 +26,9 @@ template <bool Nothrow>
 struct clap::scanner<custom_noexcept::value<Nothrow>> {
     static std::expected<custom_noexcept::value<Nothrow>, clap::scan_error>
     scan(std::string_view text) noexcept(Nothrow) {
+        if constexpr (!Nothrow)
+            if (text == "throw")
+                throw custom_noexcept::scanner_exception{};
         auto value = clap::scanner<int>::scan(text);
         if (!value)
             return std::unexpected(value.error());
@@ -378,14 +383,29 @@ TEMPLATE_TEST_CASE("named vectors are potentially throwing", "[parse][noexcept]"
     });
 }
 
-TEST_CASE("raw remainder strings are potentially throwing", "[parse][noexcept]") {
-    struct raw_strings {
-        [[= clap::remainder]] std::vector<std::string> values;
+TEMPLATE_TEST_CASE("remainder vectors are potentially throwing", "[parse][noexcept]", std::string, std::string_view,
+                   int, bool, mode, nothrow_value, throwing_value) {
+    struct args {
+        [[= clap::remainder]] std::vector<TestType> values;
     };
-    using args = raw_strings;
     specification<args, false>();
-    success<args>({"app", "--help", "--"},
-                  [](const auto &actual) { CHECK(actual.values == std::vector<std::string>{"--help", "--"}); });
+    if constexpr (std::same_as<TestType, std::string> || std::same_as<TestType, std::string_view>) {
+        success<args>({"app", "--help", "--"},
+                      [](const auto &actual) { CHECK(actual.values == std::vector<TestType>{"--help", "--"}); });
+    } else {
+        success<args>({"app", scalar_text<TestType>(), scalar_text<TestType>()}, [](const auto &actual) {
+            CHECK(actual.values == std::vector<TestType>{scalar_value<TestType>(), scalar_value<TestType>()});
+        });
+    }
+}
+
+TEST_CASE("remainder scanner exceptions propagate", "[parse][noexcept][remainder]") {
+    struct args {
+        [[= clap::remainder]] std::vector<throwing_value> values;
+    };
+    specification<args, false>();
+    inspect<args>({"app", "3", "throw", "--help"},
+                  [](auto parse) { CHECK_THROWS_AS(parse(), custom_noexcept::scanner_exception); });
 }
 
 TEMPLATE_TEST_CASE("constant-only string schemas remain potentially throwing", "[parse][noexcept]", std::string,

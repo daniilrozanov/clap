@@ -75,6 +75,9 @@ struct PositionalField { T value; };
 template <typename T>
 struct NamedField { [[=clap::long_arg]] T value; };
 
+template <typename T>
+struct RemainderField { [[=clap::remainder]] T value; };
+
 struct Labels {
     std::string outputFile;
     [[=clap::long_arg("fast", 3)]] unsigned speed;
@@ -670,7 +673,7 @@ TEST_CASE("positional layouts distinguish selectors and raw tails", "[schema][la
         std::vector<std::string> files;
         [[=clap::remainder]] std::vector<std::string> tail;
     };
-    struct WrongRaw { [[=clap::remainder]] std::vector<int> tail; };
+    struct WrongRaw { [[=clap::remainder]] int tail; };
     struct Child {};
     struct OptionalSelector {
         [[=clap::subcommand]] std::variant<std::monostate, Child> command;
@@ -704,6 +707,31 @@ TEST_CASE("positional layouts distinguish selectors and raw tails", "[schema][la
     CHECK_FALSE(schema_accepts<DuplicateSelector>());
     constexpr bool optional = [] consteval { return !clap::detail::schema{^^OptionalSelector}.fields()[0].required; }();
     CHECK(optional);
+}
+
+TEST_CASE("remainder accepts vectors of supported scalar types without splitting", "[schema][remainder]") {
+    CHECK(schema_accepts<RemainderField<std::vector<int>>>());
+    CHECK(schema_accepts<RemainderField<std::vector<bool>>>());
+    CHECK(schema_accepts<RemainderField<std::vector<Format>>>());
+    CHECK(schema_accepts<RemainderField<std::vector<std::string_view>>>());
+    CHECK(schema_accepts<RemainderField<std::vector<custom_schema::value>>>());
+    CHECK(schema_accepts<RemainderField<std::vector<custom_schema::unassignable>>>());
+    CHECK_FALSE(schema_accepts<RemainderField<std::string>>());
+    CHECK_FALSE(schema_accepts<RemainderField<std::optional<int>>>());
+    CHECK_FALSE(schema_accepts<RemainderField<std::vector<custom_schema::constructed>>>());
+    CHECK_FALSE(schema_accepts<RemainderField<std::vector<const char *>>>());
+    CHECK_FALSE(schema_accepts<RemainderField<std::vector<std::optional<int>>>>());
+    CHECK_FALSE(schema_accepts<RemainderField<std::vector<std::vector<int>>>>());
+    constexpr bool correct = [] consteval {
+        const clap::detail::schema command{^^RemainderField<std::vector<int>>,
+                                           {
+                                               .delimiter = "::"}};
+        const auto &field = command.fields()[0];
+        return field.kind == clap::detail::field_kind::remainder &&
+               field.shape == clap::detail::receiver_shape::collection &&
+               field.value_type == (^^int)&&!field.required && field.delimiter.view().empty();
+    }();
+    CHECK(correct);
 }
 
 TEST_CASE("command and enumerator aliases replace inference unless requested", "[schema][aliases]") {

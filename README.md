@@ -442,15 +442,16 @@ owns or borrows its text.
 
 `optional<T>` and `vector<T>` remain structural wrappers; a custom range is a
 scalar, not an inferred collection. An explicit scanner may return a borrowing
-type if the user manages its lifetime. Constants, counters, and raw capture do
-not pass through scanners.
+type if the user manages its lifetime. Constants and counters do not pass through
+scanners. Raw remainders scan each whole token without delimiter splitting.
 
 ### Borrowed strings
 
 `std::string_view`, `optional<std::string_view>`, and `vector<std::string_view>`
 borrow input bytes rather than copying them. Empty values are accepted, and
-collection elements can be views of delimiter-separated pieces within a token.
-These views are not necessarily null-terminated.
+ordinary collection elements can be views of delimiter-separated pieces within a
+token. Remainder elements borrow whole tokens. These views are not necessarily
+null-terminated.
 
 Keep the token strings alive and unchanged while using the parsed views,
 including copies or moves of the result. The `argv` pointer array itself need
@@ -509,7 +510,7 @@ elements fail immediately rather than falling back to `files`.
 
 There is no trimming, CSV quoting, or escape processing. Shell quotes do not
 disable splitting: `--include "a,b"` still supplies two elements. Raw remainder
-capture always preserves tokens verbatim.
+capture passes each whole token unchanged to its element scanner.
 
 Ordinary positional collections use the same default replacement:
 
@@ -668,6 +669,18 @@ struct [[=clap::command_name("app")]] Args {
 
 ### Raw tails
 
+`[[=clap::remainder]]` accepts `std::vector<T>` for every otherwise-supported
+scalar `T` with a valid `clap::scanner<T>`. This includes built-in numbers,
+Booleans, enums, `std::string`, borrowed `std::string_view`, and custom types,
+including custom strings with explicit scanners.
+
+Once capture starts, each remaining whole token is passed unchanged to
+`scanner<T>` exactly once, appending converted elements in input order. The
+global delimiter is ignored, and delimiter annotations on remainders are
+invalid. `std::string` elements own their bytes; `std::string_view` elements
+borrow the caller's token storage. Custom scanners determine whether their
+results own or borrow text, following the same lifetime rules as other fields.
+
 ```cpp
 struct Run {
     [[=clap::long_arg]]
@@ -695,9 +708,16 @@ struct [[=clap::command_name("app")]] Args {
 | `app run ubuntu` | `""` | `"ubuntu"` | `{}` |
 
 Capture starts immediately after `image`, even if the next token is a known
-option. Its initializer's value is discarded. In raw mode, names, `=`, help,
-and additional separators are literal. Before capture, normal required-value
-and separator rules still apply.
+option. Initializer elements are eagerly discarded after C++ initialization,
+before any tokens are read, even when no remainder tokens are supplied. In raw
+mode, option, help, version, and command spellings, `=`, and `--` are data for the
+scanner. Before capture, normal required-value and separator rules still apply.
+
+Scanners can reject any captured token. For example, a `std::vector<int>`
+remainder accepts `1 -2`, but rejects `1,2` or `--help` as an invalid integer.
+Conversion stops at the first failure with `parse_errc::invalid_value`, the
+original input index, field context, and scanner error in `cause`. Ordinary
+scanner exceptions propagate.
 
 A standalone forwarding schema can have no prefix:
 
@@ -719,8 +739,9 @@ auto result = clap::parse<Args, forwarding>(argc, argv);
 makes enabled help/version names unreachable, which is permitted. They remain
 literal tokens rather than terminal requests.
 
+Each command may have one remainder, which must be its last positional field.
 Do not put named fields in such an immediately raw schema, or an ordinary
-variadic positional list before a raw tail. There is no initial
+positional collection or subcommand selector before a raw tail. There is no initial
 `after_separator` marker: `--` does not switch to another receiving field.
 
 ### Help, version, and global settings
