@@ -26,6 +26,9 @@ namespace clap {
  *
  * @par Built-in scalar types
  * - `std::string` copies the text unchanged, including empty input.
+ * - `std::string_view` borrows the text unchanged, including empty input, without allocation.
+ *   The caller must preserve the input bytes while the result is used.
+ *   The view is not necessarily null-terminated.
  * - `char` accepts exactly one byte.
  *   It does not decode Unicode characters.
  * - `bool` accepts `0`, `1`, `true`, `false`, `t`, and `f`.
@@ -53,10 +56,10 @@ namespace clap {
  * - Malformed values use the default `"Invalid value"` message.
  *   A nonempty character value wider than one byte uses `"Expected exactly one byte"` instead.
  * - Numeric range failures distinguish sign and overflow or underflow through @ref clap::scan_error.
- *   Character, Boolean, numeric, and enum scanning is nonthrowing.
- *   String scanning may allocate.
+ *   String-view, character, Boolean, numeric, and enum scanning is nonthrowing.
+ *   `std::string` scanning may allocate.
  * - Type aliases use the scanner of their underlying C++ type.
- *   Wide character types, UTF character types, pointers, and `std::string_view` have no built-in scanner.
+ *   Wide character types, UTF character types, and pointers have no built-in scanner.
  *
  * @par Parser integration
  * - `std::optional<T>` and `std::vector<T>` use the scanner for `T`.

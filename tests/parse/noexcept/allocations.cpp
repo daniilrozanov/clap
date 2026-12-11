@@ -132,6 +132,24 @@ TEST_CASE("string conversion allocation failures propagate", "[parse][noexcept][
     allocation_failure<OptionalText>({"app", text});
 }
 
+TEST_CASE("string views and their constants parse without allocation", "[parse][noexcept][allocation][string_view]") {
+    struct args {
+        std::string_view value;
+        [[= clap::long_arg]] std::optional<std::string_view> optional;
+        [[= clap::long_arg("preset", "constant text")]] std::string_view constant;
+    };
+    STATIC_REQUIRE(noexcept(clap::parse<args>(0, nullptr)));
+    const std::string text(512, 'x');
+    allocation_free<args>({"app", text, "--optional", text, "--preset"}, [&](const auto &result) {
+        REQUIRE(result);
+        REQUIRE(std::holds_alternative<args>(*result));
+        const auto &actual = std::get<args>(*result);
+        CHECK(actual.value == text);
+        CHECK(actual.optional == text);
+        CHECK(actual.constant == "constant text");
+    });
+}
+
 TEST_CASE("collection insertion allocation failures propagate", "[parse][noexcept][allocation]") {
     allocation_failure<Collection>({"app", "1"});
 }

@@ -92,6 +92,11 @@ struct scanner<std::string> {
 };
 
 template <>
+struct scanner<std::string_view> {
+    static std::expected<std::string_view, scan_error> scan(std::string_view text) noexcept { return text; }
+};
+
+template <>
 struct scanner<char> {
     static std::expected<char, scan_error> scan(std::string_view text) noexcept {
         if (text.empty())

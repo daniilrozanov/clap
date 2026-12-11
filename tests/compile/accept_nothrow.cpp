@@ -24,7 +24,7 @@ struct clap::scanner<ThrowingText> {
 
 static_assert(clap::detail::nothrow_conversion<int>);
 static_assert(clap::detail::nothrow_conversion<bool>);
-static_assert(!clap::detail::nothrow_conversion<std::string_view>);
+static_assert(clap::detail::nothrow_conversion<std::string_view>);
 static_assert(clap::detail::nothrow_conversion<BorrowedText>);
 static_assert(!clap::detail::nothrow_conversion<ThrowingText>);
 static_assert(!clap::detail::nothrow_conversion<std::string>);

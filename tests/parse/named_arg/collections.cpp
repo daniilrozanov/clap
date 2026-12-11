@@ -98,14 +98,14 @@ TEST_CASE("named collection conversion stops on the first bad element", "[parse]
 
 TEMPLATE_TEST_CASE("named collection supports permitted builtin elements", "[parse][collection]", short, unsigned short,
                    int, unsigned, long, unsigned long, long long, unsigned long long, signed char, unsigned char, float,
-                   double, long double, char, std::string) {
+                   double, long double, char, std::string, std::string_view) {
     using T = TestType;
     struct Collection {
         [[= clap::long_arg]] std::vector<T> values;
         bool operator==(const Collection &) const = default;
     };
     const T value = [] {
-        if constexpr (std::is_same_v<T, std::string>)
+        if constexpr (std::is_same_v<T, std::string> || std::is_same_v<T, std::string_view>)
             return T("1");
         else if constexpr (std::is_same_v<T, char>)
             return T('1');
@@ -115,6 +115,30 @@ TEMPLATE_TEST_CASE("named collection supports permitted builtin elements", "[par
     parse_test::success(Collection{{}}, {"app"});
     parse_test::success(Collection{{value, value}}, {"app", "--values", "1", "--values", "1"});
     parse_test::success(Collection{{value, value}}, {"app", "--values", "1,1"});
+}
+
+TEST_CASE("string view collections borrow delimiter slices without changing input",
+          "[parse][collection][string_view]") {
+    struct args {
+        [[= clap::long_arg]] std::vector<std::string_view> values = {"default"};
+        std::vector<std::string_view> rest;
+    };
+    STATIC_REQUIRE_FALSE(noexcept(clap::parse<args>(0, nullptr)));
+    parse_test::argv_input input{"app", "--values=,a,,b,", "--values", "tail", "x,,"};
+    const auto result = clap::parse<args>(input.argc(), input.argv());
+    REQUIRE(result);
+    REQUIRE(std::holds_alternative<args>(*result));
+    const auto &actual = std::get<args>(*result);
+    REQUIRE(actual.values == std::vector<std::string_view>{"", "a", "", "b", "", "tail"});
+    CHECK(actual.values[0].data() == input.storage[1].data() + 9);
+    CHECK(actual.values[1].data() == input.storage[1].data() + 10);
+    CHECK(actual.values[4].data() == input.storage[1].data() + input.storage[1].size());
+    CHECK(actual.values[5].data() == input.storage[3].data());
+    REQUIRE(actual.rest == std::vector<std::string_view>{"x", "", ""});
+    CHECK(actual.rest[0].data() == input.storage[4].data());
+    CHECK(actual.rest[2].data() == input.storage[4].data() + input.storage[4].size());
+    CHECK(input.storage[1] == "--values=,a,,b,");
+    CHECK(input.storage[4] == "x,,");
 }
 
 TEST_CASE("collection strings survive input destruction", "[parse][collection]") {

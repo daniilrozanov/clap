@@ -67,10 +67,10 @@ TEST_CASE("constant strings have independent mutable storage", "[parse][constant
 
 TEMPLATE_TEST_CASE("constant actions support scalar and optional builtin receivers", "[parse][constant]", short,
                    unsigned short, int, unsigned, long, unsigned long, long long, unsigned long long, signed char,
-                   unsigned char, float, double, long double, char, bool, std::string) {
+                   unsigned char, float, double, long double, char, bool, std::string, std::string_view) {
     using T = TestType;
     constexpr auto value = [] {
-        if constexpr (std::is_same_v<T, std::string>)
+        if constexpr (std::is_same_v<T, std::string> || std::is_same_v<T, std::string_view>)
             return "constant text";
         else if constexpr (std::is_same_v<T, char>)
             return 'x';
@@ -89,6 +89,24 @@ TEMPLATE_TEST_CASE("constant actions support scalar and optional builtin receive
     };
     parse_test::success(ScalarConstant{T{value}}, {"app", "--preset"});
     parse_test::success(OptionalConstant{T{value}}, {"app", "--preset"});
+}
+
+TEST_CASE("constant string views preserve static text and embedded nul", "[parse][constant][string_view]") {
+    struct args {
+        [[ = clap::long_arg, = clap::long_arg("preset", "x\0y") ]] std::string_view value;
+        [[= clap::long_arg("empty", std::string_view{})]] std::optional<std::string_view> empty;
+    };
+    STATIC_REQUIRE(noexcept(clap::parse<args>(0, nullptr)));
+    auto result = [] {
+        parse_test::argv_input input{"app", "--value", "temporary", "--preset", "--empty"};
+        return clap::parse<args>(input.argc(), input.argv());
+    }();
+    REQUIRE(result);
+    REQUIRE(std::holds_alternative<args>(*result));
+    const auto &actual = std::get<args>(*result);
+    CHECK(actual.value == std::string_view{"x\0y", 3});
+    REQUIRE(actual.empty);
+    CHECK(actual.empty->empty());
 }
 
 TEST_CASE("constant text preserves embedded nul in independent optional storage", "[parse][constant]") {

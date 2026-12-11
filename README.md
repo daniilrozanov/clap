@@ -27,8 +27,8 @@ in `<clap/detail/schema.h>`.
 
 - Declare arguments as aggregate fields, using C++26 annotations for names,
   aliases, descriptions, value labels, and actions.
-- Parse owned strings, standard numeric types, single-byte characters, Booleans,
-  and enums with optional annotated text aliases, or explicitly specialize
+- Parse owned strings, borrowed `std::string_view` values, standard numeric types,
+  single-byte characters, Booleans, and enums with optional annotated text aliases, or explicitly specialize
   `clap::scanner<T>` for a custom value type.
 - Use required/defaulted single values, `optional<T>`, and `vector<T>`.
 - Split ordinary collection tokens with a configurable delimiter (comma by default).
@@ -48,8 +48,8 @@ The initial API deliberately excludes:
 
 - Non-aggregate or non-value-initializable argument structures, inheritance,
   unions, and reference/cv-qualified/bit-field/C-array members.
-- Nested wrappers, structural containers other than `vector`, built-in borrowing
-  string receivers, and an `ignore` annotation.
+- Nested wrappers, structural containers other than `vector`, built-in character
+  pointer receivers, and an `ignore` annotation.
 - Named `vector<bool>`, constants appended to collections, and optional,
   positional, nonintegral, Boolean, or character counters.
 - Required positions after optional positions, multiple ordinary positional
@@ -425,7 +425,7 @@ struct Args {
 
 `app --level 256` returns `parse_errc::invalid_value` with the custom scan error
 in `cause`; `to_string()` returns `"Octet exceeds 255: level"`.
-Ordinary input failures use `std::expected`, not exceptions. String scanning may
+Ordinary input failures use `std::expected`, not exceptions. `std::string` scanning may
 allocate; ordinary allocation exceptions still propagate.
 
 `scan_error` has `constexpr noexcept` constructors taking a code alone, using a
@@ -435,10 +435,27 @@ message without allocating or copying. The caller must keep its storage valid
 while the error or its diagnostic views are used; static lifetime is not required.
 The example uses a string literal for convenience.
 
+Custom string types use the same explicit `scanner<T>` customization. Construct
+the result from the supplied view or its pointer and length; the input is not
+necessarily null-terminated. The scanner determines whether the custom string
+owns or borrows its text.
+
 `optional<T>` and `vector<T>` remain structural wrappers; a custom range is a
 scalar, not an inferred collection. An explicit scanner may return a borrowing
-type if the user manages its lifetime; no new built-in borrowing receivers are
-provided. Constants, counters, and raw capture do not pass through scanners.
+type if the user manages its lifetime. Constants, counters, and raw capture do
+not pass through scanners.
+
+### Borrowed strings
+
+`std::string_view`, `optional<std::string_view>`, and `vector<std::string_view>`
+borrow input bytes rather than copying them. Empty values are accepted, and
+collection elements can be views of delimiter-separated pieces within a token.
+These views are not necessarily null-terminated.
+
+Keep the token strings alive and unchanged while using the parsed views,
+including copies or moves of the result. The `argv` pointer array itself need
+not remain alive. String views assigned by constant aliases refer to static
+storage instead. `std::string` continues to own its text.
 
 ### Named and positional collections
 
@@ -805,7 +822,8 @@ auto result = clap::parse<Args>(3, argv);
 ```
 
 There is no overload that splits a single command string. Input is
-read-only, and parsed argument strings own their contents. An error's `context`
+read-only. Parsed `std::string` values own their contents; `std::string_view`
+values borrow input as described above. An error's `context`
 may borrow an input token: keep the token strings alive and unchanged while
 using that context, including when calling `to_string()`. The pointer array
 itself need not remain alive.
@@ -876,8 +894,9 @@ struct Count {
 static_assert(noexcept(clap::parse<Count>(0, nullptr)));
 ```
 
-Nonallocating scalar and optional receivers can permit nonthrowing parsing; strings,
-vectors and raw tails cannot. A throwing initializer also prevents `noexcept`,
+Nonallocating scalar and optional receivers, including `std::string_view`, can
+permit nonthrowing parsing; `std::string`, vectors and raw tails cannot.
+A throwing initializer also prevents `noexcept`,
 even for a primitive field or an unselected child command. For potentially
 throwing schemas, exceptions propagate rather than being relabeled as CLI
 errors. An initializer can throw before `--help` is read. Error formatting with

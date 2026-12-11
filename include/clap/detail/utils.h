@@ -25,6 +25,7 @@ struct static_text {
 
     // Allow copy-initialization of std::string while preserving embedded nulls.
     constexpr operator std::string() const { return std::string(view()); }
+    constexpr operator std::string_view() const noexcept { return view(); }
 };
 
 // Unlike std::span, this view is structural and can be nested in promoted records.

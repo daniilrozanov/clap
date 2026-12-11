@@ -62,14 +62,14 @@ TEST_CASE("positional collections still recognize value options", "[parse][colle
 
 TEMPLATE_TEST_CASE("positional collection supports every builtin element", "[parse][collection]", short, unsigned short,
                    int, unsigned, long, unsigned long, long long, unsigned long long, signed char, unsigned char, float,
-                   double, long double, char, bool, std::string) {
+                   double, long double, char, bool, std::string, std::string_view) {
     using T = TestType;
     struct Collection {
         std::vector<T> values;
         bool operator==(const Collection &) const = default;
     };
     const T value = [] {
-        if constexpr (std::is_same_v<T, std::string>)
+        if constexpr (std::is_same_v<T, std::string> || std::is_same_v<T, std::string_view>)
             return T("1");
         else if constexpr (std::is_same_v<T, char>)
             return T('1');

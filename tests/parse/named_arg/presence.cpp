@@ -50,7 +50,7 @@ TEST_CASE("optional absence preserves either nullopt or a value", "[parse][optio
 
 TEMPLATE_TEST_CASE("named optional supports every builtin value receiver", "[parse][optional]", short, unsigned short,
                    int, unsigned, long, unsigned long, long long, unsigned long long, signed char, unsigned char, float,
-                   double, long double, char, bool, std::string) {
+                   double, long double, char, bool, std::string, std::string_view) {
     using T = TestType;
     struct Optional {
         [[= clap::long_arg]] std::optional<T> value;
@@ -61,7 +61,7 @@ TEMPLATE_TEST_CASE("named optional supports every builtin value receiver", "[par
         parse_test::success(Optional{true}, {"app", "--value"});
     else {
         const T expected = [] {
-            if constexpr (std::is_same_v<T, std::string>)
+            if constexpr (std::is_same_v<T, std::string> || std::is_same_v<T, std::string_view>)
                 return T("1");
             else if constexpr (std::is_same_v<T, char>)
                 return T('1');

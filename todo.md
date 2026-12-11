@@ -20,11 +20,11 @@ tracks implementation status, decisions and deferred extensions.
 
 - [x] Generate specialized field/name dispatch from reflected members and stable
   compile-time bindings. Immutable command schema construction in
-  `detail/schema.h` exclusively owns declaration checks. Parsing, help generation,
+  `detail/schema.h` exclusively owns declaration checks. Parsing
   and exception analysis query persistent schema records, with separate input
   and scanner conversion helpers.
 - [x] Extend static schema metadata with enum text-to-value tables, command
-  aliases, canonical paths and generated help.
+  aliases and canonical paths.
 - [x] Implement built-in string, character, Boolean and decimal numeric
   conversion, plus receiver-independent lexical recognition of negative numbers.
 - [x] Implement enum text conversion.
@@ -38,12 +38,6 @@ tracks implementation status, decisions and deferred extensions.
   vectors, with global settings and field overrides.
 - [x] Implement command selection and nested scopes, ordinary separators and
   raw remainder capture.
-- [x] Generate static help and route help/version outcomes in input order.
-- [x] Add a built-in `help` subcommand recursively to commands with children,
-  returning the same help as the help option at the selector's position.
-- [x] Accept one optional sibling command alias in `help [COMMAND]`, returning
-  that command's canonical help without selecting or initializing it; report
-  unknown targets and unexpected extra arguments in input order.
 - [x] Complete runtime diagnostics, owned argument results, exception boundaries and
   tests for input lifetime and initializer side effects.
 - [x] Return static version text and nonallocating structured errors with borrowed
@@ -55,7 +49,7 @@ tracks implementation status, decisions and deferred extensions.
   analysis and the resulting exception specification.
 - [x] Enable the complete existing runtime conformance matrix for supported and rejected
   inputs, including aliases, repetition, invalid-then-valid assignments,
-  option-looking values, short groups, command scopes, help/errors and
+  option-looking values, short groups, command scopes and
   separators versus raw capture.
 - [ ] Add dedicated compilation/execution coverage for README snippets. The runtime
   matrix covers the features, but is not a snippet-by-snippet README check.
@@ -74,8 +68,6 @@ not wait.
 - [ ] Decide when/how defaults undergo user validation with the deferred
   validator API.
 - [ ] Decide whether to expose an explicit separator-disable setting.
-- [ ] Define any future compile-time help layout customization; dynamic-default
-  display remains unapproved.
 - [ ] Revisit command-level policy overrides only if needed; the initial
   hierarchy is global settings plus fields.
 
@@ -97,10 +89,6 @@ not wait.
   check syntax/value availability, then repetition, then conversion. Report missing
   requirements in field declaration order after normal input completion, finishing
   the selected child before checking its parent. Terminal outcomes bypass these checks.
-- Static help uses Usage / Arguments / Options / Commands sections with canonical
-  paths, aliases, value labels, requiredness, repeatability, enum choices and
-  descriptions. It does not evaluate or display runtime member defaults; no
-  public help-layout customization API was added.
 - The full runtime conformance matrix was enabled without changing existing test
   sources or assertions. The subsequent coverage review added 13 permanent test cases
   (127 inputs) for implementation decisions and edge interactions.
@@ -108,6 +96,52 @@ not wait.
 - Verification in the Nix GCC 16.2 development shell: the full build and all
   400 CTest tests pass, with no disabled tests. Parser headers pass standalone
   inclusion with warnings treated as errors and the formatting check.
+
+## Help
+
+### Implemented
+
+- [x] Help generation queries persistent schema records.
+- [x] Extend static schema metadata with generated help.
+- [x] Generate static help and route help/version outcomes in input order.
+- [x] Add a built-in `help` subcommand recursively to commands with children,
+  returning the same help as the help option at the selector's position.
+- [x] Accept one optional sibling command alias in `help [COMMAND]`, returning
+  that command's canonical help without selecting or initializing it; report
+  unknown targets and unexpected extra arguments in input order.
+- [x] Enable the existing runtime conformance coverage for help/errors.
+
+### Agreed behavior (2026-12-01)
+
+- Static help uses Usage / Arguments / Options / Commands sections with canonical
+  paths, aliases, value labels, requiredness, repeatability, enum choices and
+  descriptions. It does not evaluate or display runtime member defaults; no
+  public help-layout customization API was added.
+
+### Open decisions
+
+Resolve each item before implementing dependent behavior; unaffected work need
+not wait.
+
+- [ ] Define any future compile-time help layout customization; dynamic-default
+  display remains unapproved.
+
+### Deferred extensions
+
+These are outside the initial feature set, not authorization to implement them.
+
+- [ ] Implement the planned `clap::make_help_string<Args>(settings)` API declared
+  in public `include/clap/help.h`, reusing the existing detail helpers.
+  Implementation remains deferred.
+- [ ] Allow customization of the built-in help subcommand's name; currently it
+  is always `help`, independently of `settings::help_names`.
+- [ ] Desired: support option handling within the help subcommand, including
+  `help --help` and `help --version`. Decide the semantics, separator handling,
+  and which behaviors users can customize before implementing. Currently these
+  tokens are matched only as target aliases and produce unknown-command errors.
+- [ ] Desired: support `help help`. Decide what help it should return and how
+  users can customize that behavior before implementing. Currently the built-in
+  help command is not a target and `help help` produces an unknown-command error.
 
 ## Agreed scanner contract
 
@@ -117,6 +151,11 @@ not wait.
 - Built-in/string/enum scanners retain existing formats and enum aliases;
   optional/vector remain structural wrappers and custom ranges remain scalar.
   Constants, counters and raw capture bypass scanners.
+- `std::string_view` has a nonthrowing built-in scanner that borrows the complete
+  supplied view, including empty input and delimiter-separated pieces.
+  Preserve input bytes while using the result. Constant-alias string views use
+  static storage. Character pointers have no built-in scanner; custom string
+  types use explicit `scanner<T>` specializations without constructor inference.
 - Declare `scanner` in the existing public `include/clap/scanner.h`, retain definitions in
   `detail/conversion.h` through `parse.h`/`clap.h`, and put `scan_error` in
   `scan_error.h`.
@@ -167,18 +206,6 @@ not wait.
 
 These are outside the initial feature set, not authorization to implement them.
 
-- [ ] Implement the planned `clap::make_help_string<Args>(settings)` API declared
-  in public `include/clap/help.h`, reusing the existing detail helpers.
-  Implementation remains deferred.
-- [ ] Allow customization of the built-in help subcommand's name; currently it
-  is always `help`, independently of `settings::help_names`.
-- [ ] Desired: support option handling within the help subcommand, including
-  `help --help` and `help --version`. Decide the semantics, separator handling,
-  and which behaviors users can customize before implementing. Currently these
-  tokens are matched only as target aliases and produce unknown-command errors.
-- [ ] Desired: support `help help`. Decide what help it should return and how
-  users can customize that behavior before implementing. Currently the built-in
-  help command is not a target and `help help` produces an unknown-command error.
 - [ ] Revisit multi-token occurrences and fixed groups (`--point 10 20`).
 - [ ] Revisit structural containers beyond `vector` and custom integer-like counters.
 - [ ] Revisit additional numeric formats, including hexadecimal.

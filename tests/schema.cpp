@@ -86,7 +86,7 @@ struct IgnoredMembers {
     static constexpr int constant = 42;
     using Type = int;
     struct Nested {
-        std::string_view not_an_argument;
+        const char *not_an_argument;
     };
     int value;
 };
@@ -155,7 +155,7 @@ TEST_CASE("annotation multiplicity and applicability are declaration errors", "[
         [[=clap::long_arg("fast", 3), =clap::value_name("SPEED")]] unsigned value;
     };
     struct WrongTarget { [[=clap::command_name("value")]] int value; };
-    struct Unsupported { std::string_view value; };
+    struct Unsupported { const char *value; };
     struct Nested { std::optional<std::vector<int>> value; };
     // clang-format on
     CHECK_FALSE(schema_accepts<Duplicate>());
@@ -339,7 +339,7 @@ TEST_CASE("command trees validate unselected alternatives and selectors", "[sche
     struct [[=clap::command_name, =clap::command_name("a")]] Add { std::string file; };
     struct List { [[=clap::long_arg]] bool all; };
     struct Root { [[=clap::subcommand]] std::variant<std::monostate, Add, List> command; };
-    struct InvalidChild { std::vector<bool> values; [[=clap::long_arg]] std::string_view bad; };
+    struct InvalidChild { std::vector<bool> values; [[=clap::long_arg]] const char *bad; };
     struct InvalidTree { [[=clap::subcommand]] std::variant<Add, InvalidChild> command; };
     struct InitializedSelector {
         [[=clap::subcommand]] std::variant<Add, List> command = Add{};
@@ -384,6 +384,12 @@ TEST_CASE("supported receiver forms are classified by type rather than range", "
     CHECK(schema_accepts<PositionalField<char>>());
     CHECK(schema_accepts<PositionalField<bool>>());
     CHECK(schema_accepts<PositionalField<std::string>>());
+    CHECK(schema_accepts<PositionalField<std::string_view>>());
+    CHECK(schema_accepts<PositionalField<std::optional<std::string_view>>>());
+    CHECK(schema_accepts<PositionalField<std::vector<std::string_view>>>());
+    CHECK(schema_accepts<NamedField<std::string_view>>());
+    CHECK(schema_accepts<NamedField<std::optional<std::string_view>>>());
+    CHECK(schema_accepts<NamedField<std::vector<std::string_view>>>());
     CHECK(schema_accepts<PositionalField<Format>>());
     CHECK(schema_accepts<PositionalField<std::optional<Format>>>());
     CHECK(schema_accepts<PositionalField<std::vector<Format>>>());
@@ -396,12 +402,32 @@ TEST_CASE("supported receiver forms are classified by type rather than range", "
     CHECK_FALSE(schema_accepts<PositionalField<char16_t>>());
     CHECK_FALSE(schema_accepts<PositionalField<char32_t>>());
     CHECK_FALSE(schema_accepts<PositionalField<const char *>>());
+    CHECK_FALSE(schema_accepts<PositionalField<char *>>());
     CHECK_FALSE(schema_accepts<PositionalField<std::set<int>>>());
     CHECK_FALSE(schema_accepts<PositionalField<std::array<int, 2>>>());
     CHECK_FALSE(schema_accepts<PositionalField<std::optional<std::optional<int>>>>());
     CHECK_FALSE(schema_accepts<PositionalField<std::vector<std::optional<int>>>>());
     CHECK_FALSE(schema_accepts<PositionalField<std::vector<std::vector<int>>>>());
     CHECK_FALSE(schema_accepts<PositionalField<std::variant<int, double>>>());
+}
+
+TEST_CASE("string view metadata preserves scalar optional and collection roles", "[schema][metadata][string_view]") {
+    struct args {
+        std::string_view input;
+        [[= clap::long_arg]] std::string_view output = "default";
+        [[= clap::long_arg]] std::optional<std::string_view> label;
+        std::vector<std::string_view> rest;
+    };
+    constexpr bool correct = [] consteval {
+        const clap::detail::schema command{^^args};
+        const auto fields = command.fields();
+        return fields[0].required && fields[0].shape == clap::detail::receiver_shape::scalar && !fields[1].required &&
+               fields[1].kind == clap::detail::field_kind::named &&
+               fields[2].shape == clap::detail::receiver_shape::optional && !fields[2].required &&
+               fields[3].shape == clap::detail::receiver_shape::collection && !fields[3].required &&
+               fields[3].value_type == std::meta::dealias(^^std::string_view) && fields[3].delimiter.view() == ",";
+    }();
+    CHECK(correct);
 }
 
 TEST_CASE("structures reject unsupported members without ignoring them", "[schema][structures]") {

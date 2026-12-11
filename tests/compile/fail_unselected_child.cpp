@@ -2,7 +2,7 @@
 
 struct Good {};
 struct Bad {
-    std::string_view value;
+    const char *value;
 };
 // clang-format off
 struct Root { [[=clap::subcommand]] std::variant<Good, Bad> command; };

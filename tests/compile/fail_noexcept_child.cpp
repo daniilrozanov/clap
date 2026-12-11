@@ -1,13 +1,12 @@
 #include <clap/parse.h>
 
-#include <string_view>
 #include <variant>
 
 int initialize();
 
 struct Good {};
 struct Bad {
-    std::string_view value;
+    const char *value;
 };
 struct Root {
     [[= clap::long_arg]] int value = initialize();

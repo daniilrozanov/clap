@@ -220,7 +220,11 @@ namespace clap {
  *   Error indices, scanner causes, diagnostic text, and formatting follow @ref clap::parse_error.
  *
  * @par Ownership and exceptions
- * - Built-in string results own their text.
+ * - `std::string` results own their text.
+ *   Text scanned into `std::string_view` borrows the input bytes, including delimiter-separated pieces.
+ *   Keep those bytes alive and unchanged while the views are used; the input pointer array need not remain alive.
+ *   String views assigned by constant aliases refer to static storage.
+ *   Custom scanners may also return borrowing values, as documented by @ref clap::scanner.
  *   Help and version text have static lifetime.
  *   Diagnostic lifetime requirements are defined by @ref clap::parse_error.
  * - Input errors are returned through @ref clap::parse_result.
@@ -237,7 +241,8 @@ namespace clap {
  * - Every selectable child command is checked recursively.
  *   The result does not depend on input tokens or the command selected at runtime.
  * - Scalar and optional receivers can satisfy these requirements.
- *   String receivers, vector receivers, and raw tails may allocate and do not satisfy them.
+ *   `std::string_view` scanning and assignment are nonthrowing.
+ *   `std::string` receivers, vector receivers, and raw tails may allocate and do not satisfy them.
  * - Help, version, and structured input errors introduce no throwing operations.
  *   @ref clap::parse_error::to_string is a separate, potentially allocating operation.
  * - Immutable command schema construction exclusively owns declaration checks.

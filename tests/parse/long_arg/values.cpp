@@ -68,6 +68,32 @@ TEST_CASE("long value strings own their storage", "[parse][long]") {
     CHECK(std::get<Args>(*result).output == std::string(300, 'x'));
 }
 
+TEST_CASE("named string views borrow attached and separate values", "[parse][long][string_view]") {
+    struct args {
+        [[ = clap::long_arg, = clap::short_arg('o') ]] std::string_view output = "default";
+        [[= clap::long_arg]] std::optional<std::string_view> label;
+    };
+    parse_test::inspect<args>({"app"}, [](const auto &actual) {
+        CHECK(actual.output == "default");
+        CHECK_FALSE(actual.label);
+    });
+    parse_test::argv_input input{"app", "--output=first", "-olast,value", "--label", ""};
+    const auto result = clap::parse<args>(input.argc(), input.argv());
+    REQUIRE(result);
+    REQUIRE(std::holds_alternative<args>(*result));
+    const auto &actual = std::get<args>(*result);
+    CHECK(actual.output == "last,value");
+    CHECK(actual.output.data() == input.storage[2].data() + 2);
+    REQUIRE(actual.label);
+    CHECK(actual.label->empty());
+    CHECK(actual.label->data() == input.storage[4].data());
+    parse_test::inspect<args>({"app", "--output=", "--label=label"}, [](const auto &empty) {
+        CHECK(empty.output.empty());
+        REQUIRE(empty.label);
+        CHECK(*empty.label == "label");
+    });
+}
+
 TEST_CASE("diagnostic context borrows live input across error copies and moves", "[parse][long]") {
     const std::string token = "--unrecognized-name";
     auto failure = [&] {
