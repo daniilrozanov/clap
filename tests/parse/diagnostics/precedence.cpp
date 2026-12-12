@@ -63,3 +63,29 @@ TEST_CASE("missing child requirements precede missing parent requirements", "[pa
     parse_test::error<Root>({"app", "middle", "--middle-value", "1", "leaf", "--leaf-value", "1"},
                             clap::parse_errc::missing_required_argument, std::nullopt, "root_value");
 }
+
+TEST_CASE("vector minima follow declaration order and child before parent requirements",
+          "[parse][diagnostics][min_items]") {
+    struct Copy {
+        [[= clap::long_arg]] int named;
+        std::string prefix;
+        [[= clap::min_items(2)]] std::vector<std::string> sources;
+        [[= clap::long_arg]] int later;
+        std::string destination;
+    };
+    parse_test::error<Copy>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "named");
+    parse_test::error<Copy>({"app", "--named", "1"}, clap::parse_errc::missing_required_argument, std::nullopt,
+                            "prefix");
+    parse_test::error<Copy>({"app", "--named", "1", "p", "a"}, clap::parse_errc::missing_required_argument,
+                            std::nullopt, "sources");
+    parse_test::error<Copy>({"app", "--named", "1", "p", "a,b"}, clap::parse_errc::missing_required_argument,
+                            std::nullopt, "later");
+    struct Root {
+        [[= clap::long_arg]] int parent;
+        [[= clap::subcommand]] std::variant<Copy> command;
+    };
+    parse_test::error<Root>({"app", "copy", "--named", "1", "p"}, clap::parse_errc::missing_required_argument,
+                            std::nullopt, "sources");
+    parse_test::error<Root>({"app", "copy", "--named", "1", "--later", "2", "p", "a,b", "out"},
+                            clap::parse_errc::missing_required_argument, std::nullopt, "parent");
+}

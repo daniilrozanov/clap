@@ -69,6 +69,20 @@ void diagnostic(std::initializer_list<std::string_view> command, clap::parse_err
     else
         CHECK_FALSE(argv_result.error().cause);
 }
+
+template <typename Args>
+void missing_requirement(std::initializer_list<std::string_view> command, std::string_view context,
+                         std::string_view reason) {
+    parse_test::argv_input input(command);
+    INFO("argv: " << Catch::StringMaker<std::vector<std::string>>::convert(input.storage));
+    const auto result = clap::parse<Args>(input.argc(), input.argv());
+    REQUIRE_FALSE(result);
+    CHECK(result.error().code == clap::parse_errc::missing_required_argument);
+    CHECK(result.error().context == context);
+    CHECK(result.error().reason == reason);
+    CHECK_FALSE(result.error().argument_index);
+    CHECK_FALSE(result.error().cause);
+}
 } // namespace
 
 TEST_CASE("structured diagnostics preserve exact option messages", "[parse][errors]") {
@@ -124,6 +138,65 @@ TEST_CASE("pending positionals retain their original diagnostic when committed",
                        "IP octet is greater than 255: last");
     diagnostic<Octets>({"app", "1", "--port", "80", "2,3,300", "4"}, clap::parse_errc::invalid_value, 4,
                        "IP octet is greater than 255: values");
+}
+
+TEST_CASE("minimum sources and missing destination have distinct diagnostics", "[parse][errors][min_items]") {
+    struct Copy {
+        [[= clap::min_items(1)]] std::vector<std::string> sources;
+        std::string destination;
+    };
+    missing_requirement<Copy>({"app"}, "sources", "Expected at least 1 item");
+    missing_requirement<Copy>({"app", "file"}, "destination", "Missing required argument");
+    missing_requirement<Copy>({"app", "a,b"}, "destination", "Missing required argument");
+
+    struct Pair {
+        [[= clap::min_items(2)]] std::vector<std::string> sources = {"default", "other"};
+        std::string destination;
+    };
+    missing_requirement<Pair>({"app"}, "sources", "Expected at least 2 items");
+    missing_requirement<Pair>({"app", "a"}, "sources", "Expected at least 2 items");
+    missing_requirement<Pair>({"app", "a", "b"}, "destination", "Missing required argument");
+    missing_requirement<Pair>({"app", "a,b"}, "destination", "Missing required argument");
+}
+
+TEST_CASE("optional and defaulted prefixes keep their operands before a minimum vector", "[parse][errors][min_items]") {
+    struct Optional {
+        std::optional<std::string> prefix;
+        [[= clap::min_items(1)]] std::vector<std::string> values;
+        bool operator==(const Optional &) const = default;
+    };
+    missing_requirement<Optional>({"app"}, "values", "Expected at least 1 item");
+    missing_requirement<Optional>({"app", "p"}, "values", "Expected at least 1 item");
+    parse_test::success(Optional{"p", {"v"}}, {"app", "p", "v"});
+
+    struct Defaulted {
+        std::string prefix = "default";
+        [[= clap::min_items(1)]] std::vector<std::string> values = {"initializer"};
+        bool operator==(const Defaulted &) const = default;
+    };
+    missing_requirement<Defaulted>({"app"}, "values", "Expected at least 1 item");
+    missing_requirement<Defaulted>({"app", "p"}, "values", "Expected at least 1 item");
+    parse_test::success(Defaulted{"p", {"v"}}, {"app", "p", "v"});
+}
+
+TEST_CASE("minimum vector conversion errors retain their scanner cause and token", "[parse][errors][min_items]") {
+    struct Octets {
+        [[= clap::min_items(2)]] std::vector<custom_scan::octet> values;
+        [[= clap::long_arg]] int port = 0;
+        custom_scan::octet last;
+    };
+    for (auto command : {std::initializer_list<std::string_view>{"app", "--port", "80", "1,300", "--help"},
+                         {"app", "1,2", "3", "300", "4", "--version"}}) {
+        parse_test::argv_input input(command);
+        const auto result = clap::parse<Octets, clap::settings{.version = "v1"}>(input.argc(), input.argv());
+        REQUIRE_FALSE(result);
+        CHECK(result.error().code == clap::parse_errc::invalid_value);
+        CHECK(result.error().argument_index == 3);
+        CHECK(result.error().context == "values");
+        CHECK(result.error().reason == "IP octet is greater than 255");
+        REQUIRE(result.error().cause);
+        CHECK(result.error().cause->code() == clap::scan_error::value_positive_overflow);
+    }
 }
 
 TEST_CASE("later suffix errors identify the receiving field and original token", "[parse][errors][collection]") {

@@ -30,17 +30,19 @@ consteval std::string field_usage(const schema &command, const field_record &fie
         field.named() ? option_spelling(command.bindings(field).front(), field) : std::string(field.value_name.view());
     if (field.multiple())
         text += "...";
-    if (!field.required)
+    if (!field.required && field.min_items == 0)
         text = "[" + text + "]";
     return text;
 }
 
 consteval void append_field_details(std::string &text, const field_record &field) {
-    text += field.required ? " (required)" : " (optional)";
+    text += field.required || field.min_items != 0 ? " (required)" : " (optional)";
     if (field.kind == field_kind::counter)
         text += " (counter)";
     if (field.multiple())
         text += field.kind == field_kind::remainder ? " (raw tail)" : " (repeatable)";
+    if (field.min_items != 0)
+        text += " (minimum " + to_decimal(field.min_items) + (field.min_items == 1 ? " item)" : " items)");
     if (!field.description.view().empty())
         text += "  " + std::string(field.description.view());
     text += "\n";

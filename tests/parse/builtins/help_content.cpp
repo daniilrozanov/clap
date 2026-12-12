@@ -47,6 +47,33 @@ TEST_CASE("help distinguishes requiredness and collection repeatability", "[pars
     CHECK(*defaulted != *collection);
 }
 
+TEST_CASE("help describes positive positional minima and keeps zero optional", "[parse][help][min_items]") {
+    struct Copy {
+        [[ = clap::min_items(2), = clap::value_name("SOURCE") ]] std::vector<std::string> sources = {"default"};
+        std::string destination;
+    };
+    const auto text = parse_test::help<Copy>({"app", "--help"});
+    REQUIRE(text);
+    CHECK(text->starts_with("Usage: copy SOURCE... DESTINATION\n"));
+    CHECK(text->contains("SOURCE... (required) (repeatable) (minimum 2 items)"));
+    struct Trailing {
+        std::optional<std::string> prefix;
+        [[= clap::min_items(1)]] std::vector<std::string> sources;
+    };
+    const auto trailing = parse_test::help<Trailing>({"app", "--help"});
+    REQUIRE(trailing);
+    CHECK(trailing->starts_with("Usage: trailing [PREFIX] SOURCES...\n"));
+    CHECK(trailing->contains("(minimum 1 item)"));
+    struct Zero {
+        [[= clap::min_items(0)]] std::vector<std::string> sources;
+        std::string destination;
+    };
+    const auto zero = parse_test::help<Zero>({"app", "--help"});
+    REQUIRE(zero);
+    CHECK(zero->starts_with("Usage: zero [SOURCES...] DESTINATION\n"));
+    CHECK_FALSE(zero->contains("minimum"));
+}
+
 TEST_CASE("help text survives result and input destruction", "[parse][help]") {
     auto text = parse_test::help<Documented>({"app", "-h"});
     REQUIRE(text);

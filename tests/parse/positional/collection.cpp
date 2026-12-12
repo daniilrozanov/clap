@@ -93,6 +93,96 @@ TEST_CASE("optional positional singles fill before the trailing collection", "[p
     parse_test::success(Layout{"a", "b", {"c", "d"}}, {"app", "a", "b", "c", "d"});
 }
 
+TEST_CASE("positional minima count supplied elements before the required suffix", "[parse][collection][min_items]") {
+    struct Copy {
+        [[= clap::min_items(1)]] std::vector<std::string> sources;
+        std::string destination;
+        bool operator==(const Copy &) const = default;
+    };
+    parse_test::success(Copy{{"file"}, "out"}, {"app", "file", "out"});
+    parse_test::success(Copy{{"a", "b"}, "out"}, {"app", "a", "b", "out"});
+    parse_test::success(Copy{{"a", "b"}, "out"}, {"app", "a,b", "out"});
+    parse_test::success(Copy{{"a", "b", "c", "d"}, "out"}, {"app", "a", "b", "c,d", "out"});
+
+    struct Pair {
+        [[= clap::min_items(2)]] std::vector<std::string> sources = {"default", "other", "extra"};
+        std::string destination;
+        bool operator==(const Pair &) const = default;
+    };
+    parse_test::success(Pair{{"a", "b"}, "out"}, {"app", "a", "b", "out"});
+    parse_test::success(Pair{{"a", "b"}, "out"}, {"app", "a,b", "out"});
+    parse_test::success(Pair{{"a", "b", "c"}, "out"}, {"app", "a,b,c", "out"});
+    parse_test::success(Pair{{"", ""}, "out"}, {"app", ",", "out"});
+    parse_test::success(Pair{{"", ""}, "out"}, {"app", "", "", "out"});
+}
+
+TEST_CASE("explicit zero minima preserve vector defaults and suffix routing", "[parse][collection][min_items]") {
+    struct Copy {
+        [[= clap::min_items(0)]] std::vector<std::string> sources = {"default"};
+        std::string destination;
+        bool operator==(const Copy &) const = default;
+    };
+    parse_test::success(Copy{{"default"}, "out"}, {"app", "out"});
+    parse_test::success(Copy{{"a", "b"}, "out"}, {"app", "a,b", "out"});
+    parse_test::success(Copy{{"a", "b"}, "out"}, {"app", "a", "b", "out"});
+    parse_test::error<Copy>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "destination");
+    struct Trailing {
+        [[= clap::min_items(0)]] std::vector<std::string> sources = {"default"};
+        bool operator==(const Trailing &) const = default;
+    };
+    parse_test::success(Trailing{{"default"}}, {"app"});
+    parse_test::success(Trailing{{"a"}}, {"app", "a"});
+}
+
+TEST_CASE("positional minima respect effective delimiter settings", "[parse][collection][min_items]") {
+    struct Pair {
+        [[= clap::min_items(2)]] std::vector<std::string> sources;
+        std::string destination;
+        bool operator==(const Pair &) const = default;
+    };
+    parse_test::success<Pair, clap::settings{.delimiter = "::"}>(Pair{{"a", "b"}, "out"}, {"app", "a::b", "out"});
+    parse_test::error<Pair, clap::settings{.delimiter = clap::no_delim}>(
+        {"app", "a,b", "out"}, clap::parse_errc::missing_required_argument, std::nullopt, "destination");
+    parse_test::success<Pair, clap::settings{.delimiter = clap::no_delim}>(Pair{{"a,b", "c"}, "out"},
+                                                                           {"app", "a,b", "c", "out"});
+    struct Override {
+        [[ = clap::min_items(2), = clap::delimiter("::") ]] std::vector<std::string> sources;
+        std::string destination;
+        bool operator==(const Override &) const = default;
+    };
+    parse_test::success<Override, clap::settings{.delimiter = clap::no_delim}>(Override{{"a:b", "c"}, "out"},
+                                                                               {"app", "a:b::c", "out"});
+    struct Disabled {
+        [[ = clap::min_items(2), = clap::no_delim ]] std::vector<std::string> sources;
+        std::string destination;
+        bool operator==(const Disabled &) const = default;
+    };
+    parse_test::error<Disabled>({"app", "a,b"}, clap::parse_errc::missing_required_argument, std::nullopt, "sources");
+    parse_test::success(Disabled{{"a,b", "c,d"}, "out"}, {"app", "a,b", "c,d", "out"});
+}
+
+TEST_CASE("minimum vectors preserve child prefixes options and multiple suffixes", "[parse][collection][min_items]") {
+    struct Move {
+        std::string prefix;
+        [[= clap::min_items(2)]] std::vector<int> sources;
+        [[= clap::short_arg('q')]] bool quiet;
+        int first;
+        [[ = clap::short_arg('l'), = clap::long_arg ]] std::string label = "";
+        std::string destination;
+        bool operator==(const Move &) const = default;
+    };
+    struct Root {
+        [[= clap::subcommand]] std::variant<Move> command;
+        bool operator==(const Root &) const = default;
+    };
+    parse_test::success(Root{Move{"p,q", {-1, 2, 3}, true, -4, "x,y", "--help"}},
+                        {"app", "move", "p,q", "-1", "-ql", "x,y", "2,3", "-4", "--", "--help"});
+    parse_test::error<Root>({"app", "move", "p", "1,2"}, clap::parse_errc::missing_required_argument, std::nullopt,
+                            "first");
+    parse_test::error<Root>({"app", "move", "p", "1,2", "3"}, clap::parse_errc::missing_required_argument, std::nullopt,
+                            "destination");
+}
+
 TEST_CASE("positional collections still recognize value options", "[parse][collection]") {
     struct Layout {
         std::vector<int> values;

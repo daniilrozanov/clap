@@ -49,6 +49,16 @@ clap_add_test(parse_mixed_values parse/routing/mixed_values.cpp)
 clap_add_test(parse_presence_named parse/named_arg/presence.cpp)
 clap_add_test(parse_positional_optional parse/positional/optional.cpp)
 clap_add_test(parse_positional_collection parse/positional/collection.cpp)
+clap_add_test(compile_min_items_named compile/fail_min_items_named.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: min_items requires an ordinary positional vector")
+clap_add_test(compile_min_items_negative compile/fail_min_items_negative.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: min_items requires a nonnegative size")
+clap_add_test(compile_min_items_duplicate compile/fail_min_items_duplicate.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate singleton annotation")
+clap_add_test(compile_min_items_factory compile/fail_min_items_factory.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: annotation factory must be called")
+clap_add_test(compile_min_items_noninteger compile/fail_min_items_noninteger.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "no match for call")
 clap_add_test(compile_positional_collection_before_scalar compile/accept_positional_collection_before_scalar.cpp COMPILE_ONLY)
 clap_add_test(compile_positional_multiple_collections compile/fail_positional_multiple_collections.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")

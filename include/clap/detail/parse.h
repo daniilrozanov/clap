@@ -60,7 +60,7 @@ enum class parse_errc {
     unexpected_argument,
     /// A token at the command selector does not match a command alias.
     unknown_command,
-    /// Normal completion found a required ordinary field with no occurrence.
+    /// Normal completion found a missing required field or an unmet positional vector minimum.
     missing_required_argument,
     /// Normal completion found a required selector with no command selected.
     missing_command,
@@ -420,6 +420,9 @@ scope_result parse_positional(Args &args, token_cursor &cursor, scope_state<Sche
             if (state.position == position) {
                 constexpr auto context = std::meta::identifier_of(field.member);
                 if constexpr (field.multiple() && Schema.suffix_size() != 0) {
+                    if constexpr (field.min_items != 0)
+                        if (!state.seen[index] || args.[:field.member:].size() < field.min_items)
+                            return assign_text<field>(args, token, context, state.seen[index]);
                     constexpr auto delimiter = field.delimiter.view();
                     return state.pending.route(token, delimiter, [&](token_ref value) {
                         return assign_text<field>(args, value, context, state.seen[index]);
@@ -450,8 +453,8 @@ consteval std::string_view missing_context(const schema &command, const field_re
     return static_text{text}.view();
 }
 
-template <schema Schema>
-scope_result finish_scope(const scope_state<Schema> &state) {
+template <schema Schema, typename Args>
+scope_result finish_scope(const Args &args, const scope_state<Schema> &state) {
     template for (constexpr auto index : Schema.indices()) {
         constexpr auto field = Schema.fields()[index];
         if constexpr (field.required) {
@@ -459,6 +462,13 @@ scope_result finish_scope(const scope_state<Schema> &state) {
                                                                      : parse_errc::missing_required_argument;
             if (!state.seen[index])
                 return input_error(code, "Missing required argument", missing_context(Schema, field), std::nullopt);
+        } else if constexpr (field.min_items != 0) {
+            if (!state.seen[index] || args.[:field.member:].size() < field.min_items) {
+                constexpr auto reason = static_text{"Expected at least " + to_decimal(field.min_items) +
+                                                    (field.min_items == 1 ? " item" : " items")};
+                return input_error(parse_errc::missing_required_argument, reason.view(), missing_context(Schema, field),
+                                   std::nullopt);
+            }
         }
     }
     return {};
@@ -478,7 +488,7 @@ scope_result parse_scope(Args &args, token_cursor &cursor) {
                     while (!cursor.empty())
                         if (auto result = assign_text<field>(args, cursor.take(), context, state.seen[index]); !result)
                             return result;
-                    return finish_scope(state);
+                    return finish_scope(args, state);
                 }
             }
         }
@@ -508,7 +518,7 @@ scope_result parse_scope(Args &args, token_cursor &cursor) {
             } while (!state.pending.empty());
         }
     }
-    return finish_scope(state);
+    return finish_scope(args, state);
 }
 
 template <typename Args, settings Options>

@@ -67,6 +67,7 @@ struct field_record {
     bool required;
     repeat_policy on_repeat;
     static_text delimiter;
+    std::size_t min_items;
     static_text description;
     static_text value_name;
     binding_range bindings;
@@ -155,6 +156,7 @@ private:
         std::optional<repeat_policy> on_repeat;
         std::optional<bool> negative_names;
         std::optional<static_text> delimiter;
+        std::optional<std::size_t> min_items;
     };
 
     // Reject known factories used without their required arguments and repeated singleton markers.
@@ -267,6 +269,11 @@ private:
             case annotation_kind::delimiter:
                 result.delimiter = value.text;
                 break;
+            case annotation_kind::min_items:
+                if (!value.enabled)
+                    reject("clap: min_items requires a nonnegative size", member);
+                result.min_items = value.minimum;
+                break;
             default:
                 reject("clap: annotation is not applicable to a field", member);
             }
@@ -326,6 +333,8 @@ private:
             reject("clap: negative names override requires a Boolean flag", member);
         if (declaration.delimiter && (receiver.shape != receiver_shape::collection || declaration.remainder))
             reject("clap: delimiter requires an ordinary vector", member);
+        if (declaration.min_items && (kind != field_kind::positional || receiver.shape != receiver_shape::collection))
+            reject("clap: min_items requires an ordinary positional vector", member);
         const bool consumes =
             kind == field_kind::positional || kind == field_kind::selector || kind == field_kind::remainder ||
             std::ranges::any_of(bindings, [](const auto &binding) { return binding.action == binding_action::value; });
@@ -428,6 +437,7 @@ private:
                 .delimiter = receiver.shape == receiver_shape::collection && kind != field_kind::remainder
                                  ? declaration.delimiter.value_or(options.delimiter.value)
                                  : static_text{},
+                .min_items = declaration.min_items.value_or(0),
                 .description = declaration.description,
                 .value_name = label,
                 .bindings = {.first = first, .count = bindings.size() - first},

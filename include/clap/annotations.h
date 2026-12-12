@@ -8,6 +8,7 @@
 #include <meta>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 
 namespace clap {
 
@@ -47,6 +48,7 @@ enum class annotation_kind {
     on_repeat,
     negative_names,
     delimiter,
+    min_items,
     size,
 };
 
@@ -69,6 +71,7 @@ struct annotation {
     std::meta::info constant{};
     repeat_policy repetition = repeat_policy::last_wins;
     bool enabled = false;
+    std::size_t minimum = 0;
 };
 
 // Reflect typed action constants, promoting text while preserving full string-literal lengths.
@@ -163,6 +166,15 @@ struct negative_factory {
 struct delimiter_factory {
     consteval annotation operator()(delimiter_text value) const {
         return {.kind = annotation_kind::delimiter, .text = value.value};
+    }
+};
+
+struct min_items_factory {
+    template <std::integral T>
+    consteval annotation operator()(T value) const {
+        return {.kind = annotation_kind::min_items,
+                .enabled = std::in_range<std::size_t>(+value),
+                .minimum = static_cast<std::size_t>(value)};
     }
 };
 
@@ -449,6 +461,33 @@ inline constexpr detail::negative_factory negative_names{};
  * The delimiter argument is required.
  */
 inline constexpr detail::delimiter_factory delimiter{};
+
+/**
+ * Require a minimum number of supplied elements in an ordinary positional vector.
+ *
+ * Use `[[=clap::min_items(n)]]` once on a positional `std::vector<T>` field.
+ * The argument must be a nonnegative integer representable by `std::size_t`.
+ * Omission and `min_items(0)` permit zero supplied elements.
+ *
+ * @par Behavior
+ * Count supplied elements after delimiter splitting, including empty pieces accepted by the scanner.
+ * Initializer elements do not count; replacement follows @ref clap::parse.
+ * Positional operands supply the vector's minimum before any following required single positions.
+ * A split token belongs wholly to the vector, even when it exceeds the minimum.
+ * With minimum one on `sources` followed by `destination`, no operands reports too few source items;
+ * one operand reports missing destination. With minimum two, `a,b out` supplies both sources and destination.
+ * Normal completion reports an unmet minimum as @ref clap::parse_errc::missing_required_argument,
+ * identifying the field and minimum, without a token index or scanner cause.
+ *
+ * @par Placement
+ * Existing positional layout rules remain in effect.
+ * Optional/defaulted single positions before a trailing vector remain valid and receive operands first.
+ * When required single positions follow the vector, all single positions before and after it must be required.
+ *
+ * @warning Invalid on named vectors, scalar or optional fields, selectors, counters, and remainders.
+ * The integer argument is required.
+ */
+inline constexpr detail::min_items_factory min_items{};
 
 } // namespace clap
 

@@ -93,7 +93,9 @@ namespace clap {
  *   Without a member initializer, its absent value is `std::nullopt`.
  *   An initializer is preserved when the field is absent.
  *   Supplied input assigns a `T`.
- * - `std::vector<T>` permits zero or more values.
+ * - `std::vector<T>` permits zero or more values by default.
+ *   @ref clap::min_items requires a minimum number of supplied elements for an ordinary positional vector.
+ *   Initializer elements do not satisfy that minimum.
  *   Without a member initializer, its absent value is empty.
  *   An initializer is preserved until the first supplied element replaces its contents.
  *   Later elements append in input order.
@@ -163,7 +165,9 @@ namespace clap {
  *   Optional positions receive tokens before a trailing vector.
  *   Defaults do not cause positions to be skipped.
  *   Conversion failure never retries a token against another field.
- * - A vector's required suffix receives the final positional tokens, one per field in declaration order.
+ * - A positional vector receives enough whole tokens to satisfy @ref clap::min_items before its required suffix.
+ *   The minimum counts supplied elements after delimiter splitting; a token is never divided between fields.
+ *   The required suffix receives the final remaining positional tokens, one per field in declaration order.
  *   If too few tokens are available, the first suffix fields receive them and later fields remain missing.
  *   A token containing the vector's enabled delimiter, and all preceding tokens in the vector/suffix region,
  *   belong to the vector. Only tokens after the last such token can supply the suffix.
@@ -218,7 +222,7 @@ namespace clap {
  * - Help text is generated at compile time without evaluating member initializers.
  *   Calling this function still performs the initialization described above.
  * - The static layout contains Usage, Arguments, Options, and Commands sections as applicable.
- *   It includes aliases, positional order, requiredness, value placeholders, repeatability,
+ *   It includes aliases, positional order, requiredness, vector minima, value placeholders, repeatability,
  *   enum choices, subcommands, and descriptions.
  * - The layout does not adapt to terminal width.
  *   No layout customization is currently implemented.
@@ -227,7 +231,7 @@ namespace clap {
  * - Parsing stops at the first input error without returning partial arguments.
  *   Within an occurrence, syntax and value availability precede repetition checks.
  *   Repetition checks precede conversion.
- * - Normal completion checks missing required fields in declaration order.
+ * - Normal completion checks missing required fields and unmet vector minima in declaration order.
  *   A selected child is checked before its parent.
  *   Terminal requests bypass these checks.
  * - Failure categories are defined by @ref clap::parse_errc.

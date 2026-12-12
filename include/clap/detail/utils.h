@@ -1,7 +1,10 @@
 #ifndef CLAP_DETAIL_UTILS_H
 #define CLAP_DETAIL_UTILS_H
 
+#include <array>
+#include <charconv>
 #include <cstddef>
+#include <limits>
 #include <meta>
 #include <span>
 #include <string>
@@ -43,6 +46,12 @@ struct static_range {
 
 // Raise a compile-time schema-validation error associated with the offending declaration.
 consteval void reject(std::string_view message, std::meta::info where) { throw std::meta::exception(message, where); }
+
+consteval std::string to_decimal(std::size_t value) {
+    std::array<char, std::numeric_limits<std::size_t>::digits10 + 1> buffer{};
+    const auto result = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
+    return std::string(buffer.data(), result.ptr);
+}
 
 } // namespace clap::detail
 

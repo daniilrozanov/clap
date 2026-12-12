@@ -4,6 +4,7 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <limits>
 #include <new>
 
 namespace {
@@ -103,6 +104,23 @@ TEST_CASE("parser error construction survives allocation failure", "[parse][noex
             CHECK(result.error().argument_index == 2);
         });
     }
+}
+
+TEST_CASE("minimum item diagnostics require no allocation", "[parse][noexcept][allocation][min_items]") {
+    struct Minimum {
+        [[= clap::min_items(std::numeric_limits<std::size_t>::max())]] std::vector<int> values;
+    };
+    const auto result = [] {
+        allocation_block block;
+        return clap::parse<Minimum>(0, nullptr);
+    }();
+    REQUIRE_FALSE(result);
+    CHECK(result.error().code == clap::parse_errc::missing_required_argument);
+    CHECK(result.error().reason ==
+          "Expected at least " + std::to_string(std::numeric_limits<std::size_t>::max()) + " items");
+    CHECK(result.error().context == "values");
+    CHECK_FALSE(result.error().argument_index);
+    CHECK_FALSE(result.error().cause);
 }
 
 TEST_CASE("terminal requests and nested scalar results survive allocation failure", "[parse][noexcept][allocation]") {

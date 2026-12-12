@@ -244,9 +244,11 @@ These are outside the initial feature set, not authorization to implement them.
   scalar types. Named fields do not affect positional order.
 - Reject optional/defaulted singles on either side in this suffix layout,
   a second positional vector, and trailing selectors or remainders. Preserve
-  existing optional-prefix layouts when the vector is last. Vectors still permit
-  zero supplied elements; required nonempty collections are not part of this feature.
-- Final positional tokens fill suffix fields in declaration order, one per field.
+  existing optional-prefix layouts when the vector is last, including with a
+  positive `min_items` minimum. Vectors permit zero supplied elements unless
+  constrained by `min_items`.
+- After the vector's minimum is met, final positional tokens fill suffix fields
+  in declaration order, one per field.
   Short input fills the first suffix fields and leaves later fields missing,
   not right-aligned.
 - A token containing the vector's enabled, nonempty effective delimiter belongs
@@ -258,6 +260,31 @@ These are outside the initial feature set, not authorization to implement them.
   prefixes and named option values retain their own receivers.
 - An option error or terminal request may take precedence over an invalid
   positional value earlier in the input.
+
+## Agreed positional minimum contract
+
+- `[[=clap::min_items(n)]]` applies only to ordinary positional vectors, at most
+  once per field. Its required argument is a nonnegative integral value
+  representable by `std::size_t`. Named fields, scalars, optionals, selectors,
+  counters, and remainders are inapplicable.
+- Omission and `min_items(0)` preserve existing behavior. Count supplied vector
+  elements, including accepted empty pieces, rather than tokens or initializer
+  elements; preserve initializer retention/replacement.
+- Operands supply the vector's minimum before its required suffix. Keep all
+  pieces of each token in the vector, even when they exceed the minimum.
+  Existing delimiter rules, field overrides, and disabled splitting apply.
+  With minimum two, `a,b out` supplies two source elements and destination `out`.
+- For `min_items(1)` sources followed by required destination, no operands report
+  too few source items; one operand supplies the source and reports missing
+  destination. Minimum failures use `parse_errc::missing_required_argument`,
+  vector context, and static `reason` text `Expected at least N item(s)` with the
+  declared minimum substituted. `argument_index` and `cause` are `nullopt`.
+  Existing requirement-check order, conversion-error precedence, and terminal
+  request behavior remain.
+- Optional/defaulted prefixes before a trailing vector remain valid with a
+  positive minimum and consume operands first. With one such prefix and
+  `min_items(1)`, one operand fills the prefix and reports too few vector items;
+  two operands satisfy both fields. Existing suffix-layout restrictions remain.
 
 ## Deferred extensions
 

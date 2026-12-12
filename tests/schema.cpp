@@ -94,6 +94,10 @@ struct IgnoredMembers {
     int value;
 };
 
+struct MinimumStatic {
+    [[= clap::min_items(1)]] static constexpr int value = 0;
+};
+
 } // namespace
 
 TEST_CASE("aliases retain individual actions and optional element types", "[schema][metadata]") {
@@ -266,6 +270,151 @@ TEST_CASE("schema resolves vector delimiters from settings and annotations", "[s
     }();
     for (const bool check : checks)
         CHECK(check);
+}
+
+TEST_CASE("min_items applies only to ordinary positional vectors", "[schema][min_items]") {
+    struct Scalar {
+        [[= clap::min_items(1)]] int value;
+    };
+    struct Optional {
+        [[= clap::min_items(1)]] std::optional<int> value;
+    };
+    struct Named {
+        [[ = clap::long_arg, = clap::min_items(1) ]] std::vector<int> value;
+    };
+    struct NamedZero {
+        [[ = clap::short_arg('v'), = clap::min_items(0) ]] std::vector<int> value;
+    };
+    struct Counter {
+        [[ = clap::long_arg, = clap::count, = clap::min_items(1) ]] int value;
+    };
+    struct Flag {
+        [[ = clap::long_arg, = clap::min_items(1) ]] bool value;
+    };
+    struct Raw {
+        [[ = clap::remainder, = clap::min_items(1) ]] std::vector<int> value;
+    };
+    struct Child {};
+    struct Selector {
+        [[ = clap::subcommand, = clap::min_items(1) ]] std::variant<Child> value;
+    };
+    struct[[= clap::min_items(1)]] Command {};
+    enum class Choice : std::uint8_t {
+        value[[= clap::min_items(1)]]
+    };
+    struct Enumeration {
+        Choice value;
+    };
+    struct Method {
+        [[= clap::min_items(1)]] void method() {}
+    };
+    CHECK_FALSE(schema_accepts<Scalar>());
+    CHECK_FALSE(schema_accepts<Optional>());
+    CHECK_FALSE(schema_accepts<Named>());
+    CHECK_FALSE(schema_accepts<NamedZero>());
+    CHECK_FALSE(schema_accepts<Counter>());
+    CHECK_FALSE(schema_accepts<Flag>());
+    CHECK_FALSE(schema_accepts<Raw>());
+    CHECK_FALSE(schema_accepts<Selector>());
+    CHECK_FALSE(schema_accepts<Command>());
+    CHECK_FALSE(schema_accepts<Enumeration>());
+    CHECK_FALSE(schema_accepts<Method>());
+    CHECK_FALSE(schema_accepts<MinimumStatic>());
+}
+
+TEST_CASE("min_items requires one explicit nonnegative size", "[schema][min_items]") {
+    struct Duplicate {
+        [[ = clap::min_items(0), = clap::min_items(1) ]] std::vector<int> value;
+    };
+    struct Bare {
+        [[= clap::min_items]] std::vector<int> value;
+    };
+    struct Negative {
+        [[= clap::min_items(-1)]] std::vector<int> value;
+    };
+    struct Maximum {
+        [[= clap::min_items(std::numeric_limits<std::size_t>::max())]] std::vector<int> value;
+    };
+    CHECK_FALSE(schema_accepts<Duplicate>());
+    CHECK_FALSE(schema_accepts<Bare>());
+    CHECK_FALSE(schema_accepts<Negative>());
+    CHECK(schema_accepts<Maximum>());
+}
+
+TEST_CASE("minimum metadata preserves positional vector layouts", "[schema][metadata][min_items]") {
+    struct Omitted {
+        std::vector<int> values;
+        int tail;
+    };
+    struct Zero {
+        [[= clap::min_items(0)]] std::vector<int> values;
+        int tail;
+    };
+    struct Minimum {
+        [[ = clap::min_items(2), = clap::delimiter("::") ]] std::vector<int> values;
+        int tail;
+    };
+    struct Prefix {
+        std::optional<int> first;
+        int second = 1;
+        [[= clap::min_items(1)]] std::vector<bool> values;
+    };
+    constexpr auto checks = [] consteval {
+        const clap::detail::schema omitted{^^Omitted};
+        const clap::detail::schema zero{^^Zero};
+        const clap::detail::schema minimum{^^Minimum};
+        const clap::detail::schema prefix{^^Prefix};
+        return std::array{
+            omitted.fields()[0].min_items == 0,
+            zero.fields()[0].min_items == 0,
+            minimum.fields()[0].min_items == 2,
+            minimum.fields()[0].kind == clap::detail::field_kind::positional,
+            minimum.fields()[0].shape == clap::detail::receiver_shape::collection,
+            minimum.fields()[0].delimiter.view() == "::",
+            minimum.fields()[1].required && minimum.suffix_size() == 1,
+            prefix.fields()[2].min_items == 1 && prefix.suffix_size() == 0,
+        };
+    }();
+    for (const bool check : checks)
+        CHECK(check);
+    struct OptionalSuffix {
+        [[= clap::min_items(1)]] std::vector<int> values;
+        std::optional<int> tail;
+    };
+    struct DefaultSuffix {
+        [[= clap::min_items(1)]] std::vector<int> values;
+        int tail = 0;
+    };
+    struct OptionalPrefix {
+        std::optional<int> prefix;
+        [[= clap::min_items(1)]] std::vector<int> values;
+        int tail;
+    };
+    struct DefaultPrefix {
+        int prefix = 0;
+        [[= clap::min_items(1)]] std::vector<int> values;
+        int tail;
+    };
+    struct SecondVector {
+        [[= clap::min_items(1)]] std::vector<int> values;
+        std::vector<int> tail;
+    };
+    struct Child {};
+    struct Selector {
+        [[= clap::min_items(1)]] std::vector<int> values;
+        [[= clap::subcommand]] std::variant<Child> tail;
+    };
+    struct Raw {
+        [[= clap::min_items(1)]] std::vector<int> values;
+        [[= clap::remainder]] std::vector<int> tail;
+    };
+    CHECK_FALSE(schema_accepts<OptionalSuffix>());
+    CHECK_FALSE(schema_accepts<DefaultSuffix>());
+    CHECK_FALSE(schema_accepts<OptionalPrefix>());
+    CHECK_FALSE(schema_accepts<DefaultPrefix>());
+    CHECK_FALSE(schema_accepts<SecondVector>());
+    CHECK_FALSE(schema_accepts<Selector>());
+    CHECK_FALSE(schema_accepts<Raw>());
 }
 
 TEST_CASE("all singleton annotations reject repetition on their valid targets", "[schema]") {

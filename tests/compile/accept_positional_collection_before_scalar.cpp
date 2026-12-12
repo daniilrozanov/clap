@@ -58,3 +58,17 @@ struct root {
 };
 
 auto probe_nested_commands(int argc, const char *const *argv) { return clap::parse<root>(argc, argv); }
+
+struct minimum_suffix {
+    [[= clap::min_items(2)]] std::vector<std::string> sources;
+    std::string destination;
+};
+
+struct minimum_prefix {
+    std::optional<int> first;
+    int second = 0;
+    [[= clap::min_items(1)]] std::vector<bool> values;
+};
+
+auto probe_minimum_suffix(int argc, const char *const *argv) { return clap::parse<minimum_suffix>(argc, argv); }
+auto probe_minimum_prefix(int argc, const char *const *argv) { return clap::parse<minimum_prefix>(argc, argv); }

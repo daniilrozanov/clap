@@ -611,8 +611,8 @@ scalar types. Named fields may be interleaved in the declaration without
 affecting positional order. Optional/defaulted singles on either side are
 invalid in this layout, as are a second positional vector or a trailing selector
 or remainder. A vector at the end still allows its existing optional prefixes.
-The vector permits zero supplied elements and retains its initializer until a
-vector element is supplied.
+By default, the vector permits zero supplied elements and retains its initializer
+until a vector element is supplied.
 
 The final positional tokens fill suffix fields left to right, one token per
 field. Short input is not right-aligned: with `values... first second`, input
@@ -629,6 +629,12 @@ or named option values; existing empty-piece, whitespace, and quoting rules rema
 
 In this layout, an option error or help/version request may take precedence
 over an invalid positional value earlier in the input.
+
+Use `[[=clap::min_items(n)]]` on an ordinary positional vector to require at least
+`n` supplied elements (zero by default). With `min_items(1)` on `sources`, no
+operands diagnoses missing sources and one operand diagnoses missing destination.
+Delimiter-split elements count individually, so `min_items(2)` accepts `a,b out`;
+initializer elements do not count.
 
 ### Commands, aliases, and local option scopes
 
