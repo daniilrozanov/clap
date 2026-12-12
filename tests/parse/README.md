@@ -5,7 +5,7 @@
 - `long_arg/` — long-option names, lookup, value consumption, and flags.
 - `named_arg/` — named receivers, collections, constants, counters, and field policies.
 - `noexcept/` — exception specifications, allocation failures, and exception propagation.
-- `positional/` — fixed, optional, and collection positional receivers.
+- `positional/` — fixed, optional, and collection positional receivers, including required suffix allocation and delimiter-driven vector routing.
 - `routing/` — option/positional interleaving, negative-number recognition, separators, and raw remainder capture.
 - `short_arg/` — short-option names, values, aliases, and grouped spellings.
 - `api_contract.cpp` — parse entry-point types and executable-token handling.

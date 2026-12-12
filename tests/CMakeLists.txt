@@ -49,9 +49,28 @@ clap_add_test(parse_mixed_values parse/routing/mixed_values.cpp)
 clap_add_test(parse_presence_named parse/named_arg/presence.cpp)
 clap_add_test(parse_positional_optional parse/positional/optional.cpp)
 clap_add_test(parse_positional_collection parse/positional/collection.cpp)
-clap_add_test(compile_positional_collection_before_scalar compile/fail_positional_collection_before_scalar.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
+clap_add_test(compile_positional_collection_before_scalar compile/accept_positional_collection_before_scalar.cpp COMPILE_ONLY)
 clap_add_test(compile_positional_multiple_collections compile/fail_positional_multiple_collections.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
+clap_add_test(compile_positional_collection_before_optional compile/fail_positional_collection_before_optional.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
+clap_add_test(compile_positional_collection_suffix_optional compile/fail_positional_collection_suffix_optional.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
+clap_add_test(compile_positional_collection_before_default compile/fail_positional_collection_before_default.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
+clap_add_test(compile_positional_collection_suffix_optional_prefix compile/fail_positional_collection_suffix_optional_prefix.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: required positional argument after optional")
+clap_add_test(compile_positional_collection_suffix_default_prefix compile/fail_positional_collection_suffix_default_prefix.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: required positional argument after optional")
+clap_add_test(compile_positional_collection_suffix_second_collection compile/fail_positional_collection_suffix_second_collection.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
+clap_add_test(compile_positional_collection_suffix_selector compile/fail_positional_collection_suffix_selector.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
+clap_add_test(compile_positional_collection_suffix_remainder compile/fail_positional_collection_suffix_remainder.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
+clap_add_test(compile_positional_selector_before_collection compile/fail_positional_selector_before_collection.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
+clap_add_test(compile_positional_remainder_before_scalar compile/fail_positional_remainder_before_scalar.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
 clap_add_test(parse_collections_named parse/named_arg/collections.cpp)
 clap_add_test(compile_delimiter compile/fail_delimiter.cpp COMPILE_ONLY

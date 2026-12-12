@@ -106,6 +106,40 @@ TEST_CASE("structured diagnostics preserve exact positional and command messages
     diagnostic<Empty>({"app", "--help=value"}, clap::parse_errc::unexpected_value, 1, "Unexpected value: --help=value");
 }
 
+TEST_CASE("pending positionals retain their original diagnostic when committed", "[parse][errors][collection]") {
+    struct Octets {
+        std::vector<custom_scan::octet> values;
+        [[= clap::long_arg]] int port;
+        custom_scan::octet last;
+    };
+    diagnostic<Octets>({"app", "300", "--port", "bad"}, clap::parse_errc::invalid_value, 3, "Invalid value: port");
+    diagnostic<Octets>({"app", "300", "--port", "1", "2", "--help"}, clap::parse_errc::invalid_value, 1,
+                       "IP octet is greater than 255: values");
+    diagnostic<Octets>({"app", "1,300", "--help"}, clap::parse_errc::invalid_value, 1,
+                       "IP octet is greater than 255: values");
+    diagnostic<Octets>({"app", "300"}, clap::parse_errc::invalid_value, 1, "IP octet is greater than 255: last");
+    diagnostic<Octets>({"app", "1", "300", "--port", "80", "2"}, clap::parse_errc::invalid_value, 2,
+                       "IP octet is greater than 255: values");
+    diagnostic<Octets>({"app", "1", "--port", "80", "2", "300"}, clap::parse_errc::invalid_value, 5,
+                       "IP octet is greater than 255: last");
+    diagnostic<Octets>({"app", "1", "--port", "80", "2,3,300", "4"}, clap::parse_errc::invalid_value, 4,
+                       "IP octet is greater than 255: values");
+}
+
+TEST_CASE("later suffix errors identify the receiving field and original token", "[parse][errors][collection]") {
+    struct octets {
+        std::vector<custom_scan::octet> values;
+        custom_scan::octet first;
+        [[= clap::long_arg]] int port;
+        custom_scan::octet second;
+        custom_scan::octet last;
+    };
+    diagnostic<octets>({"app", "10", "1", "--port", "80", "300", "3"}, clap::parse_errc::invalid_value, 5,
+                       "IP octet is greater than 255: second");
+    diagnostic<octets>({"app", "10", "1", "2", "--port", "80", "300"}, clap::parse_errc::invalid_value, 6,
+                       "IP octet is greater than 255: last");
+}
+
 TEST_CASE("split elements use custom scanners and preserve the first failure", "[parse][errors][delimiter]") {
     struct AddressList {
         [[ = clap::long_arg, = clap::short_arg('v') ]] std::vector<custom_scan::octet> values;

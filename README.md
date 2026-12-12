@@ -8,8 +8,8 @@ API and no runtime dependencies. Development and builds use Nix; see
 > `parse` supports built-in conversion (including enums),
 > optional values, collections, constant actions,
 > counters, repetition policies, nested commands, separators and raw capture.
-> Help is generated at compile time using canonical command paths; help/version
-> requests and errors are processed in input order with original token indices.
+> Help is generated at compile time using canonical command paths. Input errors
+> retain original token indices.
 > User-defined values use explicit `scanner<T>` specializations; validators remain
 > deferred. Unsigned integers accept leading `+`.
 > Floating-point range handling
@@ -32,6 +32,7 @@ in `<clap/detail/schema.h>`.
   `clap::scanner<T>` for a custom value type.
 - Use required/defaulted single values, `optional<T>`, and `vector<T>`.
 - Split ordinary collection tokens with a configurable delimiter (comma by default).
+- Follow an ordinary positional vector with required single positional values.
 - Assign constants through zero-value names, including positive/negative Boolean
   flags and enum selectors. Counters combine increments and constant assignments.
 - Intermix ordinary positions and options, group short options, select nested
@@ -53,7 +54,9 @@ The initial API deliberately excludes:
 - Named `vector<bool>`, constants appended to collections, and optional,
   positional, nonintegral, Boolean, or character counters.
 - Required positions after optional positions, multiple ordinary positional
-  collections, and a required tail after a variadic position.
+  collections, and optional/defaulted singles after an ordinary positional vector.
+- Optional single prefixes when a positional vector has a required suffix,
+  or additional positions after a subcommand selector or raw remainder.
 - Optional textual values for flags, multi-token named occurrences, and separate
   raw forwarding triggered by `--`.
 - Automatic cross-field dependencies or mutual-exclusion checks.
@@ -568,7 +571,8 @@ struct Args {
 `app file batch` fails conversion of `retries`. The parser does not skip that
 position to try `label`. To set positions independently, expose them as names.
 Required singles precede optional singles; one ordinary variadic collection
-may appear last. A `sources... destination` layout is not supported.
+may appear last. Alternatively, a vector may have a required single suffix as
+described below.
 
 Optional positions can also have defaults:
 
@@ -581,6 +585,50 @@ struct Args {
 
 `app` returns `nullopt` and `"default"`; `app 5` returns 5 and `"default"`;
 `app 5 name` returns 5 and `"name"`. There is no syntax to skip `first` alone.
+
+### Positional collections with a required suffix
+
+```cpp
+struct Args {
+    std::vector<std::string> sources;
+    std::string destination;
+};
+```
+
+| Invocation | `sources` | `destination` / outcome |
+| --- | --- | --- |
+| `app a b out` | `{"a","b"}` | `"out"` |
+| `app out` | `{}` | `"out"` |
+| `app` | `{}` | missing destination |
+| `app a,b out` | `{"a","b"}` | `"out"` |
+| `app a,b` | `{"a","b"}` | missing destination |
+| `app a b,c out` | `{"a","b","c"}` | `"out"` |
+| `app a b,c` | `{"a","b","c"}` | missing destination |
+
+The layout is `required singles... -> ordinary vector -> required singles...`.
+The prefix may be empty; the suffix may contain several different supported
+scalar types. Named fields may be interleaved in the declaration without
+affecting positional order. Optional/defaulted singles on either side are
+invalid in this layout, as are a second positional vector or a trailing selector
+or remainder. A vector at the end still allows its existing optional prefixes.
+The vector permits zero supplied elements and retains its initializer until a
+vector element is supplied.
+
+The final positional tokens fill suffix fields left to right, one token per
+field. Short input is not right-aligned: with `values... first second`, input
+`a b c d` gives values `{"a","b"}`, first `"c"`, second `"d"`; input `a`
+fills first and reports missing second.
+
+A token containing the vector's enabled, nonempty effective delimiter belongs
+entirely to the vector, along with preceding tokens in the vector/suffix region.
+Only tokens after the last delimiter-bearing token can fill suffix fields.
+Field overrides and exact multi-character delimiters apply.
+With splitting disabled, inactive delimiter text has no special routing role.
+This rule applies only within the vector/suffix region, not to required prefixes
+or named option values; existing empty-piece, whitespace, and quoting rules remain.
+
+In this layout, an option error or help/version request may take precedence
+over an invalid positional value earlier in the input.
 
 ### Commands, aliases, and local option scopes
 
@@ -826,7 +874,7 @@ Runtime width changes and automatic display of computed defaults are not part
 of the initial help API.
 
 A help/version request is recognized in normal parse order, not by a prescan.
-Earlier errors remain errors; help/version options ignore later tokens, while
+Earlier encountered errors remain errors; help/version options ignore later tokens, while
 the help subcommand consumes its optional command path as described above. A preceding option
 requiring a value, an ordinary `--`, or active raw capture prevents interpreting
 that token as help/version.

@@ -91,6 +91,7 @@ struct schema_storage {
     named_description metadata;
     static_range<field_record> fields;
     static_range<std::size_t> positions;
+    std::size_t suffix_size;
     static_range<binding_record> bindings;
     static_range<command_record> commands;
     bool help_command;
@@ -128,6 +129,7 @@ public:
     }
     consteval static_text version_text() const { return storage.version_text; }
     consteval std::size_t position(std::size_t index) const { return storage.positions.view()[index]; }
+    consteval std::size_t suffix_size() const { return storage.suffix_size; }
 
     // Public const storage keeps schemas structural for static promotion of child commands.
     // Construction is the only writer; consumers receive spans of const records.
@@ -432,15 +434,19 @@ private:
                 .choices = choices};
     }
 
-    static consteval void validate_layout(std::span<const field_record> fields) {
-        bool tail = false;
+    static consteval std::size_t validate_layout(std::span<const field_record> fields) {
+        std::optional<field_kind> tail;
+        std::size_t suffix_size = 0;
         bool optional = false;
         bool positional = false;
         for (const auto &field : fields) {
             if (field.named())
                 continue;
-            if (tail)
-                reject("clap: positional argument after a tail or selector", field.member);
+            if (tail) {
+                if (*tail != field_kind::positional || field.kind != field_kind::positional || !field.required)
+                    reject("clap: positional argument after a tail or selector", field.member);
+                ++suffix_size;
+            }
             if (optional && field.required)
                 reject("clap: required positional argument after optional", field.member);
             if (field.kind == field_kind::selector && optional)
@@ -449,10 +455,13 @@ private:
                 std::ranges::any_of(fields, [](const auto &candidate) { return candidate.named(); }))
                 reject("clap: named fields are unreachable after immediate remainder", field.member);
             // Built-ins may be unreachable too; unlike user fields this is allowed.
-            tail = field.multiple() || field.kind == field_kind::selector;
-            optional = optional || !field.required;
+            if (field.multiple() || field.kind == field_kind::selector)
+                tail = field.kind;
+            else if (!field.required)
+                optional = true;
             positional = true;
         }
+        return suffix_size;
     }
 
     static consteval void validate_bindings(std::span<const binding_record> bindings, std::meta::info where) {
@@ -527,7 +536,7 @@ private:
                 }
             }
         }
-        validate_layout(fields);
+        const auto suffix_size = validate_layout(fields);
         const bool help_command = options.help && !commands.empty();
         validate_command_names(commands, help_command, type);
         const auto help = append_builtin(options.help_names, options.help, binding_action::help, bindings);
@@ -544,6 +553,7 @@ private:
                 .metadata = metadata,
                 .fields = static_range<field_record>{fields},
                 .positions = static_range<std::size_t>{positions},
+                .suffix_size = suffix_size,
                 .bindings = static_range<binding_record>{bindings},
                 .commands = static_range<command_record>{commands},
                 .help_command = help_command,

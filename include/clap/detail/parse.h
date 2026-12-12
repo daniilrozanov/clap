@@ -136,14 +136,51 @@ using parse_result = std::expected<std::variant<Args, help_request, version_requ
 
 namespace detail {
 
+// Internal completion is separate from the Args storage, ready for terminal scope outcomes.
+using scope_result = std::expected<std::variant<std::monostate, help_request, version_request>, parse_error>;
+
+/// Retain only the last K whole candidates since the last delimiter-bearing vector token.
+template <std::size_t K>
+class positional_buffer {
+public:
+    bool empty() const { return count == 0; }
+
+    token_ref pop() {
+        const auto token = tokens[first];
+        first = (first + 1) % K;
+        --count;
+        return token;
+    }
+
+    scope_result route(token_ref token, std::string_view delimiter, auto commit) {
+        const bool forced = !delimiter.empty() && token.text.contains(delimiter);
+        while (count == K || (forced && !empty()))
+            if (auto result = commit(pop()); !result)
+                return result;
+        if (forced)
+            return commit(token);
+        tokens[(first + count) % K] = token;
+        ++count;
+        return {};
+    }
+
+private:
+    std::array<token_ref, K> tokens;
+
+    std::size_t first = 0;
+
+    std::size_t count = 0;
+};
+
+template <>
+struct positional_buffer<0> {};
+
 template <schema Schema>
 struct scope_state {
     std::array<bool, Schema.fields().size()> seen{};
     std::size_t position = 0;
+    [[no_unique_address]] positional_buffer<Schema.suffix_size()> pending;
 };
-
-// Internal completion is separate from the Args storage, ready for terminal scope outcomes.
-using scope_result = std::expected<std::variant<std::monostate, help_request, version_request>, parse_error>;
 
 inline std::unexpected<parse_error> input_error(parse_errc code, std::string_view reason, std::string_view context,
                                                 std::optional<std::size_t> index) noexcept {
@@ -382,11 +419,16 @@ scope_result parse_positional(Args &args, token_cursor &cursor, scope_state<Sche
             constexpr auto position = Schema.position(index);
             if (state.position == position) {
                 constexpr auto context = std::meta::identifier_of(field.member);
-                auto result = assign_text<field>(args, token, context, state.seen[index]);
-                if constexpr (!field.multiple())
-                    if (result)
+                if constexpr (field.multiple() && Schema.suffix_size() != 0) {
+                    constexpr auto delimiter = field.delimiter.view();
+                    return state.pending.route(token, delimiter, [&](token_ref value) {
+                        return assign_text<field>(args, value, context, state.seen[index]);
+                    });
+                } else {
+                    if constexpr (!field.multiple())
                         ++state.position;
-                return result;
+                    return assign_text<field>(args, token, context, state.seen[index]);
+                }
             }
         } else if constexpr (field.kind == field_kind::selector) {
             constexpr auto position = Schema.position(index);
@@ -456,6 +498,15 @@ scope_result parse_scope(Args &args, token_cursor &cursor) {
         }();
         if (!result || !std::holds_alternative<std::monostate>(*result))
             return result;
+    }
+    if constexpr (Schema.suffix_size() != 0) {
+        if (!state.pending.empty()) {
+            ++state.position; // Leave the vector and use ordinary scalar dispatch for the suffix.
+            do {
+                if (auto result = parse_positional<Schema, Path>(args, cursor, state, state.pending.pop()); !result)
+                    return result;
+            } while (!state.pending.empty());
+        }
     }
     return finish_scope(state);
 }

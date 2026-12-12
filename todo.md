@@ -237,6 +237,28 @@ These are outside the initial feature set, not authorization to implement them.
 - Scan each piece separately and stop at the first error, retaining the original
   token index and existing field/alias context.
 
+## Agreed positional vector suffix contract
+
+- Permit `required singles... -> ordinary vector -> required singles...`,
+  including an empty prefix and multiple suffix fields of different supported
+  scalar types. Named fields do not affect positional order.
+- Reject optional/defaulted singles on either side in this suffix layout,
+  a second positional vector, and trailing selectors or remainders. Preserve
+  existing optional-prefix layouts when the vector is last. Vectors still permit
+  zero supplied elements; required nonempty collections are not part of this feature.
+- Final positional tokens fill suffix fields in declaration order, one per field.
+  Short input fills the first suffix fields and leaves later fields missing,
+  not right-aligned.
+- A token containing the vector's enabled, nonempty effective delimiter belongs
+  wholly to the vector, along with preceding tokens in the vector/suffix region.
+  Only tokens after the last such token can supply the suffix. Thus `a,b` supplies sources `a,b`
+  and leaves destination missing in `sources... destination`. Field overrides,
+  exact multi-character delimiters, and existing splitting semantics apply.
+  Disabled splitting gives delimiter text no special routing role. Required
+  prefixes and named option values retain their own receivers.
+- An option error or terminal request may take precedence over an invalid
+  positional value earlier in the input.
+
 ## Deferred extensions
 
 These are outside the initial feature set, not authorization to implement them.

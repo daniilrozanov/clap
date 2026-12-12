@@ -36,6 +36,51 @@ TEST_CASE("positional vector delimiter overrides preserve scalar routing", "[par
     parse_test::success(Disabled{{"a,b", "c,d"}}, {"app", "a,b", "c,d"});
 }
 
+TEST_CASE("a vector reserves the last eligible token for the destination", "[parse][collection][delimiter]") {
+    struct Copy {
+        std::vector<std::string> sources;
+        std::string destination;
+        bool operator==(const Copy &) const = default;
+    };
+    parse_test::success(Copy{{"a", "b"}, "out"}, {"app", "a", "b", "out"});
+    parse_test::success(Copy{{}, "out"}, {"app", "out"});
+    parse_test::error<Copy>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "destination");
+    parse_test::success(Copy{{"a", "b"}, "out"}, {"app", "a,b", "out"});
+    parse_test::error<Copy>({"app", "a,b"}, clap::parse_errc::missing_required_argument, std::nullopt, "destination");
+    parse_test::success(Copy{{"a", "b", "c"}, "out"}, {"app", "a", "b,c", "out"});
+    parse_test::error<Copy>({"app", "a", "b,c"}, clap::parse_errc::missing_required_argument, std::nullopt,
+                            "destination");
+    parse_test::success<Copy, clap::settings{.delimiter = clap::no_delim}>(Copy{{}, "a,b"}, {"app", "a,b"});
+    parse_test::error<Copy, clap::settings{.delimiter = "::"}>(
+        {"app", "a::b"}, clap::parse_errc::missing_required_argument, std::nullopt, "destination");
+}
+
+TEST_CASE("required suffixes fill left to right within the selected command", "[parse][collection][command]") {
+    struct Move {
+        std::string prefix;
+        [[= clap::delimiter("::")]] std::vector<std::string> values = {"default"};
+        [[= clap::long_arg]] std::string label = "";
+        int first;
+        std::string second;
+        bool operator==(const Move &) const = default;
+    };
+    struct Root {
+        [[= clap::subcommand]] std::variant<Move> command;
+        bool operator==(const Root &) const = default;
+    };
+    parse_test::success(Root{Move{"p", {"default"}, "", 1, "a:b"}}, {"app", "move", "p", "1", "a:b"});
+    parse_test::success(Root{Move{"p::q", {"a", "b"}, "x::y", -3, "--help"}},
+                        {"app", "move", "p::q", "a", "b", "-3", "--label", "x::y", "--", "--help"});
+    parse_test::success<Root, clap::settings{.delimiter = clap::no_delim}>(
+        Root{Move{"p", {"a", "b", "c", "", "d", ""}, "", 1, "out"}},
+        {"app", "move", "p", "a", "b", "c", "::d::", "1", "out"});
+    parse_test::error<Root>({"app", "move", "p", "1"}, clap::parse_errc::missing_required_argument, std::nullopt,
+                            "second");
+    const auto help = parse_test::help<Root>({"app", "move", "--help"});
+    REQUIRE(help);
+    CHECK(help->starts_with("Usage: root move PREFIX [VALUES...] [--label LABEL] FIRST SECOND\n"));
+}
+
 TEST_CASE("optional positional singles fill before the trailing collection", "[parse][collection]") {
     struct Layout {
         std::string required;

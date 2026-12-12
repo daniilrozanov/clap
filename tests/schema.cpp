@@ -603,11 +603,38 @@ TEST_CASE("positional multiarg validation", "[validation][positional]") {
     };
     CHECK(accepts(^^OkLastMultiArg));
 
-    struct ErrNotLastMultiArg {
+    struct OkFixedSuffix {
         std::vector<int> a;
         int b;
     };
-    CHECK_FALSE(accepts(^^ErrNotLastMultiArg));
+    CHECK(accepts(^^OkFixedSuffix));
+
+    struct OptionalSuffix {
+        std::vector<int> values;
+        std::optional<int> tail;
+    };
+    CHECK_FALSE(accepts(^^OptionalSuffix));
+
+    struct DefaultedSuffix {
+        std::vector<int> values;
+        int first;
+        int second = 0;
+    };
+    CHECK_FALSE(accepts(^^DefaultedSuffix));
+
+    struct OptionalPrefix {
+        std::optional<int> prefix;
+        std::vector<int> values;
+        int tail;
+    };
+    CHECK_FALSE(accepts(^^OptionalPrefix));
+
+    struct SecondVector {
+        std::vector<int> values;
+        int tail;
+        std::vector<int> more;
+    };
+    CHECK_FALSE(accepts(^^SecondVector));
 
     struct ErrMoreThan1MultiArg {
         std::vector<int> a;
@@ -675,6 +702,15 @@ TEST_CASE("positional layouts distinguish selectors and raw tails", "[schema][la
     };
     struct WrongRaw { [[=clap::remainder]] int tail; };
     struct Child {};
+    struct SelectorAfterVector {
+        std::vector<int> values;
+        int tail;
+        [[=clap::subcommand]] std::variant<Child> command;
+    };
+    struct AfterRaw {
+        [[=clap::remainder]] std::vector<int> values;
+        int tail;
+    };
     struct OptionalSelector {
         [[=clap::subcommand]] std::variant<std::monostate, Child> command;
     };
@@ -700,6 +736,8 @@ TEST_CASE("positional layouts distinguish selectors and raw tails", "[schema][la
     CHECK(schema_accepts<Prefix>());
     CHECK_FALSE(schema_accepts<VectorPrefix>());
     CHECK_FALSE(schema_accepts<WrongRaw>());
+    CHECK_FALSE(schema_accepts<SelectorAfterVector>());
+    CHECK_FALSE(schema_accepts<AfterRaw>());
     CHECK(schema_accepts<OptionalSelector>());
     CHECK_FALSE(schema_accepts<WrongMonostate>());
     CHECK_FALSE(schema_accepts<DuplicateMonostate>());

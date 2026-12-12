@@ -439,6 +439,9 @@ inline constexpr detail::negative_factory negative_names{};
  * Quoting and escape sequences have no special meaning during splitting.
  * Elements from all occurrences append in input order, including duplicates.
  * Initializer replacement follows @ref clap::parse.
+ * For a positional vector followed by required singles, a token containing the enabled delimiter
+ * and preceding tokens in the vector/suffix region belong to the vector, as described by @ref clap::parse.
+ * Disabled splitting gives delimiter text no special routing role.
  *
  * @warning Use this annotation at most once per ordinary vector field.
  * The shorthand @ref clap::no_delim counts as the same annotation.

@@ -399,6 +399,26 @@ TEMPLATE_TEST_CASE("remainder vectors are potentially throwing", "[parse][noexce
     }
 }
 
+TEST_CASE("only the final receiver scans pending positionals", "[parse][noexcept][collection]") {
+    struct suffix {
+        std::vector<std::string> values;
+        throwing_value last;
+    };
+    success<suffix>({"app", "throw", "3"},
+                    [](const auto &actual) { CHECK(actual.values == std::vector<std::string>{"throw"}); });
+    inspect<suffix>({"app", "throw"}, [](auto parse) { CHECK_THROWS_AS(parse(), custom_noexcept::scanner_exception); });
+    parse_test::help<suffix>({"app", "throw", "--help"});
+    parse_test::version<suffix, clap::settings{.version = "v1"}>({"app", "throw", "--version"}, "v1");
+
+    struct sources {
+        std::vector<throwing_value> values;
+        std::string last;
+    };
+    success<sources>({"app", "throw"}, [](const auto &actual) { CHECK(actual.last == "throw"); });
+    inspect<sources>({"app", "throw", "1,2", "--help"},
+                     [](auto parse) { CHECK_THROWS_AS(parse(), custom_noexcept::scanner_exception); });
+}
+
 TEST_CASE("remainder scanner exceptions propagate", "[parse][noexcept][remainder]") {
     struct args {
         [[= clap::remainder]] std::vector<throwing_value> values;

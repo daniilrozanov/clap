@@ -1,9 +1,11 @@
 #include <clap/parse.h>
+
 #include <vector>
 
-struct Args {
+struct args {
+    int prefix = 1;
     std::vector<int> values;
     int tail;
 };
 
-auto probe() { return clap::parse<Args>(0, nullptr); }
+auto probe() { return clap::parse<args>(0, nullptr); }

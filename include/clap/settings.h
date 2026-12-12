@@ -100,6 +100,8 @@ struct settings {
      * @ref clap::delimiter overrides this setting for one field and defines
      * splitting, empty-element, and accumulation behavior.
      * Scalars and raw @ref clap::remainder capture are not split.
+     * For positional vectors followed by required singles, the effective delimiter also
+     * controls whole-token routing to the vector as documented by @ref clap::parse.
      */
     detail::delimiter_text delimiter = ",";
 

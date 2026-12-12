@@ -53,8 +53,11 @@ namespace clap {
  * - Only positional fields determine positional order.
  *   Named fields may be interleaved in the declaration.
  *   Required single positionals precede optional single positionals.
- * - Each command has at most one positional tail: an ordinary vector, a subcommand selector, or a remainder.
- *   No positional field may follow that tail.
+ * - Each command may have only one of: an ordinary positional vector, a subcommand selector, or a remainder.
+ *   A selector or remainder must be the last positional field.
+ *   An ordinary vector may be last, including after optional single positionals,
+ *   or may be followed by one or more required single positionals.
+ *   If any positions follow the vector, all single positionals before and after it must be required.
  *   A selector permits only required single positionals before it.
  *   An immediate remainder permits no named fields in the same command.
  * - There is no separate fixed limit on single positionals, named fields, or named collections.
@@ -95,7 +98,7 @@ namespace clap {
  *   An initializer is preserved until the first supplied element replaces its contents.
  *   Later elements append in input order.
  *   A named occurrence consumes one input token.
- *   A positional vector consumes all remaining positional values.
+ *   A positional vector consumes positional values not reserved for its required single suffix, if any.
  *   Each token is split into elements according to @ref clap::settings::delimiter,
  *   overridden by @ref clap::delimiter on the field.
  *   Delimited and repeated occurrences accumulate together, preserving duplicates.
@@ -160,6 +163,11 @@ namespace clap {
  *   Optional positions receive tokens before a trailing vector.
  *   Defaults do not cause positions to be skipped.
  *   Conversion failure never retries a token against another field.
+ * - A vector's required suffix receives the final positional tokens, one per field in declaration order.
+ *   If too few tokens are available, the first suffix fields receive them and later fields remain missing.
+ *   A token containing the vector's enabled delimiter, and all preceding tokens in the vector/suffix region,
+ *   belong to the vector. Only tokens after the last such token can supply the suffix.
+ *   Disabled splitting removes this restriction. Prefix fields and named option values are unaffected.
  * - Named options may occur before, between, or after ordinary positional values while recognition is enabled.
  * - At a selector's position, a command alias selects the child described by @ref clap::subcommand.
  *   When enabled, the built-in `help [COMMAND...]` subcommand instead requests help
@@ -178,7 +186,8 @@ namespace clap {
  *   Remainders scan each whole token once.
  *   A split-element failure retains the original token index and field or alias context.
  *   Constants and counter updates bypass scanning.
- *   Assignments and counter overflow checks occur immediately in input order.
+ *   In vector/required-suffix layouts, an option error or terminal request may take precedence
+ *   over an invalid positional value earlier in the input.
  *   Later input cannot repair an earlier error.
  * - @ref clap::settings::on_repeat supplies the ordinary named single-value policy.
  *   @ref clap::on_repeat overrides it for one field.
@@ -200,7 +209,7 @@ namespace clap {
  *   No options or separators are interpreted within the help subcommand.
  *   Target help uses command schemas without selecting, initializing, or parsing commands along the path.
  * - Successful terminal requests return without checking missing requirements.
- *   Earlier input errors still take precedence.
+ *   Earlier encountered input errors still take precedence.
  * - Help uses static command names from @ref clap::command_name rather than `argv[0]`.
  *   @ref clap::description and @ref clap::value_name affect help text only.
  *   Runtime member defaults are not inserted into help.
