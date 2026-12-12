@@ -1,6 +1,6 @@
 - `builtins/` — help and version settings, generated help, and terminal outcomes.
 - `commands/` — command selection, aliases, scope, nesting, initialization, and feature interactions.
-- `conversion/` — string, string-view, custom-string, integer, floating-point, Boolean, character, and enum conversion.
+- `conversion/` — string, string-view, custom-string, filesystem-path, integer, floating-point, Boolean, character, and enum conversion.
 - `diagnostics/` — structured errors, diagnostic wording, context lifetimes, and error precedence.
 - `long_arg/` — long-option names, lookup, value consumption, and flags.
 - `named_arg/` — named receivers, collections, constants, counters, and field policies.

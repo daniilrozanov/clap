@@ -161,6 +161,10 @@ These are outside the initial feature set, not authorization to implement them.
 - Declare `scanner` in the existing public `include/clap/scanner.h`, retain definitions in
   `detail/conversion.h` through `parse.h`/`clap.h`, and put `scan_error` in
   `scan_error.h`.
+- `std::filesystem::path` uses direct construction from the complete input view
+  with native narrow-character encoding and `auto_format`. Empty input is accepted;
+  results own their storage. No existence checks, normalization, or tilde expansion
+  are performed. Allocation and encoding-conversion exceptions propagate.
 - `scan_error(code)` supplies a default static message. The custom-message
   overload borrows caller-owned null-terminated message storage without
   allocation or copying; it need not have static lifetime. Preserve that storage
@@ -245,7 +249,7 @@ These are outside the initial feature set, not authorization to implement them.
 - [ ] Design individual validators; `scanner<T>` is the approved conversion
   customization, while `converter<T>`, `convert_with` and `validate` proposals
   remain unapproved.
-- [ ] Revisit built-in paths, durations, wide character values and similar types
+- [ ] Revisit built-in durations, wide character values and similar types
   only with explicit encoding/format contracts.
 
 Nested wrappers, positional skipping and rejected layouts remain restrictions,

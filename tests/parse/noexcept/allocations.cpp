@@ -3,6 +3,7 @@
 #include "../support.hpp"
 
 #include <cstdlib>
+#include <filesystem>
 #include <new>
 
 namespace {
@@ -138,6 +139,14 @@ TEST_CASE("string conversion allocation failures propagate", "[parse][noexcept][
     const std::string text(512, 'x');
     allocation_failure<Text>({"app", text});
     allocation_failure<OptionalText>({"app", text});
+}
+
+TEST_CASE("path conversion allocation failures propagate", "[parse][noexcept][allocation][path]") {
+    struct args {
+        std::filesystem::path value;
+    };
+    const std::string text(512, 'x');
+    allocation_failure<args>({"app", text});
 }
 
 TEST_CASE("string views and their constants parse without allocation", "[parse][noexcept][allocation][string_view]") {

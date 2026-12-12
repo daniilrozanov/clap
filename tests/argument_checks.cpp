@@ -3,6 +3,7 @@
 #include <clap/clap.h>
 
 #include <array>
+#include <filesystem>
 #include <meta>
 #include <optional>
 #include <string>
@@ -33,6 +34,11 @@ TEST_CASE("argument annotation inference", "[argument][annotations]") {
     struct D { std::vector<int> d; };
     struct F { vec<int> f; };
     struct G { vec_int g; };
+    struct Paths {
+        std::filesystem::path input;
+        [[=clap::long_arg]] std::optional<std::filesystem::path> output;
+        [[=clap::short_arg('I')]] std::vector<std::filesystem::path> include;
+    };
     // clang-format on
 
     CHECK(argument_matches(^^A::a, named, value, true, scalar, std::nullopt));
@@ -44,6 +50,9 @@ TEST_CASE("argument annotation inference", "[argument][annotations]") {
     CHECK(argument_matches(^^G::g, positional, none, false, collection, std::nullopt));
     CHECK(argument_matches(^^A::h, positional, none, false, scalar, std::nullopt));
     CHECK(argument_matches(^^A::i, positional, none, false, optional, std::nullopt));
+    CHECK(argument_matches(^^Paths::input, positional, none, true, scalar, std::nullopt));
+    CHECK(argument_matches(^^Paths::output, named, value, false, optional, std::nullopt));
+    CHECK(argument_matches(^^Paths::include, named, value, false, collection, 'I'));
 }
 
 TEST_CASE("argument reflects member types and receiver shapes", "[argument][metadata]") {

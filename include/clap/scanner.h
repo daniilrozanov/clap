@@ -29,6 +29,10 @@ namespace clap {
  * - `std::string_view` borrows the text unchanged, including empty input, without allocation.
  *   The caller must preserve the input bytes while the result is used.
  *   The view is not necessarily null-terminated.
+ * - `std::filesystem::path` constructs an owned path from the complete text, including empty input.
+ *   Conversion follows `std::filesystem::path(text)`: native narrow-character encoding and `auto_format`.
+ *   No existence checks, normalization, or tilde expansion are performed.
+ *   Allocation and encoding-conversion exceptions propagate.
  * - `char` accepts exactly one byte.
  *   It does not decode Unicode characters.
  * - `bool` accepts `0`, `1`, `true`, `false`, `t`, and `f`.
@@ -49,7 +53,8 @@ namespace clap {
  *   Underlying integer values are not automatic text aliases.
  *
  * @par Built-in conversion rules
- * - The entire value must match without whitespace trimming or system-locale dependence.
+ * - The entire value is consumed without whitespace trimming.
+ *   Except for platform-dependent path encoding conversion, built-in scanning is independent of the system locale.
  *   Numeric base prefixes, digit separators, hexadecimal notation, `inf`, and `nan` are not accepted.
  * - Empty input to character, Boolean, or numeric scanners produces @ref clap::scan_error::end_of_input.
  *   Enum scanners use their normal alias lookup for empty input.
@@ -57,7 +62,7 @@ namespace clap {
  *   A nonempty character value wider than one byte uses `"Expected exactly one byte"` instead.
  * - Numeric range failures distinguish sign and overflow or underflow through @ref clap::scan_error.
  *   String-view, character, Boolean, numeric, and enum scanning is nonthrowing.
- *   `std::string` scanning may allocate.
+ *   `std::string` and `std::filesystem::path` scanning may allocate.
  * - Type aliases use the scanner of their underlying C++ type.
  *   Wide character types, UTF character types, and pointers have no built-in scanner.
  *

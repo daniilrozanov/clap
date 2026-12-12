@@ -11,6 +11,7 @@
 #include <concepts>
 #include <cstddef>
 #include <expected>
+#include <filesystem>
 #include <meta>
 #include <ranges>
 #include <string>
@@ -94,6 +95,13 @@ struct scanner<std::string> {
 template <>
 struct scanner<std::string_view> {
     static std::expected<std::string_view, scan_error> scan(std::string_view text) noexcept { return text; }
+};
+
+template <>
+struct scanner<std::filesystem::path> {
+    static std::expected<std::filesystem::path, scan_error> scan(std::string_view text) {
+        return std::expected<std::filesystem::path, scan_error>{std::in_place, text};
+    }
 };
 
 template <>

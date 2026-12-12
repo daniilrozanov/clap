@@ -27,7 +27,7 @@ in `<clap/detail/schema.h>`.
 
 - Declare arguments as aggregate fields, using C++26 annotations for names,
   aliases, descriptions, value labels, and actions.
-- Parse owned strings, borrowed `std::string_view` values, standard numeric types,
+- Parse owned strings, borrowed `std::string_view` values, `std::filesystem::path`, standard numeric types,
   single-byte characters, Booleans, and enums with optional annotated text aliases, or explicitly specialize
   `clap::scanner<T>` for a custom value type.
 - Use required/defaulted single values, `optional<T>`, and `vector<T>`.
@@ -457,6 +457,18 @@ Keep the token strings alive and unchanged while using the parsed views,
 including copies or moves of the result. The `argv` pointer array itself need
 not remain alive. String views assigned by constant aliases refer to static
 storage instead. `std::string` continues to own its text.
+
+### Filesystem paths
+
+`std::filesystem::path` is a built-in scalar receiver, also supported inside
+`optional` and `vector`. It owns its value and accepts empty input. Conversion
+follows `std::filesystem::path(text)`, using native narrow-character encoding and
+`auto_format`. Parsing does not check existence, normalize paths, or expand `~`.
+Allocation and encoding-conversion exceptions propagate.
+
+Ordinary path collections use the usual delimiter splitting; use
+`[[=clap::no_delim]]` to preserve commas in each path. Remainders always preserve
+whole tokens.
 
 ### Named and positional collections
 
