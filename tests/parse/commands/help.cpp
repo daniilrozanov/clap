@@ -43,7 +43,7 @@ TEST_CASE("root help returns before selecting a child", "[parse][command][help]"
     auto command = parse_test::help<Args>({"app", "help"});
     REQUIRE(command);
     CHECK(*command == *text);
-    CHECK(text->find("\n  help [COMMAND]  ") != std::string_view::npos);
+    CHECK(text->find("\n  help [COMMAND...]  ") != std::string_view::npos);
 }
 
 TEST_CASE("immediate child error precedes parent missing required checks", "[parse][command][help]") {
@@ -70,18 +70,56 @@ TEST_CASE("nested help includes the canonical ancestor path", "[parse][command][
     REQUIRE(parent_option);
     CHECK(*parent == *parent_option);
     CHECK(parent->find("Usage: tool remote ") != std::string_view::npos);
-    CHECK(parent->find("\n  help [COMMAND]  ") != std::string_view::npos);
+    CHECK(parent->find("\n  help [COMMAND...]  ") != std::string_view::npos);
     CHECK(canonical->find("\nCommands:\n") == std::string_view::npos);
     parse_test::error<Root>({"app", "r", "rm", "help"}, clap::parse_errc::unexpected_argument, 3, "help");
     auto target_parent = parse_test::help<Root>({"app", "help", "r"});
     auto target_child = parse_test::help<Root>({"app", "r", "help", "rm"});
+    auto target_path = parse_test::help<Root>({"app", "help", "r", "rm"});
     REQUIRE(target_parent);
     REQUIRE(target_child);
+    REQUIRE(target_path);
     CHECK(*target_parent == *parent_option);
     CHECK(*target_child == *canonical);
+    CHECK(*target_path == *canonical);
     parse_test::error<Root>({"app", "help", "rm"}, clap::parse_errc::unknown_command, 2, "rm");
     parse_test::error<Root>({"app", "r", "help", "r"}, clap::parse_errc::unknown_command, 3, "r");
-    parse_test::error<Root>({"app", "help", "r", "rm"}, clap::parse_errc::unexpected_argument, 3, "rm");
+    for (auto target : {"missing", "RM", "r", "--help", "--", "help"})
+        parse_test::error<Root>({"app", "help", "r", target, "rm"}, clap::parse_errc::unknown_command, 3, target);
+    parse_test::error<Root>({"app", "help", "r", "rm", "extra", "later"}, clap::parse_errc::unexpected_argument, 4,
+                            "extra");
+}
+
+TEST_CASE("help paths resolve descendants from any command level", "[parse][command][help]") {
+    struct[[ = clap::command_name("ref"), = clap::command_name("r") ]] Ref {};
+    struct[[ = clap::command_name("list"), = clap::command_name("ls") ]] List {
+        [[= clap::subcommand]] std::variant<Ref> command;
+    };
+    struct Group {
+        [[= clap::subcommand]] std::variant<List> command;
+    };
+    struct Root {
+        [[= clap::subcommand]] std::variant<Group> command;
+    };
+    auto canonical = parse_test::help<Root>({"app", "group", "list", "ref", "--help"});
+    REQUIRE(canonical);
+    CHECK(canonical->find("Usage: root group list ref\n") != std::string_view::npos);
+    const std::initializer_list<std::string_view> paths[]{
+        {"app", "help", "group", "list", "ref"},
+        {"app", "help", "group", "ls", "r"},
+        {"app", "group", "help", "list", "ref"},
+        {"app", "group", "ls", "help", "r"},
+    };
+    for (auto path : paths) {
+        auto text = parse_test::help<Root>(path);
+        REQUIRE(text);
+        CHECK(*text == *canonical);
+    }
+    auto parent = parse_test::help<Root>({"app", "help", "group", "ls"});
+    auto parent_option = parse_test::help<Root>({"app", "group", "list", "--help"});
+    REQUIRE(parent);
+    REQUIRE(parent_option);
+    CHECK(*parent == *parent_option);
 }
 
 TEST_CASE("help commands obey positional routing and earlier input errors", "[parse][command][help]") {
@@ -107,6 +145,11 @@ TEST_CASE("help commands obey positional routing and earlier input errors", "[pa
     REQUIRE(prefix_target);
     REQUIRE(prefix_option);
     CHECK(*prefix_target == *prefix_option);
+    auto nested_target = parse_test::help<Root>({"app", "help", "prefix", "rm"});
+    auto nested_option = parse_test::help<Root>({"app", "prefix", "project", "rm", "--help"});
+    REQUIRE(nested_target);
+    REQUIRE(nested_option);
+    CHECK(*nested_target == *nested_option);
     parse_test::error<Prefix>({"app", "help"}, clap::parse_errc::missing_command, std::nullopt, "command");
     parse_test::inspect<Prefix>({"app", "help", "rm"}, [](const Prefix &args) { CHECK(args.project == "help"); });
     parse_test::error<Prefix>({"app", "project", "--", "help"}, clap::parse_errc::unexpected_argument, 3, "help");
@@ -118,13 +161,16 @@ TEST_CASE("help commands obey positional routing and earlier input errors", "[pa
 
 TEST_CASE("help commands bypass ancestor requirements without constructing a child", "[parse][command][help]") {
     static int initialized;
+    static int branch_initialized;
     initialized = 0;
+    branch_initialized = 0;
     struct Leaf {
         int required;
         [[= clap::long_arg]] int value = ++initialized;
     };
     struct Branch {
         [[= clap::long_arg]] int required;
+        [[= clap::long_arg]] int value = ++branch_initialized;
         [[= clap::subcommand]] std::variant<std::monostate, Leaf> command;
     };
     struct Root {
@@ -132,6 +178,10 @@ TEST_CASE("help commands bypass ancestor requirements without constructing a chi
         [[= clap::subcommand]] std::variant<std::monostate, Leaf, Branch> command;
     };
     CHECK(noexcept(clap::parse<Root>(0, nullptr)));
+    auto nested = parse_test::help<Root>({"app", "help", "branch", "leaf"});
+    REQUIRE(nested);
+    CHECK(initialized == 0);
+    CHECK(branch_initialized == 0);
     parse_test::help<Root>({"app", "help"});
     parse_test::help<Root>({"app", "branch", "help"});
     auto branch = parse_test::help<Root>({"app", "help", "branch"});
@@ -141,6 +191,7 @@ TEST_CASE("help commands bypass ancestor requirements without constructing a chi
     CHECK(*branch == *branch_option);
     auto leaf = parse_test::help<Root>({"app", "branch", "help", "leaf"});
     REQUIRE(leaf);
+    CHECK(*nested == *leaf);
     CHECK(leaf->find("Usage: root branch leaf ") != std::string_view::npos);
     CHECK(leaf->find("REQUIRED") != std::string_view::npos);
     auto sibling = parse_test::help<Root>({"app", "help", "leaf"});

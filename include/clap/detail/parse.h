@@ -28,7 +28,7 @@
 namespace clap {
 
 /**
- * Report a terminal help request for the active command or a named child.
+ * Report a terminal help request for the active command or a named descendant.
  *
  * This is a successful control outcome of @ref clap::parse.
  * It does not contain partially populated arguments.
@@ -334,17 +334,14 @@ scope_result parse_help_command(token_cursor &cursor, token_ref token) {
     template for (constexpr auto command : Schema.commands()) {
         static constexpr auto names = command.child->names();
         for (const auto &name : names) {
-            if (target.text == name.view()) {
-                if (!cursor.empty()) {
-                    const auto extra = cursor.take();
-                    return input_error(parse_errc::unexpected_argument, "Unexpected argument", extra.text,
-                                       extra.argument_index);
-                }
-                return terminal_request<*command.child, child_path(Path, *command.child)>(binding_action::help, target);
-            }
+            if (target.text == name.view())
+                return parse_help_command<*command.child, child_path(Path, *command.child)>(cursor, target);
         }
     }
-    return input_error(parse_errc::unknown_command, "Unknown command", target.text, target.argument_index);
+    if constexpr (Schema.commands().empty())
+        return input_error(parse_errc::unexpected_argument, "Unexpected argument", target.text, target.argument_index);
+    else
+        return input_error(parse_errc::unknown_command, "Unknown command", target.text, target.argument_index);
 }
 
 template <schema Schema, static_text Path, typename Args>

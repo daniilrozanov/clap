@@ -106,9 +106,10 @@ not wait.
 - [x] Generate static help and route help/version outcomes in input order.
 - [x] Add a built-in `help` subcommand recursively to commands with children,
   returning the same help as the help option at the selector's position.
-- [x] Accept one optional sibling command alias in `help [COMMAND]`, returning
-  that command's canonical help without selecting or initializing it; report
-  unknown targets and unexpected extra arguments in input order.
+- [x] Accept a path of child command aliases in `help [COMMAND...]` at any nesting
+  level, returning the final command's canonical help without selecting or
+  initializing commands along the path; report unknown targets and unexpected
+  arguments after a command without children in input order.
 - [x] Enable the existing runtime conformance coverage for help/errors.
 
 ### Agreed behavior (2026-12-01)

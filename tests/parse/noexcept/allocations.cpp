@@ -124,6 +124,14 @@ TEST_CASE("terminal requests and nested scalar results survive allocation failur
         REQUIRE(std::holds_alternative<Number>(root.command));
         CHECK(std::get<Number>(root.command).value == 1.25);
     });
+    struct Nested {
+        [[= clap::subcommand]] std::variant<std::monostate, Root> command;
+    };
+    allocation_free<Nested>({"app", "help", "root", "number"}, [](const auto &result) {
+        REQUIRE(result);
+        REQUIRE(std::holds_alternative<clap::help_request>(*result));
+        CHECK(std::get<clap::help_request>(*result).text.starts_with("Usage: nested root number "));
+    });
 }
 
 TEST_CASE("string conversion allocation failures propagate", "[parse][noexcept][allocation]") {

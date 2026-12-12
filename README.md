@@ -784,10 +784,13 @@ With the command schema above in **Commands, aliases, and local option scopes**:
 
 Default help is enabled with `-h` and `--help` in each command. Commands with
 children also get a `help` subcommand, recursively, returning the same help text
-for the current command when called without arguments. `help COMMAND` accepts
-any alias of a child command and returns its help without constructing it or
-requiring its arguments. Unknown targets are unknown-command errors; any token
-after a valid target is an unexpected-argument error. Options and separators
+for the current command when called without arguments. `help [COMMAND...]` follows
+a path of child command aliases and returns the final command's help without
+constructing commands along the path or requiring their arguments. This works
+at any nesting level: `app help list ref` and `app list help ref` return the same
+help as `app list ref --help`. Unknown aliases among a target's children are
+unknown-command errors; any token after reaching a command without children is
+an unexpected-argument error. Options and separators
 are not interpreted after `help`; `help --help` and `help help` are currently
 unknown-command errors. Its name is reserved among that selector's command
 names and aliases. Set `.help=false` to disable both forms and release their
@@ -812,7 +815,7 @@ of the initial help API.
 
 A help/version request is recognized in normal parse order, not by a prescan.
 Earlier errors remain errors; help/version options ignore later tokens, while
-the help subcommand consumes its optional target as described above. A preceding option
+the help subcommand consumes its optional command path as described above. A preceding option
 requiring a value, an ordinary `--`, or active raw capture prevents interpreting
 that token as help/version.
 

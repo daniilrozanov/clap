@@ -162,8 +162,8 @@ namespace clap {
  *   Conversion failure never retries a token against another field.
  * - Named options may occur before, between, or after ordinary positional values while recognition is enabled.
  * - At a selector's position, a command alias selects the child described by @ref clap::subcommand.
- *   When enabled, the built-in `help [COMMAND]` subcommand instead requests help
- *   for the active command or a child named by one of its aliases.
+ *   When enabled, the built-in `help [COMMAND...]` subcommand instead requests help
+ *   for the active command or a descendant reached through successive child aliases.
  *   An unknown command name is an error.
  *   After selection, only the child's options and positional layout apply.
  *   Parent option lookup does not resume.
@@ -192,11 +192,13 @@ namespace clap {
  *   recognized at the selector's position as described by @ref clap::settings::help.
  * - A recognized option request returns immediately for the active command.
  *   Remaining tokens are ignored for option requests.
- *   The `help` subcommand consumes at most one target alias from the active command's selector.
- *   An unknown target is an unknown-command error; after a valid target,
- *   the first extra token is an unexpected-argument error, with its original index and text.
+ *   The `help` subcommand consumes a path of child command aliases from the active command,
+ *   returning help for the final command at any nesting depth.
+ *   An alias not found among a target's children is an unknown-command error.
+ *   After reaching a command without children, the first extra token is an unexpected-argument error.
+ *   Both errors retain the token's original index and text.
  *   No options or separators are interpreted within the help subcommand.
- *   Target help uses the child's schema without selecting, initializing, or parsing that child.
+ *   Target help uses command schemas without selecting, initializing, or parsing commands along the path.
  * - Successful terminal requests return without checking missing requirements.
  *   Earlier input errors still take precedence.
  * - Help uses static command names from @ref clap::command_name rather than `argv[0]`.

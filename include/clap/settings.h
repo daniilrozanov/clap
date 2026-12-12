@@ -124,16 +124,17 @@ struct settings {
      * Set false to disable both forms and release their names.
      * Recognition returns a @ref clap::help_request.
      * The option form and `help` without arguments return the active command's help.
-     * `help [COMMAND]` accepts one optional alias of a child command in the same selector,
-     * matched exactly and case-sensitively. With a target, it returns that child's help,
-     * using its canonical path, without selecting or constructing the child or parsing its arguments.
-     * Required target fields, including positional prefixes, need no values.
+     * `help [COMMAND...]` accepts a path of child command aliases, starting at the active command.
+     * Each alias is matched exactly and case-sensitively in the preceding command's selector.
+     * It returns the final command's help using its canonical path, at any nesting depth,
+     * without selecting or constructing commands along the path or parsing their arguments.
+     * Required fields along the target path, including positional prefixes, need no values.
      * Normal root initialization still occurs as described by @ref clap::parse.
      * The text is identical to that command's help option, including
-     * `help [COMMAND]` in the Commands section where available.
+     * `help [COMMAND...]` in the Commands section where available.
      * Terminal-request precedence is defined by @ref clap::parse.
-     * An unknown target returns @ref clap::parse_errc::unknown_command.
-     * After a valid target, any extra token returns @ref clap::parse_errc::unexpected_argument.
+     * An alias not found among the current target's children returns @ref clap::parse_errc::unknown_command.
+     * After reaching a command without children, any extra token returns @ref clap::parse_errc::unexpected_argument.
      * No options or separators are interpreted after `help`;
      * option-looking targets and `help help` are unknown commands.
      *
