@@ -25,7 +25,7 @@ namespace clap {
  * Neither `argv[0]` nor `argv[argc]` is read.
  *
  * @pre `Args` and every child command satisfy the declaration, layout, name, and receiver requirements documented here.
- * These requirements are checked at compile time when parser instantiation constructs the immutable command schema.
+ * These requirements are checked at compile time when the parser is instantiated.
  *
  * @par Argument structure
  * - Each command is an aggregate with valid value initialization and construction from an rvalue.
@@ -78,9 +78,7 @@ namespace clap {
  * - Distinct aliases of one field may have different actions.
  *   They are not mutually exclusive by default.
  *   @ref clap::on_repeat controls repeated occurrences across all aliases.
- * - Alias constants follow C++ copy-initialization of the unwrapped value type.
- *   The constant is accepted when `T value = constant;` is valid, equivalently
- *   when `std::convertible_to<decltype(constant), T>` is satisfied.
+ * - Alias constants must be implicitly convertible to the unwrapped value type.
  *   Ordinary implicit conversions apply, including narrowing numeric conversions.
  *   Collections cannot have constant actions.
  *
@@ -150,15 +148,14 @@ namespace clap {
  * - **Long option:** while recognition is enabled, `--name` selects an exact long alias.
  *   `--name=value` splits at the first `=`.
  *   Zero-value actions reject this attached-value form.
- * - **Short group:** while recognition is enabled, `-abc` is processed left to right.
+ *   Unknown names are errors without positional fallback.
+ * - **Short group:** while recognition is enabled, every single-hyphen token longer than `-`
+ *   is processed left to right.
  *   Zero-value actions continue the group.
  *   The first value-taking alias consumes the entire remaining suffix or the next token.
  *   `=` has no special meaning in a short suffix.
- * - **Positional token:** a lone `-` and negative decimal numbers bypass short-group recognition.
- *   Examples include `-10`, `-.5`, and `-1e3`.
- *   This lexical rule does not depend on the receiver type or numeric range.
- *   Other unclassified tokens are positional.
- *   Unknown option names and malformed option-like tokens are errors without positional fallback.
+ *   Unknown group members are errors without positional fallback.
+ * - **Positional token:** a lone `-` and other unclassified tokens are positional.
  *
  * @par Positional and command routing
  * - Ordinary positions fill left to right in declaration order.
@@ -211,7 +208,7 @@ namespace clap {
  *   After reaching a command without children, the first extra token is an unexpected-argument error.
  *   Both errors retain the token's original index and text.
  *   No options or separators are interpreted within the help subcommand.
- *   Target help uses command schemas without selecting, initializing, or parsing commands along the path.
+ *   Target help does not select, initialize, or parse commands along the path.
  * - Successful terminal requests return without checking missing requirements.
  *   Earlier encountered input errors still take precedence.
  * - Help uses static command names from @ref clap::command_name rather than `argv[0]`.
@@ -263,9 +260,7 @@ namespace clap {
  *   `std::string` receivers, vector receivers, and raw tails may allocate and do not satisfy them.
  * - Help, version, and structured input errors introduce no throwing operations.
  *   @ref clap::parse_error::to_string is a separate, potentially allocating operation.
- * - Immutable command schema construction exclusively owns declaration checks.
- *   Exception analysis consumes its validated persistent records without repeating these checks.
- *   Inspecting the exception specification requires valid declarations for the root
+ * - Inspecting the exception specification requires valid declarations for the root
  *   and every selectable child command.
  *
  * @returns A @ref clap::parse_result containing the populated `Args`, a @ref clap::help_request,

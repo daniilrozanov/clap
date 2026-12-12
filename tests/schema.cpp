@@ -466,6 +466,35 @@ TEST_CASE("built-in and generated names participate in collision checks", "[sche
     CHECK_FALSE(schema_accepts<Flags, clap::settings{.help_names = {clap::long_arg("no-color")}}>());
 }
 
+TEST_CASE("digit short aliases retain explicit bindings and collision rules", "[schema][names]") {
+    struct digits {
+        [[= clap::short_arg('1')]] bool flag;
+        [[= clap::short_arg('9', 42)]] int preset;
+    };
+    struct duplicate {
+        [[ = clap::short_arg('1'), = clap::short_arg('1', false) ]] bool flag;
+    };
+    struct shared {
+        [[= clap::short_arg('1')]] bool first;
+        [[= clap::short_arg('1')]] bool second;
+    };
+    constexpr auto bindings = [] consteval {
+        const clap::detail::schema command{^^digits};
+        const auto flag = command.bindings(command.fields()[0]).front();
+        const auto preset = command.bindings(command.fields()[1]).front();
+        return flag.is_short && flag.name.view() == "1" && flag.action == clap::detail::binding_action::constant &&
+               std::meta::extract<bool>(flag.constant) && preset.is_short && preset.name.view() == "9" &&
+               preset.action == clap::detail::binding_action::constant &&
+               std::meta::extract<int>(preset.constant) == 42;
+    }();
+    CHECK(bindings);
+    CHECK_FALSE(schema_accepts<duplicate>());
+    CHECK_FALSE(schema_accepts<shared>());
+    CHECK_FALSE(schema_accepts<digits, clap::settings{.help_names = {clap::short_arg('1')}}>());
+    CHECK(schema_accepts<digits, clap::settings{.help = false, .help_names = {clap::short_arg('1')}}>());
+    CHECK_FALSE(schema_accepts<digits, clap::settings{.version = "app", .version_names = {clap::short_arg('9')}}>());
+}
+
 TEST_CASE("built-in help reserves command names and aliases recursively", "[schema][commands][help]") {
     struct Help {};
     struct[[ = clap::command_name("run"), = clap::command_name("help") ]] Alias {};
@@ -1027,7 +1056,15 @@ TEST_CASE("built-in settings validate enabled names and command scope", "[schema
     CHECK(schema_accepts<Empty, clap::settings{.help = false, .help_names = {}}>());
     CHECK_FALSE(schema_accepts<Empty, clap::settings{.help_names = {}}>());
     CHECK_FALSE(schema_accepts<Empty, clap::settings{.version = "app", .version_names = {}}>());
-    CHECK_FALSE(schema_accepts<Empty, clap::settings{.help_names = {clap::short_arg('1')}}>());
+    CHECK(schema_accepts<Empty, clap::settings{.help_names = {clap::short_arg('1')}}>());
+    CHECK(schema_accepts<Empty, clap::settings{.version = "app", .version_names = {clap::short_arg('0')}}>());
+    CHECK_FALSE(schema_accepts<Empty, clap::settings{.help_names = {clap::short_arg('?')}}>());
+    CHECK_FALSE(schema_accepts<Empty, clap::settings{.help_names = {clap::short_arg('1'), clap::short_arg('1')}}>());
+    CHECK_FALSE(schema_accepts<Empty, clap::settings{.help = false,
+                                                     .help_names = {clap::short_arg('1'), clap::short_arg('1')}}>());
+    CHECK_FALSE(schema_accepts<Empty, clap::settings{.help_names = {clap::short_arg('1')},
+                                                     .version = "app",
+                                                     .version_names = {clap::short_arg('1')}}>());
     CHECK_FALSE(schema_accepts<Empty, clap::settings{.help_names = {clap::long_arg("bad/name")}}>());
     CHECK_FALSE(schema_accepts<Empty, clap::settings{.version = "app", .version_names = {clap::long_arg("help")}}>());
     CHECK_FALSE(schema_accepts<Empty, clap::settings{.on_repeat = static_cast<clap::repeat_policy>(42)}>());

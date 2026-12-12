@@ -70,7 +70,7 @@ TEST_CASE("required suffixes fill left to right within the selected command", "[
     };
     parse_test::success(Root{Move{"p", {"default"}, "", 1, "a:b"}}, {"app", "move", "p", "1", "a:b"});
     parse_test::success(Root{Move{"p::q", {"a", "b"}, "x::y", -3, "--help"}},
-                        {"app", "move", "p::q", "a", "b", "-3", "--label", "x::y", "--", "--help"});
+                        {"app", "move", "p::q", "a", "--label", "x::y", "b", "--", "-3", "--help"});
     parse_test::success<Root, clap::settings{.delimiter = clap::no_delim}>(
         Root{Move{"p", {"a", "b", "c", "", "d", ""}, "", 1, "out"}},
         {"app", "move", "p", "a", "b", "c", "::d::", "1", "out"});
@@ -165,7 +165,7 @@ TEST_CASE("minimum vectors preserve child prefixes options and multiple suffixes
     struct Move {
         std::string prefix;
         [[= clap::min_items(2)]] std::vector<int> sources;
-        [[= clap::short_arg('q')]] bool quiet;
+        [[ = clap::short_arg('q'), = clap::short_arg('9') ]] bool quiet;
         int first;
         [[ = clap::short_arg('l'), = clap::long_arg ]] std::string label = "";
         std::string destination;
@@ -176,7 +176,10 @@ TEST_CASE("minimum vectors preserve child prefixes options and multiple suffixes
         bool operator==(const Root &) const = default;
     };
     parse_test::success(Root{Move{"p,q", {-1, 2, 3}, true, -4, "x,y", "--help"}},
-                        {"app", "move", "p,q", "-1", "-ql", "x,y", "2,3", "-4", "--", "--help"});
+                        {"app", "move", "p,q", "-9l", "x,y", "--", "-1", "2,3", "-4", "--help"});
+    parse_test::success(Root{Move{"p,q", {1, 2, 3}, true, -4, "x,y", "--help"}},
+                        {"app", "move", "p,q", "1", "-ql", "x,y", "2,3", "--", "-4", "--help"});
+    parse_test::error<Root>({"app", "move", "p", "-1"}, clap::parse_errc::unknown_option, 3, "-1");
     parse_test::error<Root>({"app", "move", "p", "1,2"}, clap::parse_errc::missing_required_argument, std::nullopt,
                             "first");
     parse_test::error<Root>({"app", "move", "p", "1,2", "3"}, clap::parse_errc::missing_required_argument, std::nullopt,

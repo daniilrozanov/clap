@@ -4,24 +4,10 @@ A C++26 reflection-based command-line argument library with a header-based publi
 API and no runtime dependencies. Development and builds use Nix; see
 [BUILD.md](BUILD.md).
 
-> **Implementation status:** the initial parser feature set is implemented.
-> `parse` supports built-in conversion (including enums),
-> optional values, collections, constant actions,
-> counters, repetition policies, nested commands, separators and raw capture.
-> Help is generated at compile time using canonical command paths. Input errors
-> retain original token indices.
-> User-defined values use explicit `scanner<T>` specializations; validators remain
-> deferred. Unsigned integers accept leading `+`.
-> Floating-point range handling
-> follows `std::from_chars`, including errors for out-of-range underflow.
-
-`<clap/clap.h>` remains the umbrella header. Annotations and compile-time settings
-can also be included separately through `<clap/annotations.h>` and
-`<clap/settings.h>`. `<clap/scanner.h>` forward-declares the `clap::scanner<T>`
-customization template; its built-in specializations, parsing, and result types
-are available through `<clap/parse.h>`. Scan errors are also available separately
-through `<clap/scan_error.h>`. Internal field metadata remains in `clap::detail`,
-in `<clap/detail/schema.h>`.
+`<clap/clap.h>` is the umbrella header. Separate headers provide annotations
+(`<clap/annotations.h>`), settings (`<clap/settings.h>`), parsing
+(`<clap/parse.h>`), scanner customization (`<clap/scanner.h>`), and scan errors
+(`<clap/scan_error.h>`).
 
 ## Capabilities
 
@@ -41,11 +27,10 @@ in `<clap/detail/schema.h>`.
 - Return arguments, static help, version text, or structured errors without
   printing, exiting, or modifying the input.
 
-Parsing follows the grammar without conversion-based backtracking. Required
-option values consume the next token even if it resembles an option or `--`.
-Unknown names are errors. Long-name abbreviations are not automatic.
+Option values consume the next token even if it resembles an option or `--`.
+Unknown names are errors. Long-name abbreviations are not inferred.
 
-The initial API deliberately excludes:
+Restrictions:
 
 - Non-aggregate or non-value-initializable argument structures, inheritance,
   unions, and reference/cv-qualified/bit-field/C-array members.
@@ -65,14 +50,11 @@ See the API doc comments in [parse.h](include/clap/parse.h),
 [annotations.h](include/clap/annotations.h), [scanner.h](include/clap/scanner.h),
 [settings.h](include/clap/settings.h), and the other public API declarations for
 behavior and declaration restrictions, and [todo.md](todo.md) for remaining work
-and decisions. In particular, the proposed
-`converter<T>`, `convert_with`, and `validate` interfaces are **not approved API**.
+and decisions.
 
 ## Usage
 
-Eight buildable examples progress from basic fields to Git/Docker command
-subsets. See [examples/README.md](examples/README.md) for build instructions and
-an overview of each example. Enable them with `-DCLAP_BUILD_EXAMPLES=ON`.
+See [examples/README.md](examples/README.md) for buildable examples.
 
 Each standalone example below uses its own argument schema and the default
 settings unless stated otherwise. Later fragments omit common includes and
@@ -133,9 +115,8 @@ clap::parse_result<Args>
 //     clap::parse_error>
 ```
 
-Help and version are control outcomes, not errors or incomplete `Args`. The
-application chooses streams and exit codes; version handling remains a valid
-branch even when version reporting is disabled by default.
+Help and version are terminal outcomes. The application chooses streams and exit
+codes.
 
 | Invocation | Outcome |
 | --- | --- |
@@ -172,9 +153,6 @@ struct Args {
 `--jobs -1`, `--retries ""`, and `--limit 1e3` fail conversion. In
 `--limit --help`, `"--help"` is the required value and fails as an integer,
 rather than requesting help.
-
-No field silently receives a type's empty value as a substitute for a required
-argument. `optional` or an explicit initializer changes that absence rule.
 
 ### Scalar repetition and field overrides
 
@@ -214,10 +192,12 @@ is a declaration error.
 
 ### Short groups
 
+Short aliases are single case-sensitive ASCII letters or digits (`[A-Za-z0-9]`).
+
 ```cpp
 struct Args {
-    [[=clap::short_arg('v'), =clap::count]] unsigned verbosity;
-    [[=clap::short_arg('q')]] bool quiet;
+    [[=clap::short_arg('v'), =clap::short_arg('1'), =clap::count]] unsigned verbosity;
+    [[=clap::short_arg('q'), =clap::short_arg('2')]] bool quiet;
     [[=clap::short_arg('o')]] std::string output = "result.txt";
 };
 ```
@@ -228,10 +208,8 @@ struct Args {
 | `app -vqofile` | 1 | true | `"file"` |
 | `app -o-vq` | 0 | false | `"-vq"` |
 | `app -vo --` | 1 | false | `"--"` |
-
-A value-taking member ends the group: its remaining suffix is a value, never
-more options. Without a suffix, it consumes the next token unconditionally.
-`app -q=false` is invalid because `=` is not another short name.
+| `app -12` | 1 | true | `"result.txt"` |
+| `app -1qo file` | 1 | true | `"file"` |
 
 ### Boolean flags and inverse names
 
@@ -262,15 +240,8 @@ struct Args {
 | `app --disable-progress` | false | true | false | true |
 | `app --progress -P --color --no-color` | false | true | false | true |
 
-Flags assign constants; they never toggle or consume the next token.
-`--cache` keeps true rather than switching it off. `--color=false` is an
-unexpected-value error. With this schema, `--progress false` sets the flag and
-then fails on the unclaimed positional token `false`.
-
-Generation is off by default. Enabling it creates `no-` names for all positive
-long aliases, not short aliases. `negative_names(false)` preserves the explicit
-`--disable-progress`/`-P` names even if global generation is enabled, while
-preventing an automatic `--no-progress`.
+Flags assign Boolean constants and reject attached values. Inverse-name
+generation is opt-in, globally or per field, and applies to positive long aliases.
 
 ### Counters and constant assignments
 
@@ -296,10 +267,8 @@ struct Args {
 | `app --debug --quiet` | 0 |
 | `app --quiet -v` | 1 |
 
-The initializer executes, but its value is reset before parsing. Constant
-assignments and increments execute in input order. `--max-verbosity -v` is an
-overflow error, not wraparound. `--verbose=3` is invalid: the counter name
-does not take a value.
+Counters start at zero after member initialization. Actions execute in input
+order; overflow is an error.
 
 Signed integral counters behave similarly within their ranges. `bool`, character
 types (including signed/unsigned `char`), enums, floating types, `optional`, and
@@ -338,22 +307,14 @@ struct Args {
 | `app --fast --format Yaml` | Invalid value: the inferred name is `yaml` |
 | `app --json` | Missing required `speed` |
 
-`speed` is required even though its names take no values: at least one must set
-the field. No cross-field alternative-group feature is involved.
+`speed` is required even though its names take no values.
 
 An unannotated enumerator uses its identifier in kebab-case, like an implicit
 long name: `VeryVerbose` becomes `very-verbose`. Explicit `enum_name` annotations
 replace the inferred name; a bare `enum_name` includes it as an alias. Enum
 constants in `long_arg` are C++ values, independent of these text aliases.
 
-Constant compatibility is checked at compile time and follows C++ copy-initialization:
-a constant is accepted when `T value = constant;` is valid, equivalently when
-`std::convertible_to<decltype(constant), T>` is satisfied. Ordinary implicit
-conversions therefore apply, including narrowing numeric conversions; this is not
-an exact-value check. Enums require their own enum type because integers do not
-implicitly convert to enums, and `"Json"` is not converted to `Format::Json`
-inside an annotation. Boolean targets follow the same rule, so an integer constant
-can initialize a `bool` when copy-initialization permits it.
+Alias constants must be implicitly convertible to the field's value type.
 
 ### Numeric, character, and positional Boolean values
 
@@ -371,24 +332,15 @@ struct Args {
 
 | Invocation | Values |
 | --- | --- |
-| `app -10 1e3 TRUE ";" 255` | `-10`, `1000.0`, true, `';'`, 255 |
+| `app -- -10 1e3 TRUE ";" 255` | `-10`, `1000.0`, true, `';'`, 255 |
 | `app 010 .5 f , 0` | `10`, `0.5`, false, `','`, 0 |
 
-Here `uint8_t`, when available, is an 8-bit unsigned numeric value, not a
-single-character receiver. `char` instead takes exactly one byte.
-
-Examples of errors:
-
-- `app -1e3 1 true , 0`: the first token is positional, but not an integer.
-- `app 0 1 yes , 0`: Boolean text must be `0`, `1`, `true`, `false`, `t`, or `f`,
-  case-insensitively.
-- `app 0 1 true ab 0`: more than one byte for `char`.
-- `app 0 1 true , 256`: outside `uint8_t`'s range.
-- `app 0 0x10 true , 0`: hexadecimal is not a built-in numeric format.
+`char` accepts one byte; `signed char` and `unsigned char` are numeric receivers.
+Positional Boolean text is `0`, `1`, `true`, `false`, `t`, or `f`, case-insensitively.
 
 Values must be consumed completely, without trimming or locale dependence.
 Leading zeroes are decimal. Unsigned receivers accept leading `+` and reject negative signs, including
-`-0`. UTF-8 multibyte characters do not fit `char`; use a string for such text.
+`-0`. Numeric formats are specified in [scanner.h](include/clap/scanner.h).
 
 ### Custom value scanners
 
@@ -431,17 +383,11 @@ in `cause`; `to_string()` returns `"Octet exceeds 255: level"`.
 Ordinary input failures use `std::expected`, not exceptions. `std::string` scanning may
 allocate; ordinary allocation exceptions still propagate.
 
-`scan_error` has `constexpr noexcept` constructors taking a code alone, using a
-default static message, or a code and a custom null-terminated `const char*`,
-with `code()` and `msg()` accessors. The custom-message overload borrows the
-message without allocating or copying. The caller must keep its storage valid
-while the error or its diagnostic views are used; static lifetime is not required.
-The example uses a string literal for convenience.
+Custom `scan_error` messages are borrowed null-terminated strings. Their storage
+must remain valid while the error or its diagnostic views are used.
 
-Custom string types use the same explicit `scanner<T>` customization. Construct
-the result from the supplied view or its pointer and length; the input is not
-necessarily null-terminated. The scanner determines whether the custom string
-owns or borrows its text.
+Scanner input is not necessarily null-terminated. Custom scanners determine
+whether their results own or borrow input.
 
 `optional<T>` and `vector<T>` remain structural wrappers; a custom range is a
 scalar, not an inferred collection. An explicit scanner may return a borrowing
@@ -502,20 +448,11 @@ positional collection tokens split the same way. Pieces and repeated occurrences
 append in command-line order, preserving duplicates. The first supplied element
 replaces initializer defaults.
 
-`settings::delimiter` defaults to `","`. It is an exact string separator, so
-multi-character delimiters such as `"::"` are supported. Set `.delimiter = ";"`
-in `clap::settings` to change it globally, or `.delimiter = clap::no_delim`
-(equivalently `.delimiter = ""`) to disable splitting.
-
-A field annotation such as `[[=clap::delimiter(";")]]` overrides the setting,
-including re-enabling splitting when globally disabled. For example, an annotated
-named vector accepts `--include 'a;b' --include c` as `{"a","b","c"}`.
-`[[=clap::no_delim]]` is shorthand for `[[=clap::delimiter(clap::no_delim)]]`;
-both it and `[[=clap::delimiter("")]]` disable splitting for that field. Delimiter
-annotations apply only to ordinary named or positional `std::vector<T>` fields;
-they are invalid on scalars, optionals, and raw remainder fields. Only one
-delimiter annotation is allowed per field: repeating `no_delim` or mixing it
-with another delimiter annotation is a duplicate annotation error.
+`settings::delimiter` defaults to `","` and matches an exact string.
+`[[=clap::delimiter(";")]]` overrides it per field. `clap::no_delim` or an empty
+delimiter disables splitting; a field override can re-enable it.
+`[[=clap::no_delim]]` is shorthand for `[[=clap::delimiter(clap::no_delim)]]`.
+Delimiter annotations apply only to ordinary vectors and may occur once per field.
 
 Empty pieces are preserved, including leading and trailing pieces; an empty
 token produces one empty piece. Each piece is scanned separately, and the element
@@ -526,29 +463,6 @@ elements fail immediately rather than falling back to `files`.
 There is no trimming, CSV quoting, or escape processing. Shell quotes do not
 disable splitting: `--include "a,b"` still supplies two elements. Raw remainder
 capture passes each whole token unchanged to its element scanner.
-
-Ordinary positional collections use the same default replacement:
-
-```cpp
-struct Args {
-    std::vector<std::string> files = {"default.txt"};
-};
-```
-
-`app` preserves `{"default.txt"}`; `app a b` returns `{"a","b"}`.
-`app -` returns `{"-"}` without interpreting stdin. `app -- -file --` returns
-`{"-file","--"}`: the first separator is removed, the second is literal.
-
-A positional Boolean collection is also valid:
-
-```cpp
-struct Args {
-    std::vector<bool> states;
-};
-```
-
-`app t 0 TRUE` yields `{true,false,true}`; `app` yields `{}`. Adding a named
-annotation to this `vector<bool>` is invalid.
 
 ### Optional positions and greedy allocation
 
@@ -565,26 +479,11 @@ struct Args {
 | --- | --- | --- | --- | --- |
 | `app file` | `"file"` | 3 | `nullopt` | `{}` |
 | `app file 2` | `"file"` | 2 | `nullopt` | `{}` |
-| `app file 2 batch 10 -5` | `"file"` | 2 | `"batch"` | `{10,-5}` |
+| `app file 2 batch 10 -- -5` | `"file"` | 2 | `"batch"` | `{10,-5}` |
 | `app file 2 7` | `"file"` | 2 | `"7"` | `{}` |
 
-`app file batch` fails conversion of `retries`. The parser does not skip that
-position to try `label`. To set positions independently, expose them as names.
-Required singles precede optional singles; one ordinary variadic collection
-may appear last. Alternatively, a vector may have a required single suffix as
-described below.
-
-Optional positions can also have defaults:
-
-```cpp
-struct Args {
-    std::optional<int> first;
-    std::optional<std::string> second = "default";
-};
-```
-
-`app` returns `nullopt` and `"default"`; `app 5` returns 5 and `"default"`;
-`app 5 name` returns 5 and `"name"`. There is no syntax to skip `first` alone.
+Positions cannot be skipped. Required singles precede optional singles; an
+ordinary vector may appear last or have a required single suffix as described below.
 
 ### Positional collections with a required suffix
 
@@ -615,9 +514,7 @@ By default, the vector permits zero supplied elements and retains its initialize
 until a vector element is supplied.
 
 The final positional tokens fill suffix fields left to right, one token per
-field. Short input is not right-aligned: with `values... first second`, input
-`a b c d` gives values `{"a","b"}`, first `"c"`, second `"d"`; input `a`
-fills first and reports missing second.
+field. Short input fills the first suffix fields and leaves later fields missing.
 
 A token containing the vector's enabled, nonempty effective delimiter belongs
 entirely to the vector, along with preceding tokens in the vector/suffix region.
@@ -684,13 +581,9 @@ To permit no command, replace the selector above with:
 std::variant<std::monostate, Add, List> command;
 ```
 
-Then `app` returns `monostate`; `app add` selects `Add` with an empty file list.
-An explicit initializer on the selector is forbidden. Defaults belong in each
-command's fields, not in a preselected variant.
+An explicit initializer on the selector is forbidden.
 
-Parent and child may each declare `verbose`: in
-`app --verbose add --verbose`, the two spellings would address separate fields.
-Sibling commands also have independent namespaces.
+Each command has an independent option namespace.
 
 ### Required prefixes and nested commands
 
@@ -705,10 +598,8 @@ struct [[=clap::command_name("app")]] Args {
 };
 ```
 
-`app repo add file` uses repository `"repo"` and selects `Add`.
-`app add list` uses repository `"add"` and selects `List`. Required positions
-are filled before the selector; names are not searched for out of position.
-Optional or variadic parent positions before the selector are invalid.
+Required positions are filled before command selection. Optional or variadic
+positions before the selector are invalid.
 
 Nested selection uses the same annotation:
 
@@ -735,17 +626,9 @@ struct [[=clap::command_name("app")]] Args {
 
 ### Raw tails
 
-`[[=clap::remainder]]` accepts `std::vector<T>` for every otherwise-supported
-scalar `T` with a valid `clap::scanner<T>`. This includes built-in numbers,
-Booleans, enums, `std::string`, borrowed `std::string_view`, and custom types,
-including custom strings with explicit scanners.
-
-Once capture starts, each remaining whole token is passed unchanged to
-`scanner<T>` exactly once, appending converted elements in input order. The
-global delimiter is ignored, and delimiter annotations on remainders are
-invalid. `std::string` elements own their bytes; `std::string_view` elements
-borrow the caller's token storage. Custom scanners determine whether their
-results own or borrow text, following the same lifetime rules as other fields.
+`[[=clap::remainder]]` accepts `std::vector<T>` for any supported scalar `T`.
+Capture consumes whole tokens without delimiter splitting. Element conversion
+and ownership follow `clap::scanner<T>`.
 
 ```cpp
 struct Run {
@@ -773,42 +656,16 @@ struct [[=clap::command_name("app")]] Args {
 | `app run --name -- ubuntu echo` | `"--"` | `"ubuntu"` | `{"echo"}` |
 | `app run ubuntu` | `""` | `"ubuntu"` | `{}` |
 
-Capture starts immediately after `image`, even if the next token is a known
-option. Initializer elements are eagerly discarded after C++ initialization,
-before any tokens are read, even when no remainder tokens are supplied. In raw
-mode, option, help, version, and command spellings, `=`, and `--` are data for the
-scanner. Before capture, normal required-value and separator rules still apply.
+The remainder starts empty after member initialization. Capture starts after
+the preceding positions are filled and treats all remaining tokens as values.
 
-Scanners can reject any captured token. For example, a `std::vector<int>`
-remainder accepts `1 -2`, but rejects `1,2` or `--help` as an invalid integer.
 Conversion stops at the first failure with `parse_errc::invalid_value`, the
 original input index, field context, and scanner error in `cause`. Ordinary
 scanner exceptions propagate.
 
-A standalone forwarding schema can have no prefix:
-
-```cpp
-struct Args {
-    [[=clap::remainder]]
-    std::vector<std::string> arguments;
-};
-
-constexpr clap::settings forwarding{
-    .help = false,
-};
-
-auto result = clap::parse<Args, forwarding>(argc, argv);
-```
-
-`app --help -x` returns `{"--help","-x"}`; `app -- --help` returns
-`{"--","--help"}`. Disabling help here is optional: immediately active capture
-makes enabled help/version names unreachable, which is permitted. They remain
-literal tokens rather than terminal requests.
-
 Each command may have one remainder, which must be its last positional field.
-Do not put named fields in such an immediately raw schema, or an ordinary
-positional collection or subcommand selector before a raw tail. There is no initial
-`after_separator` marker: `--` does not switch to another receiving field.
+An immediate remainder captures every token and cannot coexist with named fields.
+A positional collection or subcommand selector cannot precede a remainder.
 
 ### Help, version, and global settings
 
@@ -831,9 +688,8 @@ auto result = clap::parse<Args, options>(argc, argv);
 ```
 
 Global settings apply to the tree; applicable field annotations override them.
-There is no initial command-level settings layer. Name lists replace defaults,
-use explicit `short_arg`/`long_arg` entries, and require no `clap::names` wrapper.
-They cannot contain constant actions or collide with user-declared names.
+Built-in name lists replace defaults and use explicit `short_arg`/`long_arg`
+entries. They cannot contain constant actions or collide with user-declared names.
 
 With the command schema above in **Commands, aliases, and local option scopes**:
 
@@ -852,9 +708,8 @@ Default help is enabled with `-h` and `--help` in each command. Commands with
 children also get a `help` subcommand, recursively, returning the same help text
 for the current command when called without arguments. `help [COMMAND...]` follows
 a path of child command aliases and returns the final command's help without
-constructing commands along the path or requiring their arguments. This works
-at any nesting level: `app help list ref` and `app list help ref` return the same
-help as `app list ref --help`. Unknown aliases among a target's children are
+constructing commands along the path or requiring their arguments.
+Unknown aliases among a target's children are
 unknown-command errors; any token after reaching a command without children is
 an unexpected-argument error. Options and separators
 are not interpreted after `help`; `help --help` and `help help` are currently
@@ -864,22 +719,19 @@ names. The subcommand is recognized only at the selector's position, after any
 preceding positional arguments. Version is disabled until `.version` supplies
 text; its default name when enabled is only `--version`.
 
-Help text is compiled into static storage and returned as
-`help_request::text`; no `format_help` call is needed. The root name is inferred
-from its type or supplied by `command_name`, never taken from `argv[0]`.
-`description` supplies text; `value_name` supplies only a placeholder.
-Without a label, `outputFile` becomes `OUTPUT_FILE`.
+Help text is returned as `help_request::text`. The root name is inferred from its
+type or supplied by `command_name`, never taken from `argv[0]`.
+`description` supplies text; `value_name` supplies a placeholder.
 
-`version_request::text` is also a `std::string_view` into static storage.
-Both help and version text remain valid after the input is destroyed.
+Help and version text have static lifetime.
 
-Placeholders appear only on consuming spellings (`--format FORMAT`, not
-`--json`); they may also label positions, collections, selectors, and raw tails.
+Placeholders appear only on value-taking spellings; they may also label
+positions, collections, selectors, and raw tails.
 Labels on flags, counters, or other wholly zero-value fields are invalid.
 Runtime width changes and automatic display of computed defaults are not part
 of the initial help API.
 
-A help/version request is recognized in normal parse order, not by a prescan.
+A help/version request is recognized in normal parse order.
 Earlier encountered errors remain errors; help/version options ignore later tokens, while
 the help subcommand consumes its optional command path as described above. A preceding option
 requiring a value, an ordinary `--`, or active raw capture prevents interpreting
@@ -938,44 +790,22 @@ schema text or the offending input token. Error construction does not allocate.
 `error.to_string()` produces the owned diagnostic `"reason: context"` and may
 allocate and throw. Parsing stops at the first error, without a partial `Args`.
 
-Built-in malformed values retain `"Invalid value"` messages, except for the
-specific `char` width diagnostic. Empty nonstring/nonenum scans report
-`end_of_input`; numeric range causes distinguish positive/negative overflow and
-underflow, with `std::from_chars` retaining floating-point conversion authority.
+Built-in malformed values report `"Invalid value"`, except for the `char` width
+diagnostic. Empty character, Boolean, and numeric scans report `end_of_input`;
+numeric range causes distinguish positive/negative overflow and underflow.
 
 ### Initialization and exceptions
 
-Every command type is a public-field aggregate supporting `Args{}` and move
-construction; whole-structure copying/assignment is not required. Methods,
-static members, and nested types are not arguments.
-
-```cpp
-struct Args {
-    [[=clap::long_arg]] unsigned threads = 4;
-    [[=clap::long_arg]] unsigned queue = threads * 2;
-};
-```
-
-`app --threads 8` returns `threads=8`, `queue=8`, not sixteen:
-`Args{}` runs before parsing, then CLI assignments update fields without
-recalculating dependent defaults.
+Command types are public-field aggregates supporting `Args{}` and move
+construction. `Args{}` runs before parsing; defaults are evaluated once.
 
 Initializers execute even for overridden fields, help, version, or erroneous
-input. Counter/raw-tail values are reset after C++ initialization, so ignoring
-their values does not suppress initializer side effects.
+input. Counter/raw-tail values are reset after initialization.
 
 Instantiating `parse` requires valid declarations for the root and every
 selectable child, including when inspecting its exception specification.
-Construction of the immutable command schema exclusively owns these compile-time
-checks. Parsing, help generation, and exception analysis query its persistent
-records; scanner conversion remains separate.
-
-`parse` is conditionally `noexcept`. Its exception analysis uses
-`nothrow_parseable` as an implementation detail, not a supported public
-customization API. The analysis consumes the valid schema and checks runtime
-parsing operations: initialization and destruction, result transfer,
-`noexcept(scanner<T>::scan(...))`, assignment, collection operations and every
-selectable child. It does not duplicate declaration checks.
+`parse` is `noexcept` when all required initialization, scanning, assignment,
+collection, result-transfer, and destruction operations are nonthrowing.
 
 ```cpp
 struct Count {
@@ -989,8 +819,7 @@ permit nonthrowing parsing; `std::string`, vectors and raw tails cannot.
 A throwing initializer also prevents `noexcept`,
 even for a primitive field or an unselected child command. For potentially
 throwing schemas, exceptions propagate rather than being relabeled as CLI
-errors. An initializer can throw before `--help` is read. Error formatting with
-`to_string()` is outside this guarantee.
+errors. Error formatting with `to_string()` is outside this guarantee.
 
 Duplicate names, repeated singleton annotations, unsupported member types,
 incompatible constants, and annotations on inapplicable fields are compile-time

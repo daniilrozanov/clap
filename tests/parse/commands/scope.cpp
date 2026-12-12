@@ -37,3 +37,33 @@ TEST_CASE("command scope has no parent or future-child fallback", "[parse][comma
     parse_test::success(Root{true, true, Leaf{true, 3, "other"}},
                         {"app", "--parent-only", "--shared", "leaf", "--shared", "3", "--child-only", "other"});
 }
+
+TEST_CASE("digit aliases and negative-looking tokens follow the active command scope", "[parse][command][short]") {
+    struct leaf {
+        [[= clap::short_arg('1')]] int value = 0;
+        [[= clap::short_arg('2')]] bool child;
+        std::vector<int> values;
+        bool operator==(const leaf &) const = default;
+    };
+    struct root {
+        [[= clap::short_arg('1')]] bool flag;
+        [[= clap::short_arg('9')]] bool parent;
+        [[= clap::subcommand]] std::variant<leaf> command;
+        bool operator==(const root &) const = default;
+    };
+    constexpr clap::settings options{.on_repeat = clap::repeat_policy::error,
+                                     .help_names = {clap::short_arg('8')},
+                                     .version = "app 1",
+                                     .version_names = {clap::short_arg('7')}};
+    parse_test::success<root, options>(root{true, false, leaf{2, true, {-10}}},
+                                       {"app", "-1", "leaf", "-12", "-2", "--", "-10"});
+    parse_test::error<root, options>({"app", "-2", "leaf"}, clap::parse_errc::unknown_option, 1, "-2");
+    parse_test::error<root, options>({"app", "leaf", "-9"}, clap::parse_errc::unknown_option, 2, "-9");
+    parse_test::error<root, options>({"app", "-.5", "leaf"}, clap::parse_errc::unknown_option, 1, "-.5");
+    parse_test::error<root, options>({"app", "leaf", "-.5"}, clap::parse_errc::unknown_option, 2, "-.5");
+    parse_test::error<root, options>({"app", "leaf", "-12", "-13"}, clap::parse_errc::repeated_argument, 3, "1");
+    const auto text = parse_test::help<root, options>({"app", "leaf", "-8"});
+    REQUIRE(text);
+    CHECK(text->starts_with("Usage: root leaf "));
+    parse_test::error<root, options>({"app", "leaf", "-7"}, clap::parse_errc::unknown_option, 2, "-7");
+}

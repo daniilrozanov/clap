@@ -6,7 +6,7 @@
 namespace {
 constexpr clap::settings options{.on_repeat = clap::repeat_policy::error};
 struct Args {
-    [[ = clap::long_arg("value"), = clap::long_arg("alias") ]] int value = 1;
+    [[ = clap::long_arg("value"), = clap::long_arg("alias"), = clap::short_arg('1') ]] int value = 1;
     bool operator==(const Args &) const = default;
 };
 struct Override {
@@ -18,6 +18,10 @@ TEST_CASE("repeat policy is shared by aliases", "[parse][policy]") {
     parse_test::success<Args, options>(Args{2}, {"app", "--value", "2"});
     parse_test::error<Args, options>({"app", "--value", "2", "--alias", "3"}, clap::parse_errc::repeated_argument, 3,
                                      "alias");
+    parse_test::error<Args, options>({"app", "--value", "2", "-13"}, clap::parse_errc::repeated_argument, 3, "1");
+    parse_test::error<Args, options>({"app", "-12", "--alias", "3"}, clap::parse_errc::repeated_argument, 2, "alias");
+    parse_test::success(Args{3}, {"app", "--value", "2", "-13"});
+    parse_test::success(Args{3}, {"app", "-12", "--alias", "3"});
 }
 TEST_CASE("field policy overrides global repeat policy", "[parse][policy]") {
     parse_test::success<Override, options>(Override{3}, {"app", "--value", "2", "--value", "3"});

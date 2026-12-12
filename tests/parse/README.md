@@ -6,7 +6,7 @@
 - `named_arg/` — named receivers, collections, constants, counters, and field policies.
 - `noexcept/` — exception specifications, allocation failures, and exception propagation.
 - `positional/` — fixed, optional, and collection positional receivers, including required suffix allocation and delimiter-driven vector routing.
-- `routing/` — option/positional interleaving, negative-number recognition, separators, and raw remainder capture.
+- `routing/` — option/positional routing, interleaving, separators, and raw remainder capture.
 - `short_arg/` — short-option names, values, aliases, and grouped spellings.
 - `api_contract.cpp` — parse entry-point types and executable-token handling.
 - `initialization.cpp` — aggregate initialization, initializer exceptions, and counter/remainder resets.

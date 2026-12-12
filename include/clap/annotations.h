@@ -185,7 +185,7 @@ struct min_items_factory {
  *
  * @par Usage
  * - `[[=clap::short_arg]]` uses the first character of the field identifier as the name.
- * - `[[=clap::short_arg('v')]]` uses the given letter as the name.
+ * - `[[=clap::short_arg('v')]]` uses the given character as the name.
  * - `[[=clap::short_arg('q', constant)]]` assigns the given constant when the option occurs.
  *
  * @par Behavior
@@ -197,7 +197,7 @@ struct min_items_factory {
  * The constant must be implicitly convertible to the field's value type.
  *
  * @par Names
- * Names are case-sensitive ASCII letters.
+ * Names are case-sensitive ASCII alphanumeric characters.
  * Omit the `-` prefix in the annotation.
  * Repeat the annotation to add distinct aliases.
  * Each name must be unique within the command's short options.

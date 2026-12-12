@@ -27,3 +27,17 @@ TEST_CASE("short group value keeps the source token index", "[parse][short]") {
     SECTION("separate") { parse_test::error<Number>({"app", "-qn", "bad"}, clap::parse_errc::invalid_value, 2, "n"); }
     SECTION("missing") { parse_test::error<Number>({"app", "-qn"}, clap::parse_errc::missing_value, 1, "n"); }
 }
+
+TEST_CASE("digit and letter short aliases share grouped action ordering", "[parse][short]") {
+    struct args {
+        [[ = clap::short_arg('1'), = clap::short_arg('q', false) ]] bool one;
+        [[= clap::short_arg('2')]] bool two;
+        [[ = clap::short_arg('3'), = clap::short_arg('v'), = clap::count ]] int count;
+        bool operator==(const args &) const = default;
+    };
+    parse_test::success(args{true, false, 0}, {"app", "-1"});
+    parse_test::success(args{true, true, 0}, {"app", "-12"});
+    parse_test::success(args{false, true, 2}, {"app", "-1v2q3"});
+    parse_test::success(args{true, true, 0}, {"app", "-q21"});
+    parse_test::error<args>({"app", "-12x"}, clap::parse_errc::unknown_option, 1, "-12x");
+}

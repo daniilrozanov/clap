@@ -6,30 +6,21 @@ tracks implementation status, decisions and deferred extensions.
 
 ## Implemented foundation
 
-- [x] Provide declaration annotations, structural settings and stable storage
-  for their text and initializer-list metadata.
-- [x] Infer field metadata and validate complete command schemas at compile time
-  during immutable schema construction required by parser instantiation,
+- [x] Provide declaration annotations and compile-time settings.
+- [x] Infer field metadata and validate declarations at parser instantiation,
   including unselected alternatives, names, constants and positional layouts.
 - [x] Provide result types and `parse`: construct `Args{}` and
   reset counters and raw tails in active storage before reading tokens.
 - [x] Cover declaration acceptance and rejection, field metadata, initialization
   and public compile-time diagnostics with tests.
 
-## Parser implementation
+## Parser
 
-- [x] Generate specialized field/name dispatch from reflected members and stable
-  compile-time bindings. Immutable command schema construction in
-  `detail/schema.h` exclusively owns declaration checks. Parsing
-  and exception analysis query persistent schema records, with separate input
-  and scanner conversion helpers.
-- [x] Extend static schema metadata with enum text-to-value tables, command
-  aliases and canonical paths.
-- [x] Implement built-in string, character, Boolean and decimal numeric
-  conversion, plus receiver-independent lexical recognition of negative numbers.
+- [x] Support enum aliases, command aliases and canonical paths.
+- [x] Implement built-in string, character, Boolean and decimal numeric conversion.
+- [x] Support alphanumeric short aliases and uniform short-option routing.
 - [x] Implement enum text conversion.
-- [x] Replace the initialization-only stub with a shared cursor and state for
-  parsing, preserving original input indices.
+- [x] Preserve original input indices in diagnostics.
 - [x] Implement fixed positional and named routing, exact aliases, short groups,
   Boolean actions, last-wins assignments and requiredness checks.
 - [x] Implement optional/default interactions, collections, enum
@@ -42,11 +33,8 @@ tracks implementation status, decisions and deferred extensions.
   tests for input lifetime and initializer side effects.
 - [x] Return static version text and nonallocating structured errors with borrowed
   context and deferred `to_string()` formatting.
-- [x] Use nonthrowing `std::from_chars` floating conversion without a stream fallback.
-- [x] Provide conditional `noexcept` on `parse`, using `nothrow_parseable` as an
-  implementation detail of exception analysis, not a supported public
-  customization API. Retain coverage of recursive command and field-operation
-  analysis and the resulting exception specification.
+- [x] Provide nonthrowing floating-point conversion.
+- [x] Provide conditional `noexcept` on `parse` for all selectable commands.
 - [x] Enable the complete existing runtime conformance matrix for supported and rejected
   inputs, including aliases, repetition, invalid-then-valid assignments,
   option-looking values, short groups, command scopes and
@@ -78,10 +66,9 @@ not wait.
 - Floating-point conversion follows `std::from_chars` for the receiving type:
   preserve successful results, including subnormals and signed zero, and report
   any out-of-range result (overflow or underflow) as invalid input.
-- On command selection, reuse an already constructed matching first variant
-  alternative rather than reconstructing it. Selection tracking is separate
-  from storage state. Command routing implements this; newly selected
-  alternatives are initialized and their counters/raw tails reset exactly once.
+- Command selection reuses a matching active variant alternative; otherwise it
+  initializes the selected alternative and resets its counters and raw tails.
+  Active storage alone does not count as command selection.
 - Stop at the first input error with borrowed argument context and the original
   index. Non-scan errors have static reason text; scan failures preserve their
   `scan_error` cause and use its borrowed message as the reason. Render owned
@@ -89,20 +76,11 @@ not wait.
   check syntax/value availability, then repetition, then conversion. Report missing
   requirements in field declaration order after normal input completion, finishing
   the selected child before checking its parent. Terminal outcomes bypass these checks.
-- The full runtime conformance matrix was enabled without changing existing test
-  sources or assertions. The subsequent coverage review added 13 permanent test cases
-  (127 inputs) for implementation decisions and edge interactions.
-  `tests/parse/README.md` describes the parser test layout.
-- Verification in the Nix GCC 16.2 development shell: the full build and all
-  400 CTest tests pass, with no disabled tests. Parser headers pass standalone
-  inclusion with warnings treated as errors and the formatting check.
 
 ## Help
 
 ### Implemented
 
-- [x] Help generation queries persistent schema records.
-- [x] Extend static schema metadata with generated help.
 - [x] Generate static help and route help/version outcomes in input order.
 - [x] Add a built-in `help` subcommand recursively to commands with children,
   returning the same help as the help option at the selector's position.
@@ -132,8 +110,7 @@ not wait.
 These are outside the initial feature set, not authorization to implement them.
 
 - [ ] Implement the planned `clap::make_help_string<Args>(settings)` API declared
-  in public `include/clap/help.h`, reusing the existing detail helpers.
-  Implementation remains deferred.
+  in public `include/clap/help.h`.
 - [ ] Allow customization of the built-in help subcommand's name; currently it
   is always `help`, independently of `settings::help_names`.
 - [ ] Desired: support option handling within the help subcommand, including
@@ -158,9 +135,6 @@ These are outside the initial feature set, not authorization to implement them.
   Preserve input bytes while using the result. Constant-alias string views use
   static storage. Character pointers have no built-in scanner; custom string
   types use explicit `scanner<T>` specializations without constructor inference.
-- Declare `scanner` in the existing public `include/clap/scanner.h`, retain definitions in
-  `detail/conversion.h` through `parse.h`/`clap.h`, and put `scan_error` in
-  `scan_error.h`.
 - `std::filesystem::path` uses direct construction from the complete input view
   with native narrow-character encoding and `auto_format`. Empty input is accepted;
   results own their storage. No existence checks, normalization, or tilde expansion
@@ -173,17 +147,11 @@ These are outside the initial feature set, not authorization to implement them.
   other ordinary C++ exceptions still propagate. A scan failure keeps
   `parse_errc::invalid_value`, its original context/index, and an optional cause;
   `to_string()` uses the cause's message through `reason`. Non-scan causes are null.
-- Parser instantiation requires valid declarations for every selectable command;
-  immutable command schema construction exclusively owns declaration checks.
-  `nothrow_parseable` is an implementation detail of parse exception analysis,
-  not a supported public customization API. It consumes the valid schema and
-  checks scanner `noexcept` and other runtime parsing operations without repeating
-  declaration checks. There is no independent nonvalidating exception-analysis
-  path; inspecting the parser's exception specification also requires valid
-  declarations. Retain coverage of these exception-analysis boundaries.
+- Parser instantiation and exception-specification inspection require valid
+  declarations for every selectable command. Scanner exceptions contribute to
+  the parser's exception specification.
 - This contract does not approve user validators or the earlier `converter<T>`,
-  `convert_with`, or `validate` proposals. Verification counts above are unchanged;
-  they do not establish scanner-refactor verification.
+  `convert_with`, or `validate` proposals.
 
 ## Agreed remainder contract
 

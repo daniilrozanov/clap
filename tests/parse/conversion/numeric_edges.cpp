@@ -39,7 +39,7 @@ void unsigned_plus() {
 template <typename T>
 void floating_value(std::string_view text, T expected) {
     INFO("floating input: " << text);
-    parse_test::inspect<Number<T>>({"app", text}, [&](const Number<T> &actual) {
+    parse_test::inspect<Number<T>>({"app", "--", text}, [&](const Number<T> &actual) {
         CHECK(actual.value == expected);
         CHECK(std::signbit(actual.value) == std::signbit(expected));
     });
@@ -67,7 +67,7 @@ void floating_capability(std::string_view text) {
         floating_value<T>(text, expected);
     else {
         REQUIRE(result.ec == std::errc::result_out_of_range);
-        parse_test::error<Number<T>>({"app", text}, clap::parse_errc::invalid_value, 1, "value");
+        parse_test::error<Number<T>>({"app", "--", text}, clap::parse_errc::invalid_value, 2, "value");
     }
 }
 
@@ -75,7 +75,7 @@ template <typename T>
 void floating_boundaries() {
     INFO("floating precision: " << std::numeric_limits<T>::digits);
     for (const auto text : {"1e-999999", "-1e-999999", "+1e-999999", "1e999999", "-1e999999", "+1e999999"})
-        parse_test::error<Number<T>>({"app", text}, clap::parse_errc::invalid_value, 1, "value");
+        parse_test::error<Number<T>>({"app", "--", text}, clap::parse_errc::invalid_value, 2, "value");
     for (const auto text : {"0", "+0", "0.0", "+0.0", "0e999999", "+0e999999", "0e-999999", "+0e-999999"})
         floating_value<T>(text, T{0});
     for (const auto text : {"-0", "-0.0", "-0e999999", "-0e-999999"})

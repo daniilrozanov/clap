@@ -501,7 +501,7 @@ scope_result parse_scope(Args &args, token_cursor &cursor) {
             if (cursor.recognize) {
                 if (token.text.starts_with("--"))
                     return parse_long<Schema, Path>(args, cursor, state, token);
-                if (token.text.size() > 1 && token.text.front() == '-' && !negative_number(token.text))
+                if (token.text.size() > 1 && token.text.front() == '-')
                     return parse_short<Schema, Path>(args, cursor, state, token);
             }
             return parse_positional<Schema, Path>(args, cursor, state, token);

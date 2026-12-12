@@ -5,10 +5,10 @@ namespace {
 struct[[ = clap::command_name("tool"), = clap::description("Tool description") ]] Documented {
     [[ = clap::description("Source description"), = clap::value_name("SOURCE") ]] std::string source;
     [[
-        = clap::short_arg('o'), = clap::long_arg("output"), = clap::long_arg("stdout", "-"),
+        = clap::short_arg('o'), = clap::short_arg('9'), = clap::long_arg("output"), = clap::long_arg("stdout", "-"),
         = clap::description("Output description"), = clap::value_name("DESTINATION")
     ]] std::string output = "private-runtime-default";
-    [[= clap::long_arg("quiet")]] bool quiet = false;
+    [[ = clap::long_arg("quiet"), = clap::short_arg('1') ]] bool quiet = false;
     [[ = clap::long_arg("include"), = clap::value_name("DIRECTORY") ]] std::vector<std::string> include;
     [[ = clap::remainder, = clap::value_name("FORWARDED") ]] std::vector<std::string> rest;
 };
@@ -34,6 +34,8 @@ TEST_CASE("root help describes names actions labels and descriptions", "[parse][
     CHECK(text->find("private-runtime-default") == std::string_view::npos);
     CHECK(text->find("ignored-executable") == std::string_view::npos);
     CHECK(text->find("QUIET") == std::string_view::npos);
+    CHECK(text->contains("-9 DESTINATION"));
+    CHECK(text->contains("-1"));
 }
 
 TEST_CASE("help distinguishes requiredness and collection repeatability", "[parse][help]") {

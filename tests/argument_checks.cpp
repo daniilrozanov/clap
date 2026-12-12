@@ -34,6 +34,11 @@ TEST_CASE("argument annotation inference", "[argument][annotations]") {
     struct D { std::vector<int> d; };
     struct F { vec<int> f; };
     struct G { vec_int g; };
+    struct digits {
+        [[=clap::short_arg('1')]] bool flag;
+        [[=clap::short_arg('9')]] std::optional<int> limit;
+        [[=clap::short_arg('0')]] std::vector<std::string> values;
+    };
     struct Paths {
         std::filesystem::path input;
         [[=clap::long_arg]] std::optional<std::filesystem::path> output;
@@ -53,6 +58,9 @@ TEST_CASE("argument annotation inference", "[argument][annotations]") {
     CHECK(argument_matches(^^Paths::input, positional, none, true, scalar, std::nullopt));
     CHECK(argument_matches(^^Paths::output, named, value, false, optional, std::nullopt));
     CHECK(argument_matches(^^Paths::include, named, value, false, collection, 'I'));
+    CHECK(argument_matches(^^digits::flag, named, constant, false, scalar, '1'));
+    CHECK(argument_matches(^^digits::limit, named, value, false, optional, '9'));
+    CHECK(argument_matches(^^digits::values, named, value, false, collection, '0'));
 }
 
 TEST_CASE("argument reflects member types and receiver shapes", "[argument][metadata]") {

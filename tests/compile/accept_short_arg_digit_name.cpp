@@ -5,3 +5,5 @@ struct Args {
 };
 
 auto probe() { return clap::parse<Args>(0, nullptr); }
+
+static_assert(noexcept(clap::parse<Args>(0, nullptr)));

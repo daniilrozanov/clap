@@ -141,9 +141,7 @@ struct settings {
      * option-looking targets and `help help` are unknown commands.
      *
      * The `help` subcommand is recognized only at the selector's position.
-     * For `app PROJECT COMMAND`, `app help` supplies `"help"` as `PROJECT`,
-     * whereas `app my-project help` requests help. The help option can be
-     * recognized before preceding positional arguments are supplied.
+     * The help option can be recognized before preceding positional arguments are supplied.
      */
     bool help = true;
 

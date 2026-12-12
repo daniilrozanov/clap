@@ -40,8 +40,7 @@ clap_add_test(parse_short_options parse/short_arg/options.cpp)
 clap_add_test(parse_short_groups parse/short_arg/groups.cpp)
 clap_add_test(compile_short_arg_inferred_underscore compile/fail_short_arg_inferred_underscore.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: invalid short name")
-clap_add_test(compile_short_arg_digit_name compile/fail_short_arg_digit_name.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: invalid short name")
+clap_add_test(compile_short_arg_digit_name compile/accept_short_arg_digit_name.cpp COMPILE_ONLY)
 clap_add_test(compile_short_arg_non_ascii_name compile/fail_short_arg_non_ascii_name.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: invalid short name")
 clap_add_test(parse_mixed_flags parse/routing/mixed_flags.cpp)

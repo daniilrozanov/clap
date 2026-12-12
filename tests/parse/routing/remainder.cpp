@@ -28,7 +28,7 @@ TEST_CASE("raw capture preserves empty long and malformed-looking values", "[par
 
 TEST_CASE("raw activation follows the positional prefix not a delimiter", "[parse][remainder]") {
     struct Named {
-        [[= clap::long_arg("name")]] std::string name = "";
+        [[ = clap::long_arg("name"), = clap::short_arg('1') ]] std::string name = "";
         std::string image;
         [[= clap::remainder]] std::vector<std::string> tail;
         bool operator==(const Named &) const = default;
@@ -36,6 +36,8 @@ TEST_CASE("raw activation follows the positional prefix not a delimiter", "[pars
     parse_test::success(Named{"demo", "image", {"--name", "other"}},
                         {"app", "--name", "demo", "image", "--name", "other"});
     parse_test::success(Named{"--", "image", {"--"}}, {"app", "--name", "--", "image", "--"});
+    parse_test::success(Named{"demo", "image", {"-1", "-10", "-.5", "-1e3"}},
+                        {"app", "-1demo", "image", "-1", "-10", "-.5", "-1e3"});
 }
 
 TEST_CASE("raw strings survive input destruction", "[parse][remainder]") {

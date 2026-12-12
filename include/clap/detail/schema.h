@@ -479,7 +479,7 @@ private:
             const auto &binding = bindings[i];
             const auto name = binding.name.view();
             if (binding.is_short) {
-                if (name.size() != 1 || !is_letter(name.front()))
+                if (name.size() != 1 || !(is_letter(name.front()) || is_digit(name.front())))
                     reject("clap: invalid short name", where);
             } else if (!valid_long_name(name)) {
                 reject("clap: invalid long name", where);

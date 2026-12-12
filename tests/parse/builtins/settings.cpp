@@ -44,6 +44,23 @@ TEST_CASE("custom version aliases replace default names", "[parse][builtins]") {
     parse_test::error<Empty, custom>({"app", "--version"}, clap::parse_errc::unknown_option, 1, "version");
 }
 
+TEST_CASE("digit built-in aliases return the first terminal request in a group", "[parse][builtins]") {
+    struct args {
+        [[= clap::short_arg('q')]] bool quiet;
+        int required;
+    };
+    constexpr clap::settings digits{
+        .help_names = {clap::short_arg('1')}, .version = "application 7.3", .version_names = {clap::short_arg('2')}};
+    const auto text = parse_test::help<args, digits>({"app", "-1"});
+    REQUIRE(text);
+    CHECK(text->contains("-1"));
+    CHECK(text->contains("-2"));
+    parse_test::version<args, digits>({"app", "-2"}, "application 7.3");
+    parse_test::help<args, digits>({"app", "-q12"});
+    parse_test::version<args, digits>({"app", "-21"}, "application 7.3");
+    parse_test::error<args, digits>({"app", "-01"}, clap::parse_errc::unknown_option, 1, "-01");
+}
+
 TEST_CASE("first terminal request determines the outcome", "[parse][builtins]") {
     struct Required {
         std::string input;

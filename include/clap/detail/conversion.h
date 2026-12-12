@@ -39,7 +39,6 @@ consteval auto enum_entries() {
     return std::define_static_array(result);
 }
 
-// Decimal grammar only: classification must not depend on receiver type or numeric range.
 inline bool decimal_number(std::string_view text) {
     std::size_t i = 0;
     if (i < text.size() && (text[i] == '+' || text[i] == '-'))
@@ -68,8 +67,6 @@ inline bool decimal_number(std::string_view text) {
     }
     return i == text.size();
 }
-
-inline bool negative_number(std::string_view text) { return text.starts_with('-') && decimal_number(text); }
 
 inline bool ascii_equal_folded(std::string_view text, std::string_view expected) {
     if (text.size() != expected.size())

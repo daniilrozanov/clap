@@ -38,10 +38,10 @@ TEMPLATE_TEST_CASE("integer conversion checks both type boundaries", "[parse][in
     const auto below = std::is_signed_v<T> ? "-" + increment_decimal(low.substr(1)) : "-1";
     const auto above = increment_decimal(high);
     INFO("type: " << typeid(T).name());
-    SECTION("minimum") { parse_test::success(Args<T>{std::numeric_limits<T>::min()}, {"app", low}); }
+    SECTION("minimum") { parse_test::success(Args<T>{std::numeric_limits<T>::min()}, {"app", "--", low}); }
     SECTION("maximum") { parse_test::success(Args<T>{std::numeric_limits<T>::max()}, {"app", high}); }
     SECTION("below minimum") {
-        parse_test::error<Args<T>>({"app", below}, clap::parse_errc::invalid_value, 1, "value");
+        parse_test::error<Args<T>>({"app", "--", below}, clap::parse_errc::invalid_value, 2, "value");
         const auto scanned = clap::scanner<T>::scan(below);
         REQUIRE_FALSE(scanned);
         CHECK(scanned.error().code() == (std::is_signed_v<T> ? clap::scan_error::value_negative_overflow
@@ -58,7 +58,7 @@ TEMPLATE_TEST_CASE("integer conversion checks both type boundaries", "[parse][in
 TEST_CASE("integers use complete decimal input", "[parse][integer]") {
     parse_test::success(Args<int>{10}, {"app", "010"});
     parse_test::success(Args<int>{10}, {"app", "+10"});
-    parse_test::success(Args<int>{0}, {"app", "-0"});
+    parse_test::success(Args<int>{0}, {"app", "--", "-0"});
     for (const auto text : {"", "12x", " 12", "12 ", "0x10", "0b10", "1_0", "1'0", "1e2", "+", "++1", "1.0"}) {
         INFO("value: " << text);
         parse_test::error<Args<int>>({"app", text}, clap::parse_errc::invalid_value, 1, "value");
@@ -67,5 +67,5 @@ TEST_CASE("integers use complete decimal input", "[parse][integer]") {
         CHECK(scanned.error().code() == (std::string_view{text}.empty() ? clap::scan_error::end_of_input
                                                                         : clap::scan_error::invalid_scanned_value));
     }
-    parse_test::error<Args<unsigned>>({"app", "-0"}, clap::parse_errc::invalid_value, 1, "value");
+    parse_test::error<Args<unsigned>>({"app", "--", "-0"}, clap::parse_errc::invalid_value, 2, "value");
 }

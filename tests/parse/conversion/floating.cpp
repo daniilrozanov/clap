@@ -21,7 +21,7 @@ TEMPLATE_TEST_CASE("floating conversion accepts decimal notation", "[parse][floa
     parse_test::success(Args<T>{static_cast<T>(0.5)}, {"app", ".5"});
     parse_test::success(Args<T>{static_cast<T>(1)}, {"app", "1."});
     parse_test::success(Args<T>{static_cast<T>(1000)}, {"app", "1e3"});
-    parse_test::success(Args<T>{static_cast<T>(-0.125L)}, {"app", "-1.25e-1"});
+    parse_test::success(Args<T>{static_cast<T>(-0.125L)}, {"app", "--", "-1.25e-1"});
     parse_test::success(Args<T>{static_cast<T>(1000)}, {"app", "1E+3"});
     parse_test::success(Args<T>{static_cast<T>(1.5)}, {"app", "+1.5"});
     parse_test::success(Args<T>{static_cast<T>(0.5)}, {"app", "+.5"});
