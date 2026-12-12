@@ -197,7 +197,9 @@ struct min_items_factory {
  * The constant must be implicitly convertible to the field's value type.
  *
  * @par Names
- * Names are case-sensitive ASCII alphanumeric characters.
+ * Names are single case-sensitive ASCII letters, digits or punctuation (`0x21`–`0x7E`),
+ * excluding `-`.
+ * Non-alphanumeric names must be explicit.
  * Omit the `-` prefix in the annotation.
  * Repeat the annotation to add distinct aliases.
  * Each name must be unique within the command's short options.

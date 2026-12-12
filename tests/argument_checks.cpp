@@ -39,6 +39,12 @@ TEST_CASE("argument annotation inference", "[argument][annotations]") {
         [[=clap::short_arg('9')]] std::optional<int> limit;
         [[=clap::short_arg('0')]] std::vector<std::string> values;
     };
+    struct punctuation {
+        [[=clap::short_arg('#')]] bool flag;
+        [[=clap::short_arg('@')]] std::optional<int> limit;
+        [[=clap::short_arg(',')]] std::vector<std::string> values;
+        [[=clap::short_arg('_')]] int _value;
+    };
     struct Paths {
         std::filesystem::path input;
         [[=clap::long_arg]] std::optional<std::filesystem::path> output;
@@ -61,6 +67,10 @@ TEST_CASE("argument annotation inference", "[argument][annotations]") {
     CHECK(argument_matches(^^digits::flag, named, constant, false, scalar, '1'));
     CHECK(argument_matches(^^digits::limit, named, value, false, optional, '9'));
     CHECK(argument_matches(^^digits::values, named, value, false, collection, '0'));
+    CHECK(argument_matches(^^punctuation::flag, named, constant, false, scalar, '#'));
+    CHECK(argument_matches(^^punctuation::limit, named, value, false, optional, '@'));
+    CHECK(argument_matches(^^punctuation::values, named, value, false, collection, ','));
+    CHECK(argument_matches(^^punctuation::_value, named, value, true, scalar, '_'));
 }
 
 TEST_CASE("argument reflects member types and receiver shapes", "[argument][metadata]") {

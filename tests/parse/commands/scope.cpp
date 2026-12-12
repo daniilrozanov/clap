@@ -67,3 +67,18 @@ TEST_CASE("digit aliases and negative-looking tokens follow the active command s
     CHECK(text->starts_with("Usage: root leaf "));
     parse_test::error<root, options>({"app", "leaf", "-7"}, clap::parse_errc::unknown_option, 2, "-7");
 }
+
+TEST_CASE("punctuation aliases follow command scopes and the separator", "[parse][command][short]") {
+    struct child {
+        [[= clap::short_arg('@')]] int value = 0;
+        std::vector<std::string> tokens;
+        bool operator==(const child &) const = default;
+    };
+    struct root {
+        [[ = clap::short_arg('@'), = clap::short_arg('^') ]] bool flag;
+        [[= clap::subcommand]] std::variant<child> command;
+        bool operator==(const root &) const = default;
+    };
+    parse_test::success(root{true, child{3, {"-@", "-", "--"}}}, {"app", "-@", "child", "-@3", "--", "-@", "-", "--"});
+    parse_test::error<root>({"app", "child", "-^"}, clap::parse_errc::unknown_option, 2, "-^");
+}

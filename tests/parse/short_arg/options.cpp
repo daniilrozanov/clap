@@ -72,3 +72,45 @@ TEST_CASE("pending negative values take precedence over declared digit flags", "
     parse_test::success(args{-10, false, false}, {"app", "--limit=-10"});
     parse_test::success(args{-10, true, true}, {"app", "-9", "-10", "-10"});
 }
+
+TEST_CASE("punctuation short aliases consume values literally", "[parse][short]") {
+    struct args {
+        [[ = clap::short_arg('@'), = clap::short_arg('"'), = clap::short_arg('\\'),
+           = clap::long_arg ]] std::string output = "";
+        [[= clap::short_arg('#')]] bool flag;
+        bool operator==(const args &) const = default;
+    };
+    parse_test::success(args{"value", false}, {"app", "-@", "value"});
+    parse_test::success(args{"value", false}, {"app", "-@value"});
+    parse_test::success(args{"value", false}, {"app", "-\"value"});
+    parse_test::success(args{"value", false}, {"app", "-\\value"});
+    parse_test::success(args{"=value", false}, {"app", "-@=value"});
+    parse_test::success(args{"", false}, {"app", "-@", ""});
+    parse_test::success(args{"-#", false}, {"app", "-@", "-#"});
+    parse_test::success(args{"--", false}, {"app", "-@", "--"});
+    parse_test::success(args{"second", true}, {"app", "-@first", "-#", "--output=second"});
+    parse_test::error<args>({"app", "-@"}, clap::parse_errc::missing_value, 1, "@");
+    parse_test::error<args>({"app", "--@"}, clap::parse_errc::unknown_option, 1, "--@");
+}
+
+TEST_CASE("punctuation short values preserve conversion boundaries and error indices", "[parse][short]") {
+    struct args {
+        [[ = clap::short_arg('='), = clap::short_arg(':') ]] int value = 0;
+        bool operator==(const args &) const = default;
+    };
+    parse_test::success(args{12}, {"app", "-=12"});
+    parse_test::success(args{12}, {"app", "-=", "12"});
+    parse_test::success(args{-12}, {"app", "-:-12"});
+    parse_test::error<args>({"app", "-==12"}, clap::parse_errc::invalid_value, 1, "=");
+    parse_test::error<args>({"app", "-:bad"}, clap::parse_errc::invalid_value, 1, ":");
+    parse_test::error<args>({"app", "-:", "bad"}, clap::parse_errc::invalid_value, 2, ":");
+    parse_test::error<args>({"app", "-="}, clap::parse_errc::missing_value, 1, "=");
+}
+
+TEST_CASE("explicit underscore short aliases select their field", "[parse][short]") {
+    struct args {
+        [[= clap::short_arg('_')]] int _value;
+        bool operator==(const args &) const = default;
+    };
+    parse_test::success(args{3}, {"app", "-_3"});
+}

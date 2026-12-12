@@ -61,6 +61,17 @@ TEST_CASE("digit built-in aliases return the first terminal request in a group",
     parse_test::error<args, digits>({"app", "-01"}, clap::parse_errc::unknown_option, 1, "-01");
 }
 
+TEST_CASE("punctuation built-in aliases return terminal requests", "[parse][builtins]") {
+    constexpr clap::settings options{
+        .help_names = {clap::short_arg('?')}, .version = "application 7.3", .version_names = {clap::short_arg('%')}};
+    const auto text = parse_test::help<Empty, options>({"app", "-?%"});
+    REQUIRE(text);
+    CHECK(text->contains("-?"));
+    CHECK(text->contains("-%"));
+    parse_test::version<Empty, options>({"app", "-%?"}, "application 7.3");
+    parse_test::error<Empty, options>({"app", "-@?"}, clap::parse_errc::unknown_option, 1, "-@?");
+}
+
 TEST_CASE("first terminal request determines the outcome", "[parse][builtins]") {
     struct Required {
         std::string input;

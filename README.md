@@ -192,7 +192,8 @@ is a declaration error.
 
 ### Short groups
 
-Short aliases are single case-sensitive ASCII letters or digits (`[A-Za-z0-9]`).
+Short aliases are single case-sensitive ASCII letters, digits or punctuation (`0x21`–`0x7E`), excluding `-`.
+Non-alphanumeric aliases must be explicit.
 
 ```cpp
 struct Args {

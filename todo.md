@@ -18,7 +18,8 @@ tracks implementation status, decisions and deferred extensions.
 
 - [x] Support enum aliases, command aliases and canonical paths.
 - [x] Implement built-in string, character, Boolean and decimal numeric conversion.
-- [x] Support alphanumeric short aliases and uniform short-option routing.
+- [x] Support explicit visible ASCII short aliases except `-`, alphanumeric inference,
+  and uniform short-option routing.
 - [x] Implement enum text conversion.
 - [x] Preserve original input indices in diagnostics.
 - [x] Implement fixed positional and named routing, exact aliases, short groups,

@@ -313,6 +313,13 @@ private:
             reject("clap: incompatible field roles", member);
         if (!declaration.names.empty() && (declaration.selector || declaration.remainder))
             reject("clap: names are not applicable to selector or remainder", member);
+        for (const auto &name : declaration.names) {
+            if (name.kind == annotation_kind::short_name && name.inferred) {
+                const auto initial = std::meta::identifier_of(member).front();
+                if (!is_letter(initial) && !is_digit(initial))
+                    reject("clap: invalid short name", member);
+            }
+        }
         if (declaration.selector) {
             if (receiver.shape != receiver_shape::variant || info.initialized)
                 reject("clap: selector requires a variant without an initializer", member);
@@ -479,7 +486,7 @@ private:
             const auto &binding = bindings[i];
             const auto name = binding.name.view();
             if (binding.is_short) {
-                if (name.size() != 1 || !(is_letter(name.front()) || is_digit(name.front())))
+                if (name.size() != 1 || name.front() < '!' || name.front() > '~' || name.front() == '-')
                     reject("clap: invalid short name", where);
             } else if (!valid_long_name(name)) {
                 reject("clap: invalid long name", where);

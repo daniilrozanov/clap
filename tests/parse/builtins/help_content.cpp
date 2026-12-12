@@ -38,6 +38,20 @@ TEST_CASE("root help describes names actions labels and descriptions", "[parse][
     CHECK(text->contains("-1"));
 }
 
+TEST_CASE("help preserves punctuation aliases and their value labels", "[parse][help]") {
+    struct args {
+        [[
+            = clap::short_arg(','), = clap::short_arg('"'), = clap::short_arg('\\'), = clap::long_arg("output"),
+            = clap::value_name("PATH")
+        ]] std::string output;
+        [[ = clap::short_arg('['), = clap::short_arg(']'), = clap::short_arg('|'), = clap::short_arg('#') ]] bool flag;
+    };
+    const auto text = parse_test::help<args>({"app", "--help"});
+    REQUIRE(text);
+    CHECK(text->contains("-, PATH, -\" PATH, -\\ PATH, --output PATH"));
+    CHECK(text->contains("-[, -], -|, -#"));
+}
+
 TEST_CASE("help distinguishes requiredness and collection repeatability", "[parse][help]") {
     auto required = parse_test::help<Required>({"app", "--help"});
     auto defaulted = parse_test::help<Defaulted>({"app", "--help"});

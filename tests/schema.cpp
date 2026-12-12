@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <limits>
 #include <set>
+#include <string_view>
 
 #include "test_checks.hpp"
 
@@ -74,6 +75,9 @@ struct PositionalField { T value; };
 
 template <typename T>
 struct NamedField { [[=clap::long_arg]] T value; };
+
+template <char Name>
+struct short_field { [[=clap::short_arg(Name)]] bool value; };
 
 template <typename T>
 struct RemainderField { [[=clap::remainder]] T value; };
@@ -493,6 +497,53 @@ TEST_CASE("digit short aliases retain explicit bindings and collision rules", "[
     CHECK_FALSE(schema_accepts<digits, clap::settings{.help_names = {clap::short_arg('1')}}>());
     CHECK(schema_accepts<digits, clap::settings{.help = false, .help_names = {clap::short_arg('1')}}>());
     CHECK_FALSE(schema_accepts<digits, clap::settings{.version = "app", .version_names = {clap::short_arg('9')}}>());
+}
+
+TEST_CASE("short names accept visible ASCII except hyphen", "[schema][names]") {
+    static constexpr std::string_view names =
+        "!\"#$%&'()*+,./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+    template for (constexpr char name : names) {
+        INFO("short name: " << name);
+        CHECK(schema_accepts<short_field<name>, clap::settings{.help = false}>());
+    }
+}
+
+TEST_CASE("invalid short names are rejected on fields and built-ins", "[schema][names]") {
+    struct empty {};
+    static constexpr std::array names{'\0', '\t', '\n', '\x1f', ' ', '-', '\x7f', '\x80', '\xff'};
+    template for (constexpr char name : names) {
+        INFO("short name byte: " << static_cast<unsigned>(static_cast<unsigned char>(name)));
+        CHECK_FALSE(schema_accepts<short_field<name>>());
+        constexpr clap::settings help{.help_names = {clap::short_arg(name)}};
+        constexpr clap::settings disabled_help{.help = false, .help_names = {clap::short_arg(name)}};
+        constexpr clap::settings version{.version = "app", .version_names = {clap::short_arg(name)}};
+        constexpr clap::settings disabled_version{.version_names = {clap::short_arg(name)}};
+        CHECK_FALSE(schema_accepts<empty, help>());
+        CHECK_FALSE(schema_accepts<empty, disabled_help>());
+        CHECK_FALSE(schema_accepts<empty, version>());
+        CHECK_FALSE(schema_accepts<empty, disabled_version>());
+    }
+}
+
+TEST_CASE("punctuation short aliases participate in collision checks", "[schema][names]") {
+    struct duplicate {
+        [[ = clap::short_arg('#'), = clap::short_arg('#', false) ]] bool flag;
+    };
+    struct shared {
+        [[= clap::short_arg('#')]] bool first;
+        [[= clap::short_arg('#')]] bool second;
+    };
+    struct empty {};
+    CHECK_FALSE(schema_accepts<duplicate>());
+    CHECK_FALSE(schema_accepts<shared>());
+    CHECK_FALSE(schema_accepts<short_field<'?'>, clap::settings{.help_names = {clap::short_arg('?')}}>());
+    CHECK(schema_accepts<short_field<'?'>, clap::settings{.help = false, .help_names = {clap::short_arg('?')}}>());
+    CHECK_FALSE(
+        schema_accepts<short_field<'$'>, clap::settings{.version = "app", .version_names = {clap::short_arg('$')}}>());
+    CHECK_FALSE(schema_accepts<empty, clap::settings{.help_names = {clap::short_arg('?'), clap::short_arg('?')}}>());
+    CHECK_FALSE(schema_accepts<empty, clap::settings{.help_names = {clap::short_arg('?')},
+                                                     .version = "app",
+                                                     .version_names = {clap::short_arg('?')}}>());
 }
 
 TEST_CASE("built-in help reserves command names and aliases recursively", "[schema][commands][help]") {
@@ -1058,7 +1109,7 @@ TEST_CASE("built-in settings validate enabled names and command scope", "[schema
     CHECK_FALSE(schema_accepts<Empty, clap::settings{.version = "app", .version_names = {}}>());
     CHECK(schema_accepts<Empty, clap::settings{.help_names = {clap::short_arg('1')}}>());
     CHECK(schema_accepts<Empty, clap::settings{.version = "app", .version_names = {clap::short_arg('0')}}>());
-    CHECK_FALSE(schema_accepts<Empty, clap::settings{.help_names = {clap::short_arg('?')}}>());
+    CHECK(schema_accepts<Empty, clap::settings{.help_names = {clap::short_arg('?')}}>());
     CHECK_FALSE(schema_accepts<Empty, clap::settings{.help_names = {clap::short_arg('1'), clap::short_arg('1')}}>());
     CHECK_FALSE(schema_accepts<Empty, clap::settings{.help = false,
                                                      .help_names = {clap::short_arg('1'), clap::short_arg('1')}}>());

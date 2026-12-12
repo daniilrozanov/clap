@@ -41,3 +41,22 @@ TEST_CASE("digit and letter short aliases share grouped action ordering", "[pars
     parse_test::success(args{true, true, 0}, {"app", "-q21"});
     parse_test::error<args>({"app", "-12x"}, clap::parse_errc::unknown_option, 1, "-12x");
 }
+
+TEST_CASE("punctuation short groups preserve actions and value boundaries", "[parse][short]") {
+    struct args {
+        [[ = clap::short_arg('^'), = clap::short_arg('$', false) ]] bool flag;
+        [[ = clap::short_arg('#'), = clap::short_arg('1'), = clap::count ]] int count;
+        [[= clap::short_arg('=')]] bool equal;
+        [[ = clap::short_arg(','), = clap::short_arg('v') ]] std::string output = "";
+        bool operator==(const args &) const = default;
+    };
+    parse_test::success(args{true, 2, true, "a,b"}, {"app", "-^1#=,a,b"});
+    parse_test::success(args{false, 1, true, "-^#"}, {"app", "-^$#=v", "-^#"});
+    parse_test::success(args{true, 1, true, ""}, {"app", "-^=#"});
+    parse_test::success(args{true, 0, false, "^#"}, {"app", "-^,^#"});
+    parse_test::error<args>({"app", "-^,"}, clap::parse_errc::missing_value, 1, ",");
+    parse_test::error<args>({"app", "-^?"}, clap::parse_errc::unknown_option, 1, "-^?");
+    parse_test::error<args>({"app", "-^-"}, clap::parse_errc::unknown_option, 1, "-^-");
+    parse_test::error<args, clap::settings{.on_repeat = clap::repeat_policy::error}>(
+        {"app", "-^$"}, clap::parse_errc::repeated_argument, 1, "$");
+}
