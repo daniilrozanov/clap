@@ -6,7 +6,6 @@
 #include <clap/detail/utils.h>
 
 #include <cstddef>
-#include <meta>
 #include <ranges>
 #include <span>
 #include <string>
@@ -46,13 +45,13 @@ consteval void append_field_details(std::string &text, const field_record &field
     if (!field.description.view().empty())
         text += "  " + std::string(field.description.view());
     text += "\n";
-    if (std::meta::is_enum_type(field.value_type)) {
+    if (field.is_enum) {
         text += "    Choices:";
         for (const auto &choice : field.choices.view()) {
-            for (const auto &name : choice.metadata.names.view())
+            for (const auto &name : choice.names.view())
                 text += " " + std::string(name.view());
-            if (!choice.metadata.description.view().empty())
-                text += " (" + std::string(choice.metadata.description.view()) + ")";
+            if (!choice.description.view().empty())
+                text += " (" + std::string(choice.description.view()) + ")";
         }
         text += "\n";
     }

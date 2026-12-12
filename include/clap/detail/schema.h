@@ -37,6 +37,8 @@ enum class binding_action : std::uint8_t {
     none,
     value,
     constant,
+    set_true,
+    set_false,
     increment,
     help,
     version
@@ -48,20 +50,37 @@ struct binding_range {
     std::size_t count;
 };
 
-// Associate one option spelling with its action and optional constant value.
+// Associate one option spelling with its action and source annotation for explicit constants.
 struct binding_record {
     bool is_short;
     static_text name;
     binding_action action;
-    std::meta::info constant{};
+    std::size_t annotation_ordinal = 0;
 };
+
+consteval std::meta::info binding_constant(std::meta::info member, const binding_record &binding) {
+    if (binding.action == binding_action::set_true)
+        return std::meta::reflect_constant(true);
+    if (binding.action == binding_action::set_false)
+        return std::meta::reflect_constant(false);
+    return std::meta::extract<annotation>(std::meta::annotations_of(member)[binding.annotation_ordinal]).constant;
+}
+
+template <typename Args, std::size_t Index>
+consteval std::meta::info field_member() {
+    return std::meta::nonstatic_data_members_of(^^Args, std::meta::access_context::unchecked())[Index];
+}
+
+template <typename Args, std::size_t Index>
+using field_receiver = [:std::meta::type_of(field_member<Args, Index>()):];
+
+template <typename Args, std::size_t Index>
+using field_value = typename receiver_traits<field_receiver<Args, Index>>::element;
 
 // Describe a field's resolved receiver, CLI behavior, bindings, and help metadata.
 struct field_record {
-    // GCC 16 can merge promoted same-named local members from different classes without this owner key.
-    std::meta::info owner;
-    std::meta::info member;
-    std::meta::info value_type;
+    static_text identifier;
+    bool is_enum;
     receiver_shape shape;
     field_kind kind;
     bool required;
@@ -71,10 +90,10 @@ struct field_record {
     static_text description;
     static_text value_name;
     binding_range bindings;
-    static_range<enum_record> choices;
+    static_range<named_description> choices;
 
-    consteval bool named() const { return kind == field_kind::named || kind == field_kind::counter; }
-    consteval bool multiple() const { return shape == receiver_shape::collection; }
+    constexpr bool named() const { return kind == field_kind::named || kind == field_kind::counter; }
+    constexpr bool multiple() const { return shape == receiver_shape::collection; }
 };
 
 class schema;
@@ -88,7 +107,6 @@ struct command_record {
 
 // Hold the statically promoted metadata and lookup tables for one command.
 struct schema_storage {
-    std::meta::info type;
     named_description metadata;
     static_range<field_record> fields;
     static_range<std::size_t> positions;
@@ -109,28 +127,27 @@ public:
     consteval explicit schema(std::meta::info type, settings options = {}, bool root = true)
         : storage(build(type, options, root)) {}
 
-    consteval std::meta::info type() const { return storage.type; }
-    consteval std::span<const static_text> names() const { return storage.metadata.names.view(); }
-    consteval static_text description() const { return storage.metadata.description; }
-    consteval std::span<const field_record> fields() const { return storage.fields.view(); }
-    consteval auto indices() const { return std::views::indices(fields().size()); }
-    consteval std::span<const binding_record> bindings(const field_record &field) const {
+    constexpr std::span<const static_text> names() const { return storage.metadata.names.view(); }
+    constexpr static_text description() const { return storage.metadata.description; }
+    constexpr std::span<const field_record> fields() const { return storage.fields.view(); }
+    constexpr auto indices() const { return std::views::indices(fields().size()); }
+    constexpr std::span<const binding_record> bindings(const field_record &field) const {
         return storage.bindings.view().subspan(field.bindings.first, field.bindings.count);
     }
-    consteval std::span<const command_record> commands() const { return storage.commands.view(); }
-    consteval bool help_command() const { return storage.help_command; }
-    consteval std::span<const binding_record> builtin_bindings() const {
+    constexpr std::span<const command_record> commands() const { return storage.commands.view(); }
+    constexpr bool help_command() const { return storage.help_command; }
+    constexpr std::span<const binding_record> builtin_bindings() const {
         return storage.bindings.view().subspan(storage.help.first);
     }
-    consteval std::span<const binding_record> help_bindings() const {
+    constexpr std::span<const binding_record> help_bindings() const {
         return storage.bindings.view().subspan(storage.help.first, storage.help.count);
     }
-    consteval std::span<const binding_record> version_bindings() const {
+    constexpr std::span<const binding_record> version_bindings() const {
         return storage.bindings.view().subspan(storage.version.first, storage.version.count);
     }
-    consteval static_text version_text() const { return storage.version_text; }
-    consteval std::size_t position(std::size_t index) const { return storage.positions.view()[index]; }
-    consteval std::size_t suffix_size() const { return storage.suffix_size; }
+    constexpr static_text version_text() const { return storage.version_text; }
+    constexpr std::size_t position(std::size_t index) const { return storage.positions.view()[index]; }
+    constexpr std::size_t suffix_size() const { return storage.suffix_size; }
 
     // Public const storage keeps schemas structural for static promotion of child commands.
     // Construction is the only writer; consumers receive spans of const records.
@@ -147,7 +164,7 @@ private:
 
     // Collect field annotations temporarily before resolving their effective CLI meaning.
     struct field_declaration {
-        std::vector<annotation> names;
+        std::vector<annotation_entry> names;
         bool count = false;
         bool selector = false;
         bool remainder = false;
@@ -200,17 +217,20 @@ private:
         }
     }
 
-    static consteval void validate_enum(std::meta::info type, std::span<const enum_record> choices) {
+    static consteval void validate_enum(std::meta::info type, std::span<const named_description> choices) {
         const auto entries = read_annotations(type);
         validate_annotations(type, entries);
         if (!entries.empty())
             reject("clap: annotation is not applicable to an enum type", type);
         std::vector<static_text> names;
-        for (const auto &choice : choices) {
-            validate_named(choice.value, annotation_kind::enum_name, read_annotations(choice.value), choice.metadata);
-            for (const auto &name : choice.metadata.names.view()) {
+        const auto enumerators = std::meta::enumerators_of(type);
+        for (const auto index : std::views::indices(choices.size())) {
+            const auto value = enumerators[index];
+            const auto &choice = choices[index];
+            validate_named(value, annotation_kind::enum_name, read_annotations(value), choice);
+            for (const auto &name : choice.names.view()) {
                 if (std::ranges::any_of(names, [&](const auto &previous) { return previous.view() == name.view(); }))
-                    reject("clap: duplicate enum alias", choice.value);
+                    reject("clap: duplicate enum alias", value);
                 names.push_back(name);
             }
         }
@@ -243,7 +263,7 @@ private:
             switch (value.kind) {
             case annotation_kind::short_name:
             case annotation_kind::long_name:
-                result.names.push_back(value);
+                result.names.push_back(entry);
                 break;
             case annotation_kind::count:
                 result.count = true;
@@ -281,7 +301,8 @@ private:
         return result;
     }
 
-    static consteval binding_record make_binding(const annotation &value, const member_info &info, bool counter) {
+    static consteval binding_record make_binding(const annotation_entry &entry, const member_info &info, bool counter) {
+        const auto &value = entry.value;
         const bool short_name = value.kind == annotation_kind::short_name;
         std::string name;
         if (value.inferred)
@@ -293,12 +314,11 @@ private:
         const bool boolean = info.receiver.element == ^^bool;
         return {.is_short = short_name,
                 .name = static_text{name},
-                .action = constant || boolean ? binding_action::constant
-                          : counter           ? binding_action::increment
-                                              : binding_action::value,
-                .constant = constant  ? value.constant
-                            : boolean ? std::meta::reflect_constant(true)
-                                      : std::meta::info{}};
+                .action = constant  ? binding_action::constant
+                          : boolean ? binding_action::set_true
+                          : counter ? binding_action::increment
+                                    : binding_action::value,
+                .annotation_ordinal = constant ? entry.ordinal : 0};
     }
 
     static consteval void validate_field(const member_info &info, const field_declaration &declaration, field_kind kind,
@@ -313,7 +333,8 @@ private:
             reject("clap: incompatible field roles", member);
         if (!declaration.names.empty() && (declaration.selector || declaration.remainder))
             reject("clap: names are not applicable to selector or remainder", member);
-        for (const auto &name : declaration.names) {
+        for (const auto &entry : declaration.names) {
+            const auto &name = entry.value;
             if (name.kind == annotation_kind::short_name && name.inferred) {
                 const auto initial = std::meta::identifier_of(member).front();
                 if (!is_letter(initial) && !is_digit(initial))
@@ -354,8 +375,9 @@ private:
                 reject("clap: constants cannot target collections", member);
             // Constants must be implicitly convertible to the value type, as in copy-initialization.
             if (!std::meta::extract<bool>(std::meta::substitute(
-                    ^^std::convertible_to, {
-                                               std::meta::type_of(binding.constant), receiver.element})))
+                    ^^std::convertible_to,
+                    {
+                        std::meta::type_of(binding_constant(member, binding)), receiver.element})))
                 reject("clap: incompatible constant", member);
         }
     }
@@ -393,11 +415,10 @@ private:
         if (kind == field_kind::named && boolean && declaration.negative_names.value_or(options.negative_names)) {
             const auto end = bindings.size();
             for (const auto i : std::views::indices(end) | std::views::drop(first))
-                if (!bindings[i].is_short && bindings[i].constant == std::meta::reflect_constant(true))
+                if (!bindings[i].is_short && binding_constant(member, bindings[i]) == std::meta::reflect_constant(true))
                     bindings.push_back({.is_short = false,
                                         .name = static_text{"no-" + std::string(bindings[i].name.view())},
-                                        .action = binding_action::constant,
-                                        .constant = std::meta::reflect_constant(false)});
+                                        .action = binding_action::set_false});
         }
 
         bool required = !info.initialized && receiver.shape != receiver_shape::optional &&
@@ -427,14 +448,13 @@ private:
                 c = c == '-' ? '_' : is_lower(c) ? c - 'a' + 'A' : c;
             label = static_text{text};
         }
-        static_range<enum_record> choices;
+        static_range<named_description> choices;
         if (std::meta::is_enum_type(receiver.element)) {
             choices = enum_choices(receiver.element);
             validate_enum(receiver.element, choices.view());
         }
-        return {.owner = std::meta::parent_of(member),
-                .member = member,
-                .value_type = receiver.element,
+        return {.identifier = static_text{std::meta::identifier_of(member)},
+                .is_enum = std::meta::is_enum_type(receiver.element),
                 .shape = receiver.shape,
                 .kind = kind,
                 .required = required,
@@ -451,26 +471,29 @@ private:
                 .choices = choices};
     }
 
-    static consteval std::size_t validate_layout(std::span<const field_record> fields) {
+    static consteval std::size_t validate_layout(std::meta::info type, std::span<const field_record> fields) {
+        const auto members = std::meta::nonstatic_data_members_of(type, std::meta::access_context::unchecked());
         std::optional<field_kind> tail;
         std::size_t suffix_size = 0;
         bool optional = false;
         bool positional = false;
-        for (const auto &field : fields) {
+        for (const auto index : std::views::indices(fields.size())) {
+            const auto &field = fields[index];
+            const auto member = members[index];
             if (field.named())
                 continue;
             if (tail) {
                 if (*tail != field_kind::positional || field.kind != field_kind::positional || !field.required)
-                    reject("clap: positional argument after a tail or selector", field.member);
+                    reject("clap: positional argument after a tail or selector", member);
                 ++suffix_size;
             }
             if (optional && field.required)
-                reject("clap: required positional argument after optional", field.member);
+                reject("clap: required positional argument after optional", member);
             if (field.kind == field_kind::selector && optional)
-                reject("clap: selector requires a required single positional prefix", field.member);
+                reject("clap: selector requires a required single positional prefix", member);
             if (field.kind == field_kind::remainder && !positional &&
                 std::ranges::any_of(fields, [](const auto &candidate) { return candidate.named(); }))
-                reject("clap: named fields are unreachable after immediate remainder", field.member);
+                reject("clap: named fields are unreachable after immediate remainder", member);
             // Built-ins may be unreachable too; unlike user fields this is allowed.
             if (field.multiple() || field.kind == field_kind::selector)
                 tail = field.kind;
@@ -553,7 +576,7 @@ private:
                 }
             }
         }
-        const auto suffix_size = validate_layout(fields);
+        const auto suffix_size = validate_layout(type, fields);
         const bool help_command = options.help && !commands.empty();
         validate_command_names(commands, help_command, type);
         const auto help = append_builtin(options.help_names, options.help, binding_action::help, bindings);
@@ -566,8 +589,7 @@ private:
             positions[i] = position;
             position += !fields[i].named();
         }
-        return {.type = type,
-                .metadata = metadata,
+        return {.metadata = metadata,
                 .fields = static_range<field_record>{fields},
                 .positions = static_range<std::size_t>{positions},
                 .suffix_size = suffix_size,

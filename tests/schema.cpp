@@ -3,6 +3,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <array>
+#include <concepts>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <set>
@@ -102,7 +104,88 @@ struct MinimumStatic {
     [[= clap::min_items(1)]] static constexpr int value = 0;
 };
 
+struct schema_observation {
+    std::size_t commands = 0;
+    std::size_t fields = 0;
+    std::size_t bindings = 0;
+    std::size_t choices = 0;
+    std::size_t aliases = 0;
+    bool resolved_settings = true;
+};
+
+constexpr schema_observation inspect_schema(const clap::detail::schema &command) {
+    schema_observation result{.commands = 1};
+    result.resolved_settings =
+        command.help_bindings().size() == 1 && command.help_bindings().front().name.view() == "usage";
+    for (const auto index : command.indices()) {
+        const auto &field = command.fields()[index];
+        ++result.fields;
+        result.bindings += command.bindings(field).size();
+        result.choices += field.choices.view().size();
+        for (const auto &choice : field.choices.view())
+            result.aliases += choice.names.view().size();
+        if (field.named() && !field.multiple())
+            result.resolved_settings &= field.on_repeat == clap::repeat_policy::error;
+        if (field.multiple())
+            result.resolved_settings &= field.delimiter.view() == "::";
+    }
+    for (const auto &entry : command.commands()) {
+        const auto child = inspect_schema(*entry.child);
+        result.commands += child.commands;
+        result.fields += child.fields;
+        result.bindings += child.bindings;
+        result.choices += child.choices;
+        result.aliases += child.aliases;
+        result.resolved_settings &= child.resolved_settings && entry.child->version_bindings().empty() &&
+                                    entry.child->version_text().view().empty();
+    }
+    return result;
+}
+
 } // namespace
+
+TEST_CASE("canonical schema supports constant and runtime traversal", "[schema][metadata]") {
+    struct Child {
+        [[= clap::long_arg]] std::optional<Format> format;
+        std::vector<int> values;
+    };
+    struct Root {
+        [[= clap::long_arg]] bool verbose;
+        [[= clap::subcommand]] std::variant<std::monostate, Child> command;
+    };
+    static constexpr clap::settings options{.on_repeat = clap::repeat_policy::error,
+                                            .delimiter = "::",
+                                            .negative_names = true,
+                                            .help_names = {clap::long_arg("usage")},
+                                            .version = "1.0"};
+    static constexpr auto &command = clap::detail::command_schema<Root, options>;
+    constexpr auto compiled = inspect_schema(command);
+    static_assert(compiled.commands == 2 && compiled.fields == 4 && compiled.bindings == 3 && compiled.choices == 3 &&
+                  compiled.aliases == 4 && compiled.resolved_settings);
+    const auto actual = inspect_schema(command);
+    CHECK(actual.commands == compiled.commands);
+    CHECK(actual.fields == compiled.fields);
+    CHECK(actual.bindings == compiled.bindings);
+    CHECK(actual.choices == compiled.choices);
+    CHECK(actual.aliases == compiled.aliases);
+    CHECK(actual.resolved_settings);
+    CHECK(command.names().front().view() == "root");
+    CHECK(command.position(1) == 0);
+    CHECK(command.suffix_size() == 0);
+    CHECK(command.help_command());
+    CHECK(command.version_bindings().front().name.view() == "version");
+    CHECK(command.version_text().view() == "1.0");
+    const auto &child = *command.commands().front().child;
+    CHECK(child.names().front().view() == "child");
+    CHECK(command.commands().front().alternative == 1);
+    CHECK(child.fields().front().identifier.view() == "format");
+    CHECK(child.fields().front().is_enum);
+    CHECK_FALSE(child.fields()[1].is_enum);
+    CHECK(child.bindings(child.fields().front()).front().name.view() == "format");
+    const auto choices = child.fields().front().choices.view();
+    CHECK(choices[1].names.view()[1].view() == "application/json");
+    CHECK(choices[2].description.view() == "YAML output.");
+}
 
 TEST_CASE("aliases retain individual actions and optional element types", "[schema][metadata]") {
     constexpr bool correct = [] consteval {
@@ -110,9 +193,10 @@ TEST_CASE("aliases retain individual actions and optional element types", "[sche
         const auto &field = command.fields()[0];
         const auto names = command.bindings(field);
         using Action = clap::detail::binding_action;
-        return (field.value_type == ^^Format) && names.size() == 3 && names[0].action == Action::value &&
-               names[1].action == Action::value && names[2].action == Action::constant &&
-               std::meta::extract<Format>(names[2].constant) == Format::Json &&
+        return std::same_as<clap::detail::field_value<Mixed, 0>, Format> && names.size() == 3 &&
+               names[0].action == Action::value && names[1].action == Action::value &&
+               names[2].action == Action::constant &&
+               std::meta::extract<Format>(clap::detail::binding_constant(^^Mixed::format, names[2])) == Format::Json &&
                field.description.view() == "Output format." && field.value_name.view() == "FORMAT";
     }();
     CHECK(correct);
@@ -486,10 +570,10 @@ TEST_CASE("digit short aliases retain explicit bindings and collision rules", "[
         const clap::detail::schema command{^^digits};
         const auto flag = command.bindings(command.fields()[0]).front();
         const auto preset = command.bindings(command.fields()[1]).front();
-        return flag.is_short && flag.name.view() == "1" && flag.action == clap::detail::binding_action::constant &&
-               std::meta::extract<bool>(flag.constant) && preset.is_short && preset.name.view() == "9" &&
-               preset.action == clap::detail::binding_action::constant &&
-               std::meta::extract<int>(preset.constant) == 42;
+        return flag.is_short && flag.name.view() == "1" && flag.action == clap::detail::binding_action::set_true &&
+               std::meta::extract<bool>(clap::detail::binding_constant(^^digits::flag, flag)) && preset.is_short &&
+               preset.name.view() == "9" && preset.action == clap::detail::binding_action::constant &&
+               std::meta::extract<int>(clap::detail::binding_constant(^^digits::preset, preset)) == 42;
     }();
     CHECK(bindings);
     CHECK_FALSE(schema_accepts<duplicate>());
@@ -657,7 +741,7 @@ TEST_CASE("string view metadata preserves scalar optional and collection roles",
                fields[1].kind == clap::detail::field_kind::named &&
                fields[2].shape == clap::detail::receiver_shape::optional && !fields[2].required &&
                fields[3].shape == clap::detail::receiver_shape::collection && !fields[3].required &&
-               fields[3].value_type == std::meta::dealias(^^std::string_view) && fields[3].delimiter.view() == ",";
+               std::same_as<clap::detail::field_value<args, 3>, std::string_view> && fields[3].delimiter.view() == ",";
     }();
     CHECK(correct);
 }
@@ -745,12 +829,13 @@ TEST_CASE("field settings override global policies without changing actions", "[
         const clap::detail::schema command{^^Flags};
         const auto names = command.bindings(command.fields()[0]);
         return names.size() == 5 && names[3].name.view() == "no-color" && names[4].name.view() == "no-colour" &&
-               names[3].action == clap::detail::binding_action::constant &&
-               !std::meta::extract<bool>(names[3].constant) &&
-               names[4].action == clap::detail::binding_action::constant &&
-               !std::meta::extract<bool>(names[4].constant) && names[2].is_short && names[2].name.view() == "C" &&
+               names[3].action == clap::detail::binding_action::set_false &&
+               !std::meta::extract<bool>(clap::detail::binding_constant(^^Flags::color, names[3])) &&
+               names[4].action == clap::detail::binding_action::set_false &&
+               !std::meta::extract<bool>(clap::detail::binding_constant(^^Flags::color, names[4])) &&
+               names[2].is_short && names[2].name.view() == "C" &&
                names[2].action == clap::detail::binding_action::constant &&
-               !std::meta::extract<bool>(names[2].constant);
+               !std::meta::extract<bool>(clap::detail::binding_constant(^^Flags::color, names[2]));
     }();
     CHECK(inverses);
 }
@@ -798,7 +883,8 @@ TEST_CASE("string constants and static annotation text preserve their lengths", 
     constexpr bool preserved = [] consteval {
         const clap::detail::schema command{^^Text};
         const auto &field = command.fields()[0];
-        const auto text = std::meta::extract<clap::detail::static_text>(command.bindings(field)[1].constant);
+        const auto text = std::meta::extract<clap::detail::static_text>(
+            clap::detail::binding_constant(^^Text::value, command.bindings(field)[1]));
         return text.size == 3 && text.view()[1] == '\0' && text.view()[2] == 'b' && field.description.size > 50;
     }();
     CHECK(preserved);
@@ -996,7 +1082,8 @@ TEST_CASE("remainder accepts vectors of supported scalar types without splitting
         const auto &field = command.fields()[0];
         return field.kind == clap::detail::field_kind::remainder &&
                field.shape == clap::detail::receiver_shape::collection &&
-               field.value_type == (^^int)&&!field.required && field.delimiter.view().empty();
+               std::same_as<clap::detail::field_value<RemainderField<std::vector<int>>, 0>, int> && !field.required &&
+               field.delimiter.view().empty();
     }();
     CHECK(correct);
 }
@@ -1018,12 +1105,11 @@ TEST_CASE("command and enumerator aliases replace inference unless requested", "
     constexpr bool names = [] consteval {
         const clap::detail::schema command{^^Remove};
         const auto choices = clap::detail::enum_choices(^^Format).view();
-        const auto json = choices[1].metadata.names.view();
-        const auto yaml = choices[2].metadata.names.view();
+        const auto json = choices[1].names.view();
+        const auto yaml = choices[2].names.view();
         return command.names().size() == 2 && command.names()[0].view() == "remove" &&
-               command.names()[1].view() == "rm" && choices[1].value == (^^Format::Json) && json.size() == 2 &&
-               json[0].view() == "json" && json[1].view() == "application/json" &&
-               choices[2].value == (^^Format::Yaml) && yaml.size() == 1 && yaml[0].view() == "yaml";
+               command.names()[1].view() == "rm" && json.size() == 2 && json[0].view() == "json" &&
+               json[1].view() == "application/json" && yaml.size() == 1 && yaml[0].view() == "yaml";
     }();
     CHECK(names);
     CHECK_FALSE(schema_accepts<DuplicateCommands>());
@@ -1059,19 +1145,13 @@ TEST_CASE("enumerator names infer kebab-case and apply replacement rules", "[sch
     constexpr bool names = [] consteval {
         const auto implicit = clap::detail::enum_choices(^^Implicit).view();
         const auto replacement = clap::detail::enum_choices(^^Replacement).view();
-        return implicit[0].value == (^^Implicit::VeryVerbose) && implicit[0].metadata.names.view().size() == 1 &&
-               implicit[0].metadata.names.view()[0].view() == "very-verbose" &&
-               implicit[1].value == (^^Implicit::HTTPServer) && implicit[1].metadata.names.view().size() == 1 &&
-               implicit[1].metadata.names.view()[0].view() == "http-server" &&
-               implicit[2].value == (^^Implicit::__number_of_lines) && implicit[2].metadata.names.view().size() == 1 &&
-               implicit[2].metadata.names.view()[0].view() == "number-of-lines" &&
-               implicit[3].value == (^^Implicit::oneTwoTHREE) && implicit[3].metadata.names.view().size() == 1 &&
-               implicit[3].metadata.names.view()[0].view() == "one-two-three" &&
-               replacement[0].value == (^^Replacement::First) && replacement[0].metadata.names.view().size() == 1 &&
-               replacement[0].metadata.names.view()[0].view() == "one" &&
-               replacement[1].value == (^^Replacement::Second) && replacement[1].metadata.names.view().size() == 2 &&
-               replacement[1].metadata.names.view()[0].view() == "second" &&
-               replacement[1].metadata.names.view()[1].view() == "two";
+        return implicit[0].names.view().size() == 1 && implicit[0].names.view()[0].view() == "very-verbose" &&
+               implicit[1].names.view().size() == 1 && implicit[1].names.view()[0].view() == "http-server" &&
+               implicit[2].names.view().size() == 1 && implicit[2].names.view()[0].view() == "number-of-lines" &&
+               implicit[3].names.view().size() == 1 && implicit[3].names.view()[0].view() == "one-two-three" &&
+               replacement[0].names.view().size() == 1 && replacement[0].names.view()[0].view() == "one" &&
+               replacement[1].names.view().size() == 2 && replacement[1].names.view()[0].view() == "second" &&
+               replacement[1].names.view()[1].view() == "two";
     }();
     CHECK(names);
     CHECK(schema_accepts<ImplicitField>());

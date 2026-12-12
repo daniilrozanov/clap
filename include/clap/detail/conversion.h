@@ -19,25 +19,8 @@
 #include <system_error>
 #include <type_traits>
 #include <utility>
-#include <vector>
 
 namespace clap::detail {
-
-template <typename T>
-struct enum_entry {
-    static_text name;
-    T value;
-};
-
-// Store typed values, not reflected local declarations, in the retained lookup table.
-template <typename T>
-consteval auto enum_entries() {
-    std::vector<enum_entry<T>> result;
-    for (const auto &choice : enum_description<^^T>.view())
-        for (const auto &name : choice.metadata.names.view())
-            result.push_back({name, std::meta::extract<T>(choice.value)});
-    return std::define_static_array(result);
-}
 
 inline bool decimal_number(std::string_view text) {
     std::size_t i = 0;
@@ -200,11 +183,15 @@ struct scanner<T> {
 template <typename T>
     requires std::is_enum_v<T>
 struct scanner<T> {
-    static std::expected<T, scan_error> scan(std::string_view text) noexcept {
-        static constexpr auto entries = detail::enum_entries<T>();
-        for (const auto &entry : entries)
-            if (text == entry.name.view())
-                return entry.value;
+    // Empty enums expand no comparisons that use the input.
+    static std::expected<T, scan_error> scan([[maybe_unused]] std::string_view text) noexcept {
+        template for (constexpr auto index : std::views::indices(detail::enum_description<^^T>.count)) {
+            constexpr auto enumerator = std::meta::enumerators_of(^^T)[index];
+            constexpr auto names = detail::enum_description<^^T>.view()[index].names;
+            for (const auto &name : names.view())
+                if (text == name.view())
+                    return [:enumerator:];
+        }
         return std::unexpected(scan_error{scan_error::invalid_scanned_value});
     }
 };

@@ -1,6 +1,7 @@
 #include "../support.hpp"
 #include <catch2/catch_template_test_macros.hpp>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <vector>
 namespace {
@@ -36,13 +37,14 @@ struct ExplicitArgs {
 template <typename Underlying>
 void parse_local_enum() {
     enum class Local : Underlying {
-        first,
-        second
+        first = std::numeric_limits<Underlying>::min(),
+        second = 19
     };
     struct Receiver {
         Local value;
         bool operator==(const Receiver &) const = default;
     };
+    parse_test::success(Receiver{Local::first}, {"app", "first"});
     parse_test::success(Receiver{Local::second}, {"app", "second"});
 }
 } // namespace
@@ -87,8 +89,8 @@ TEST_CASE("distinct enumerators may share an underlying value", "[parse][enum]")
 
 TEST_CASE("same-named local enums retain their receiver types", "[parse][enum]") {
     enum class Local : int {
-        first,
-        second
+        first = 31,
+        second = 52
     };
     struct Receiver {
         Local value;
@@ -96,6 +98,30 @@ TEST_CASE("same-named local enums retain their receiver types", "[parse][enum]")
     };
     parse_test::success(Receiver{Local::first}, {"app", "first"});
     parse_local_enum<int>();
+    parse_local_enum<unsigned>();
+}
+
+TEST_CASE("enum choices preserve full-width values and empty enums", "[parse][enum]") {
+    enum class Wide : std::uint64_t {
+        low = 19,
+        high = std::numeric_limits<std::uint64_t>::max(),
+        same = high
+    };
+    struct Receiver {
+        Wide value;
+        bool operator==(const Receiver &) const = default;
+    };
+    parse_test::success(Receiver{Wide::low}, {"app", "low"});
+    parse_test::success(Receiver{Wide::high}, {"app", "high"});
+    parse_test::success(Receiver{Wide::same}, {"app", "same"});
+    enum class Empty : std::uint8_t {
+    };
+    struct EmptyReceiver {
+        Empty value;
+    };
+    STATIC_REQUIRE(noexcept(clap::parse<EmptyReceiver>(0, nullptr)));
+    parse_test::error<EmptyReceiver>({"app", "anything"}, clap::parse_errc::invalid_value, 1, "value");
+    parse_test::error<EmptyReceiver>({"app", ""}, clap::parse_errc::invalid_value, 1, "value");
 }
 
 TEMPLATE_TEST_CASE("enum conversion works with each receiver shape", "[parse][enum]", Format, std::optional<Format>,

@@ -115,4 +115,12 @@ TEST_CASE("help describes enum choices and labels only value-taking aliases", "[
     CHECK(text->find("Choices: json application/json (JSON document) text plain (Plain document)") !=
           std::string_view::npos);
     CHECK(text->find("--json FORMAT") == std::string_view::npos);
+    enum class Empty : unsigned {
+    };
+    struct EmptyArgs {
+        std::optional<Empty> empty;
+    };
+    const auto empty = parse_test::help<EmptyArgs>({"app", "--help"});
+    REQUIRE(empty);
+    CHECK(empty->contains("    Choices:\n"));
 }

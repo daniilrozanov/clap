@@ -190,13 +190,15 @@ inline std::unexpected<parse_error> input_error(parse_errc code, std::string_vie
 // Reset counters and raw tails after aggregate initialization, including active command storage.
 template <schema Schema, typename Args>
 void reset_fields(Args &args) {
-    template for (constexpr auto field : Schema.fields()) {
+    template for (constexpr auto index : Schema.indices()) {
+        constexpr auto field = Schema.fields()[index];
+        constexpr auto member = field_member<Args, index>();
         if constexpr (field.kind == field_kind::counter) {
-            args.[:field.member:] = 0;
+            args.[:member:] = 0;
         } else if constexpr (field.kind == field_kind::remainder) {
-            args.[:field.member:].clear();
+            args.[:member:].clear();
         } else if constexpr (field.kind == field_kind::selector) {
-            auto &storage = args.[:field.member:];
+            auto &storage = args.[:member:];
             template for (constexpr auto command : Schema.commands()) {
                 constexpr auto index = command.alternative;
                 if (storage.index() == index)
@@ -207,10 +209,11 @@ void reset_fields(Args &args) {
 }
 
 // Each specialization converts to the member's exact value type and splices direct access.
-template <field_record Field, typename Args>
+template <field_record Field, std::size_t Index, typename Args>
 scope_result assign_text(Args &args, token_ref value, std::string_view context,
-                         bool &seen) noexcept(nothrow_text_assignment<Field>) {
-    using T = [:Field.value_type:];
+                         bool &seen) noexcept(nothrow_text_assignment<Args, Index>) {
+    constexpr auto member = field_member<Args, Index>();
+    using T = field_value<Args, Index>;
     constexpr auto delimiter = Field.delimiter.view();
     while (true) {
         auto end = std::string_view::npos;
@@ -226,10 +229,10 @@ scope_result assign_text(Args &args, token_ref value, std::string_view context,
         if constexpr (Field.shape == receiver_shape::collection) {
             if constexpr (Field.kind != field_kind::remainder)
                 if (!seen)
-                    args.[:Field.member:].clear();
-            args.[:Field.member:].push_back(std::move(*converted));
+                    args.[:member:].clear();
+            args.[:member:].push_back(std::move(*converted));
         } else {
-            args.[:Field.member:] = std::move(*converted);
+            args.[:member:] = std::move(*converted);
         }
         seen = true;
         if (end == std::string_view::npos)
@@ -246,9 +249,10 @@ bool repeat_rejected(bool seen) {
 }
 
 // Consumption belongs to a spelling, not a field. Zero-value names keep scanning short groups.
-template <field_record Field, binding_record Binding, typename Args>
+template <field_record Field, std::size_t Index, binding_record Binding, typename Args>
 scope_result apply_binding(Args &args, token_cursor &cursor, token_ref option, std::optional<token_ref> attached,
-                           bool &seen) noexcept(nothrow_binding<Field, Binding>) {
+                           bool &seen) noexcept(nothrow_binding<Args, Index, Binding>) {
+    constexpr auto member = field_member<Args, Index>();
     constexpr auto context = Binding.name.view();
     if constexpr (Binding.action == binding_action::value) {
         if (!attached && cursor.empty())
@@ -256,22 +260,23 @@ scope_result apply_binding(Args &args, token_cursor &cursor, token_ref option, s
         if (repeat_rejected<Field>(seen))
             return input_error(parse_errc::repeated_argument, "Repeated argument", context, option.argument_index);
         const auto value = attached ? *attached : cursor.take();
-        return assign_text<Field>(args, value, context, seen);
+        return assign_text<Field, Index>(args, value, context, seen);
     } else {
         if (attached)
             return input_error(parse_errc::unexpected_value, "Unexpected value", context, option.argument_index);
         if (repeat_rejected<Field>(seen))
             return input_error(parse_errc::repeated_argument, "Repeated argument", context, option.argument_index);
-        using T = [:Field.value_type:];
+        using T = field_value<Args, Index>;
         if constexpr (Binding.action == binding_action::increment) {
-            if (args.[:Field.member:] == std::numeric_limits<T>::max())
+            if (args.[:member:] == std::numeric_limits<T>::max())
                 return input_error(parse_errc::invalid_value, "Counter overflow", context, option.argument_index);
-            ++args.[:Field.member:];
+            ++args.[:member:];
         } else {
+            constexpr auto constant = binding_constant(member, Binding);
             if constexpr (std::same_as<T, std::string>)
-                args.[:Field.member:] = T{[:Binding.constant:].view()};
+                args.[:member:] = T{[:constant:].view()};
             else
-                args.[:Field.member:] = static_cast<T>([:Binding.constant:]);
+                args.[:member:] = static_cast<T>([:constant:]);
         }
         seen = true;
         return {};
@@ -318,7 +323,7 @@ scope_result parse_long(Args &args, token_cursor &cursor, scope_state<Schema> &s
             if constexpr (!binding.is_short) {
                 constexpr auto spelling = binding.name.view();
                 if (name == spelling)
-                    return apply_binding<field, binding>(args, cursor, token, attached, state.seen[index]);
+                    return apply_binding<field, index, binding>(args, cursor, token, attached, state.seen[index]);
             }
         }
     }
@@ -346,10 +351,11 @@ scope_result parse_short(Args &args, token_cursor &cursor, scope_state<Schema> &
                             const auto attached = suffix.empty()
                                                       ? std::optional<token_ref>{}
                                                       : std::optional<token_ref>{{suffix, token.argument_index}};
-                            return apply_binding<field, binding>(args, cursor, token, attached, state.seen[index]);
+                            return apply_binding<field, index, binding>(args, cursor, token, attached,
+                                                                        state.seen[index]);
                         } else {
-                            auto result =
-                                apply_binding<field, binding>(args, cursor, token, std::nullopt, state.seen[index]);
+                            auto result = apply_binding<field, index, binding>(args, cursor, token, std::nullopt,
+                                                                               state.seen[index]);
                             if (!result || !std::holds_alternative<std::monostate>(*result))
                                 return result;
                         }
@@ -385,7 +391,7 @@ template <schema Schema, static_text Path, typename Args>
 scope_result parse_scope(Args &args, token_cursor &cursor);
 
 // Recursion shares the cursor but never the parent's option namespace or occurrence state.
-template <schema Schema, field_record Field, static_text Path, typename Args>
+template <schema Schema, std::size_t Index, static_text Path, typename Args>
 scope_result select_command(Args &args, token_cursor &cursor, token_ref token, bool &seen) {
     if (!cursor.recognize)
         return input_error(parse_errc::unexpected_argument, "Command recognition disabled", token.text,
@@ -398,7 +404,8 @@ scope_result select_command(Args &args, token_cursor &cursor, token_ref token, b
         static constexpr auto names = command.child->names();
         for (const auto &name : names) {
             if (token.text == name.view()) {
-                auto &storage = args.[:Field.member:];
+                constexpr auto member = field_member<Args, Index>();
+                auto &storage = args.[:member:];
                 if (storage.index() != index) {
                     storage.template emplace<index>();
                     reset_fields<*command.child>(std::get<index>(storage));
@@ -418,26 +425,28 @@ scope_result parse_positional(Args &args, token_cursor &cursor, scope_state<Sche
         if constexpr (field.kind == field_kind::positional) {
             constexpr auto position = Schema.position(index);
             if (state.position == position) {
-                constexpr auto context = std::meta::identifier_of(field.member);
+                constexpr auto context = field.identifier.view();
                 if constexpr (field.multiple() && Schema.suffix_size() != 0) {
-                    if constexpr (field.min_items != 0)
-                        if (!state.seen[index] || args.[:field.member:].size() < field.min_items)
-                            return assign_text<field>(args, token, context, state.seen[index]);
+                    if constexpr (field.min_items != 0) {
+                        constexpr auto member = field_member<Args, index>();
+                        if (!state.seen[index] || args.[:member:].size() < field.min_items)
+                            return assign_text<field, index>(args, token, context, state.seen[index]);
+                    }
                     constexpr auto delimiter = field.delimiter.view();
                     return state.pending.route(token, delimiter, [&](token_ref value) {
-                        return assign_text<field>(args, value, context, state.seen[index]);
+                        return assign_text<field, index>(args, value, context, state.seen[index]);
                     });
                 } else {
                     if constexpr (!field.multiple())
                         ++state.position;
-                    return assign_text<field>(args, token, context, state.seen[index]);
+                    return assign_text<field, index>(args, token, context, state.seen[index]);
                 }
             }
         } else if constexpr (field.kind == field_kind::selector) {
             constexpr auto position = Schema.position(index);
             if (state.position == position) {
                 ++state.position;
-                return select_command<Schema, field, Path>(args, cursor, token, state.seen[index]);
+                return select_command<Schema, index, Path>(args, cursor, token, state.seen[index]);
             }
         }
     }
@@ -445,7 +454,7 @@ scope_result parse_positional(Args &args, token_cursor &cursor, scope_state<Sche
 }
 
 consteval std::string_view missing_context(const schema &command, const field_record &field) {
-    std::string text{std::meta::identifier_of(field.member)};
+    std::string text{field.identifier.view()};
     if (const auto bindings = command.bindings(field); !bindings.empty()) {
         const auto &binding = bindings.front();
         text += std::string{" ("} + (binding.is_short ? "-" : "--") + std::string(binding.name.view()) + ")";
@@ -463,7 +472,8 @@ scope_result finish_scope(const Args &args, const scope_state<Schema> &state) {
             if (!state.seen[index])
                 return input_error(code, "Missing required argument", missing_context(Schema, field), std::nullopt);
         } else if constexpr (field.min_items != 0) {
-            if (!state.seen[index] || args.[:field.member:].size() < field.min_items) {
+            constexpr auto member = field_member<Args, index>();
+            if (!state.seen[index] || args.[:member:].size() < field.min_items) {
                 constexpr auto reason = static_text{"Expected at least " + to_decimal(field.min_items) +
                                                     (field.min_items == 1 ? " item" : " items")};
                 return input_error(parse_errc::missing_required_argument, reason.view(), missing_context(Schema, field),
@@ -484,9 +494,10 @@ scope_result parse_scope(Args &args, token_cursor &cursor) {
             if constexpr (field.kind == field_kind::remainder) {
                 constexpr auto position = Schema.position(index);
                 if (state.position == position) {
-                    constexpr auto context = std::meta::identifier_of(field.member);
+                    constexpr auto context = field.identifier.view();
                     while (!cursor.empty())
-                        if (auto result = assign_text<field>(args, cursor.take(), context, state.seen[index]); !result)
+                        if (auto result = assign_text<field, index>(args, cursor.take(), context, state.seen[index]);
+                            !result)
                             return result;
                     return finish_scope(args, state);
                 }

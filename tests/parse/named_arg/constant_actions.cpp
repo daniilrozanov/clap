@@ -4,7 +4,8 @@
 #include <type_traits>
 namespace {
 struct Args {
-    [[ = clap::long_arg("value"), = clap::long_arg("default", 4), = clap::short_arg('z', 0) ]] int value;
+    static constexpr int ignored = 0;
+    [[ = 17, = clap::long_arg("value"), = clap::long_arg("default", 4), = 23, = clap::short_arg('z', 0) ]] int value;
     bool operator==(const Args &) const = default;
 };
 struct Constant {
@@ -12,6 +13,7 @@ struct Constant {
 };
 } // namespace
 TEST_CASE("constant and value aliases execute in order", "[parse][constant]") {
+    STATIC_REQUIRE(noexcept(clap::parse<Args>(0, nullptr)));
     parse_test::success(Args{4}, {"app", "--default"});
     parse_test::success(Args{0}, {"app", "-z"});
     parse_test::success(Args{4}, {"app", "--value", "3", "--default"});
@@ -26,6 +28,25 @@ TEST_CASE("constant aliases are required zero-value actions", "[parse][constant]
     }
     SECTION("next token") {
         parse_test::error<Args>({"app", "--default", "extra"}, clap::parse_errc::unexpected_argument, 2, "extra");
+    }
+}
+
+TEST_CASE("same-named local arguments recover their own constants", "[parse][constant]") {
+    {
+        struct Local {
+            [[= clap::long_arg("preset", 11)]] std::optional<int> value;
+            bool operator==(const Local &) const = default;
+        };
+        STATIC_REQUIRE(noexcept(clap::parse<Local>(0, nullptr)));
+        parse_test::success(Local{11}, {"app", "--preset"});
+    }
+    {
+        struct Local {
+            [[= clap::long_arg("preset", 42)]] std::optional<int> value;
+            bool operator==(const Local &) const = default;
+        };
+        STATIC_REQUIRE(noexcept(clap::parse<Local>(0, nullptr)));
+        parse_test::success(Local{42}, {"app", "--preset"});
     }
 }
 

@@ -80,8 +80,8 @@ TEST_CASE("named flag and count initialization", "[argument][annotations]") {
     };
     // clang-format on
 
-    CHECK(argument_matches(^^Args::flag, named, constant, false, scalar, std::nullopt));
-    CHECK(argument_matches(^^Args::shortFlag, named, constant, false, scalar, 's'));
+    CHECK(argument_matches(^^Args::flag, named, set_true, false, scalar, std::nullopt));
+    CHECK(argument_matches(^^Args::shortFlag, named, set_true, false, scalar, 's'));
     CHECK(argument_matches(^^Args::verbosity, counter, increment, false, scalar, std::nullopt));
     CHECK(argument_matches(^^Args::repetitions, counter, increment, false, scalar, 'r'));
     CHECK(argument_matches(^^Args::initialized, counter, increment, false, scalar, std::nullopt));

@@ -88,27 +88,18 @@ consteval named_description describe_names(std::meta::info declaration, annotati
     return {.names = static_range<static_text>{names}, .description = description};
 }
 
-struct enum_record {
-    // GCC 16 needs the owner key to distinguish promoted same-named local enumerators.
-    std::meta::info owner;
-    std::meta::info value;
-    named_description metadata;
-};
-
 consteval auto describe_enum(std::meta::info type) {
-    std::vector<enum_record> result;
+    std::vector<named_description> result;
     for (auto value : std::meta::enumerators_of(type))
-        result.push_back({.owner = type,
-                          .value = value,
-                          .metadata = describe_names(value, annotation_kind::enum_name, read_annotations(value))});
-    return static_range<enum_record>{result};
+        result.push_back(describe_names(value, annotation_kind::enum_name, read_annotations(value)));
+    return static_range<named_description>{result};
 }
 
 template <std::meta::info Type>
 inline constexpr auto enum_description = describe_enum(Type);
 
 consteval auto enum_choices(std::meta::info type) {
-    return std::meta::extract<static_range<enum_record>>(
+    return std::meta::extract<static_range<named_description>>(
         std::meta::substitute(^^enum_description, {
                                                       std::meta::reflect_constant(type)}));
 }

@@ -64,6 +64,20 @@ TEST_CASE("negative generation keeps explicit aliases without guessing actions",
     };
     parse_test::error<ShortOnly, enabled>({"app", "-C"}, clap::parse_errc::unknown_option, 1, "C");
     parse_test::error<ShortOnly, enabled>({"app", "--no-color"}, clap::parse_errc::unknown_option, 1, "no-color");
+    struct Constants {
+        [[
+            = 7, = clap::long_arg("enable", true), = clap::long_arg("numeric", 1), = clap::long_arg("disable", false)
+        ]] std::optional<bool>
+            color;
+        bool operator==(const Constants &) const = default;
+    };
+    STATIC_REQUIRE(noexcept(clap::parse<Constants, enabled>(0, nullptr)));
+    parse_test::success<Constants, enabled>(Constants{true}, {"app", "--enable"});
+    parse_test::success<Constants, enabled>(Constants{false}, {"app", "--no-enable"});
+    parse_test::success<Constants, enabled>(Constants{true}, {"app", "--numeric"});
+    parse_test::success<Constants, enabled>(Constants{false}, {"app", "--disable"});
+    parse_test::error<Constants, enabled>({"app", "--no-numeric"}, clap::parse_errc::unknown_option, 1, "no-numeric");
+    parse_test::error<Constants, enabled>({"app", "--no-disable"}, clap::parse_errc::unknown_option, 1, "no-disable");
 }
 
 TEMPLATE_TEST_CASE("generated opposite names share repetition policy", "[parse][policy]", bool, std::optional<bool>) {

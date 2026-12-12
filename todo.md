@@ -263,6 +263,10 @@ These are outside the initial feature set, not authorization to implement them.
 - [ ] Revisit structural containers beyond `vector` and custom integer-like counters.
 - [ ] Revisit additional numeric formats, including hexadecimal.
 - [ ] Revisit Unicode names.
+- [ ] Investigate and likely fix Windows Unicode argument and filesystem-path
+  support. Check narrow `argv` encoding and potential character loss, native path
+  conversion, and wide-command-line/UTF-8 handling. Agree on the encoding contract
+  before changing behavior, and verify non-ASCII paths on Windows.
 - [ ] Revisit delimiter-triggered forwarding; `after_separator` is not an initial API.
 - [ ] Design individual validators; `scanner<T>` is the approved conversion
   customization, while `converter<T>`, `convert_with` and `validate` proposals

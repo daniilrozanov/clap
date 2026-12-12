@@ -1,6 +1,7 @@
 #include <clap/detail/argument.h>
 #include <clap/detail/schema.h>
 
+#include <concepts>
 #include <optional>
 #include <string>
 #include <vector>
@@ -29,6 +30,7 @@ static_assert([] consteval {
     const auto color_names = command.bindings(fields[2]);
     return counter_names[0].action == clap::detail::binding_action::increment &&
            counter_names[1].action == clap::detail::binding_action::constant &&
-           (fields[1].value_type == ^^int)&&color_names[1].name.view() == "no-color" && fields[3].required &&
-           fields[4].kind == clap::detail::field_kind::remainder && command.help_bindings().size() == 2;
+           std::same_as<clap::detail::field_value<Args, 1>, int> && color_names[1].name.view() == "no-color" &&
+           fields[3].required && fields[4].kind == clap::detail::field_kind::remainder &&
+           command.help_bindings().size() == 2;
 }());

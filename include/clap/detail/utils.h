@@ -37,11 +37,11 @@ struct static_range {
     const T *data = nullptr;
     std::size_t count = 0;
 
-    consteval static_range() = default;
+    constexpr static_range() = default;
     consteval explicit static_range(const std::vector<T> &values)
         : data(std::define_static_array(values).data()), count(values.size()) {}
 
-    consteval std::span<const T> view() const { return {data, count}; }
+    constexpr std::span<const T> view() const { return {data, count}; }
 };
 
 // Raise a compile-time schema-validation error associated with the offending declaration.

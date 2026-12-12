@@ -3,6 +3,7 @@
 #include <clap/clap.h>
 
 #include <array>
+#include <concepts>
 #include <filesystem>
 #include <meta>
 #include <optional>
@@ -64,10 +65,10 @@ TEST_CASE("argument annotation inference", "[argument][annotations]") {
     CHECK(argument_matches(^^Paths::input, positional, none, true, scalar, std::nullopt));
     CHECK(argument_matches(^^Paths::output, named, value, false, optional, std::nullopt));
     CHECK(argument_matches(^^Paths::include, named, value, false, collection, 'I'));
-    CHECK(argument_matches(^^digits::flag, named, constant, false, scalar, '1'));
+    CHECK(argument_matches(^^digits::flag, named, set_true, false, scalar, '1'));
     CHECK(argument_matches(^^digits::limit, named, value, false, optional, '9'));
     CHECK(argument_matches(^^digits::values, named, value, false, collection, '0'));
-    CHECK(argument_matches(^^punctuation::flag, named, constant, false, scalar, '#'));
+    CHECK(argument_matches(^^punctuation::flag, named, set_true, false, scalar, '#'));
     CHECK(argument_matches(^^punctuation::limit, named, value, false, optional, '@'));
     CHECK(argument_matches(^^punctuation::values, named, value, false, collection, ','));
     CHECK(argument_matches(^^punctuation::_value, named, value, true, scalar, '_'));
@@ -95,20 +96,20 @@ TEST_CASE("argument reflects member types and receiver shapes", "[argument][meta
         const auto &collection = command.fields()[2];
         const auto &flags = boolean_command.fields()[0];
         return std::array{
-            scalar.member == (^^Fields::scalar) &&
-                scalar.value_type == (^^int)&&scalar.shape == receiver_shape::scalar &&
+            clap::detail::field_member<Fields, 0>() == (^^Fields::scalar) &&
+                std::same_as<clap::detail::field_value<Fields, 0>, int> && scalar.shape == receiver_shape::scalar &&
                 scalar.kind == field_kind::positional && scalar.required && !scalar.multiple() &&
                 command.bindings(scalar).empty(),
-            optional.member == (^^Fields::optional) &&
-                optional.value_type == (^^int)&&optional.shape == receiver_shape::optional &&
+            clap::detail::field_member<Fields, 1>() == (^^Fields::optional) &&
+                std::same_as<clap::detail::field_value<Fields, 1>, int> && optional.shape == receiver_shape::optional &&
                 optional.kind == field_kind::positional && !optional.required && !optional.multiple() &&
                 command.bindings(optional).empty(),
-            collection.member == (^^Fields::collection) &&
-                collection.value_type == (^^int)&&collection.shape == receiver_shape::collection &&
-                collection.kind == field_kind::positional && !collection.required && collection.multiple() &&
-                command.bindings(collection).empty(),
-            flags.member == (^^Flags::flags) &&
-                flags.value_type == (^^bool)&&flags.shape == receiver_shape::collection &&
+            clap::detail::field_member<Fields, 2>() == (^^Fields::collection) &&
+                std::same_as<clap::detail::field_value<Fields, 2>, int> &&
+                collection.shape == receiver_shape::collection && collection.kind == field_kind::positional &&
+                !collection.required && collection.multiple() && command.bindings(collection).empty(),
+            clap::detail::field_member<Flags, 0>() == (^^Flags::flags) &&
+                std::same_as<clap::detail::field_value<Flags, 0>, bool> && flags.shape == receiver_shape::collection &&
                 flags.kind == field_kind::positional && !flags.required && flags.multiple() &&
                 boolean_command.bindings(flags).empty(),
         };
@@ -146,33 +147,36 @@ TEST_CASE("argument preserves counter and enum alias actions", "[argument][bindi
         const auto format_names = command.bindings(format);
         const auto preset_names = command.bindings(preset);
         return std::array{
-            counter.member == (^^Fields::verbosity) &&
-                counter.value_type == (^^unsigned)&&counter.shape == receiver_shape::scalar &&
-                counter.kind == field_kind::counter && counter.named() && !counter.required && !counter.multiple() &&
-                counter_names.size() == 3 && counter.description.view().empty() &&
-                counter.value_name.view() == "VERBOSITY",
+            clap::detail::field_member<Fields, 0>() == (^^Fields::verbosity) &&
+                std::same_as<clap::detail::field_value<Fields, 0>, unsigned> &&
+                counter.shape == receiver_shape::scalar && counter.kind == field_kind::counter && counter.named() &&
+                !counter.required && !counter.multiple() && counter_names.size() == 3 &&
+                counter.description.view().empty() && counter.value_name.view() == "VERBOSITY",
             counter_names.size() == 3 && counter_names[0].is_short && counter_names[0].name.view() == "v" &&
-                counter_names[0].action == Action::increment && counter_names[0].constant == std::meta::info{} &&
-                !counter_names[1].is_short && counter_names[1].name.view() == "debug" &&
-                counter_names[1].action == Action::constant &&
-                std::meta::extract<int>(counter_names[1].constant) == 3 && !counter_names[2].is_short &&
-                counter_names[2].name.view() == "verbosity" && counter_names[2].action == Action::increment &&
-                counter_names[2].constant == std::meta::info{},
-            format.member == (^^Fields::format) && format.value_type == (^^Format) &&
+                counter_names[0].action == Action::increment && !counter_names[1].is_short &&
+                counter_names[1].name.view() == "debug" && counter_names[1].action == Action::constant &&
+                std::meta::extract<int>(clap::detail::binding_constant(^^Fields::verbosity, counter_names[1])) == 3 &&
+                !counter_names[2].is_short && counter_names[2].name.view() == "verbosity" &&
+                counter_names[2].action == Action::increment,
+            clap::detail::field_member<Fields, 1>() == (^^Fields::format) &&
+                std::same_as<clap::detail::field_value<Fields, 1>, Format> &&
                 format.shape == receiver_shape::optional && format.kind == field_kind::named && !format.required &&
                 !format.multiple() && format_names.size() == 3 && format.description.view() == "Output format" &&
                 format.value_name.view() == "FORMAT",
             format_names.size() == 3 && !format_names[0].is_short && format_names[0].name.view() == "format" &&
-                format_names[0].action == Action::value && format_names[0].constant == std::meta::info{} &&
-                format_names[1].is_short && format_names[1].name.view() == "J" &&
-                format_names[1].action == Action::constant &&
-                std::meta::extract<Format>(format_names[1].constant) == Format::Json && !format_names[2].is_short &&
-                format_names[2].name.view() == "json" && format_names[2].action == Action::constant &&
-                std::meta::extract<Format>(format_names[2].constant) == Format::Json,
-            preset.value_type == (^^Format) && preset.kind == field_kind::named && preset.required &&
-                preset_names.size() == 1 && !preset_names[0].is_short && preset_names[0].name.view() == "text" &&
-                preset_names[0].action == Action::constant &&
-                std::meta::extract<Format>(preset_names[0].constant) == Format::Text,
+                format_names[0].action == Action::value && format_names[1].is_short &&
+                format_names[1].name.view() == "J" && format_names[1].action == Action::constant &&
+                std::meta::extract<Format>(clap::detail::binding_constant(^^Fields::format, format_names[1])) ==
+                    Format::Json &&
+                !format_names[2].is_short && format_names[2].name.view() == "json" &&
+                format_names[2].action == Action::constant &&
+                std::meta::extract<Format>(clap::detail::binding_constant(^^Fields::format, format_names[2])) ==
+                    Format::Json,
+            std::same_as<clap::detail::field_value<Fields, 2>, Format> && preset.kind == field_kind::named &&
+                preset.required && preset_names.size() == 1 && !preset_names[0].is_short &&
+                preset_names[0].name.view() == "text" && preset_names[0].action == Action::constant &&
+                std::meta::extract<Format>(clap::detail::binding_constant(^^Fields::preset, preset_names[0])) ==
+                    Format::Text,
         };
     }();
     CHECK(checks[0]);
@@ -198,14 +202,14 @@ TEST_CASE("argument generates inverse bindings after explicit Boolean aliases", 
         if (names.size() != 7)
             return std::array{false, false, false};
         const auto matches = [](const clap::detail::binding_record &name, bool short_name, std::string_view spelling,
-                                bool value) {
+                                bool value) consteval {
             return name.is_short == short_name && name.name.view() == spelling &&
-                   name.action == clap::detail::binding_action::constant &&
-                   std::meta::extract<bool>(name.constant) == value;
+                   std::meta::extract<bool>(clap::detail::binding_constant(^^Fields::color, name)) == value;
         };
         return std::array{
-            field.member == (^^Fields::color) &&
-                field.value_type == (^^bool)&&field.shape == clap::detail::receiver_shape::optional &&
+            clap::detail::field_member<Fields, 0>() == (^^Fields::color) &&
+                std::same_as<clap::detail::field_value<Fields, 0>, bool> &&
+                field.shape == clap::detail::receiver_shape::optional &&
                 field.kind == clap::detail::field_kind::named && !field.required && !field.multiple(),
             matches(names[0], false, "color", true) && matches(names[1], true, "C", false) &&
                 matches(names[2], false, "colour", true) && matches(names[3], false, "disable", false) &&
@@ -255,15 +259,18 @@ TEST_CASE("argument classifies selectors, raw tails and policies", "[argument][m
         const auto &color = command.fields()[1];
         const auto color_names = command.bindings(color);
         return std::array{
-            optional.member == (^^OptionalSelector::optional) &&
-                optional.value_type == (^^void)&&optional.shape == receiver_shape::variant &&
-                optional.kind == field_kind::selector && !optional.required && !optional.multiple() &&
-                optional_command.bindings(optional).empty() && optional.value_name.view() == "COMMAND",
-            required.member == (^^RequiredSelector::required) &&
-                required.value_type == (^^void)&&required.shape == receiver_shape::variant &&
-                required.kind == field_kind::selector && required.required && !required.multiple() &&
-                required_command.bindings(required).empty() && required.value_name.view() == "REQUIRED",
-            tail.member == (^^RawTail::tail) && tail.value_type == std::meta::dealias(^^std::string) &&
+            clap::detail::field_member<OptionalSelector, 0>() == (^^OptionalSelector::optional) &&
+                std::same_as<clap::detail::field_value<OptionalSelector, 0>, void> &&
+                optional.shape == receiver_shape::variant && optional.kind == field_kind::selector &&
+                !optional.required && !optional.multiple() && optional_command.bindings(optional).empty() &&
+                optional.value_name.view() == "COMMAND",
+            clap::detail::field_member<RequiredSelector, 0>() == (^^RequiredSelector::required) &&
+                std::same_as<clap::detail::field_value<RequiredSelector, 0>, void> &&
+                required.shape == receiver_shape::variant && required.kind == field_kind::selector &&
+                required.required && !required.multiple() && required_command.bindings(required).empty() &&
+                required.value_name.view() == "REQUIRED",
+            clap::detail::field_member<RawTail, 0>() == (^^RawTail::tail) &&
+                std::same_as<clap::detail::field_value<RawTail, 0>, std::string> &&
                 tail.shape == receiver_shape::collection && tail.kind == field_kind::remainder && !tail.required &&
                 tail.multiple() && raw_command.bindings(tail).empty() && tail.description.view() == "Raw input" &&
                 tail.value_name.view() == "TAIL" && tail.on_repeat == clap::repeat_policy::last_wins,
