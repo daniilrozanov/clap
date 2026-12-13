@@ -4,6 +4,7 @@
 #include <clap/detail/input.h>
 #include <clap/detail/nothrow.h>
 #include <clap/detail/parse.h>
+#include <clap/help.h>
 #include <clap/settings.h>
 
 namespace clap {
@@ -14,6 +15,7 @@ namespace clap {
  * @tparam Args Root command's argument structure.
  * @tparam Settings Compile-time policies for the command tree.
  * See @ref clap::settings.
+ * @tparam Help Compile-time help formatter, defaulting to @ref clap::default_help.
  * @param argc Number of entries in `argv`, including the skipped program entry.
  * @param argv Already separated command-line tokens.
  * Quoting and shell expansion belong to the caller.
@@ -218,11 +220,15 @@ namespace clap {
  * @par Generated help
  * - Help text is generated at compile time without evaluating member initializers.
  *   Calling this function still performs the initialization described above.
- * - The static layout contains Usage, Arguments, Options, and Commands sections as applicable.
+ * - For each target, `Help` is invoked as a const callable at compile time with that target's actual
+ *   @ref clap::help_schema and its canonical `std::string_view` path.
+ *   The returned owned `std::string` is promoted to static lifetime.
+ * - The @ref clap::default_help policy contains Usage, Arguments, Options, and Commands sections as applicable.
  *   It includes aliases, positional order, requiredness, vector minima, value placeholders, repeatability,
  *   enum choices, subcommands, and descriptions.
- * - The layout does not adapt to terminal width.
- *   No layout customization is currently implemented.
+ *   Field and section customization is available through @ref clap::default_help.
+ *   The layout does not adapt to terminal width.
+ * - Help rendering allocations occur only at compile time and do not affect the parser's `noexcept` specification.
  *
  * @par Completion and diagnostics
  * - Parsing stops at the first input error without returning partial arguments.
@@ -266,9 +272,9 @@ namespace clap {
  * @returns A @ref clap::parse_result containing the populated `Args`, a @ref clap::help_request,
  * a @ref clap::version_request, or an unexpected @ref clap::parse_error.
  */
-template <typename Args, settings Settings = settings{}>
+template <typename Args, settings Settings = settings{}, auto Help = default_help{}>
 parse_result<Args> parse(int argc, const char *const *argv) noexcept(nothrow_parseable<Args, Settings>) {
-    return detail::parse_input<Args, Settings>(detail::token_cursor{argc, argv});
+    return detail::parse_input<Args, Settings, Help>(detail::token_cursor{argc, argv});
 }
 
 } // namespace clap

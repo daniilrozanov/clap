@@ -124,3 +124,41 @@ TEST_CASE("help describes enum choices and labels only value-taking aliases", "[
     REQUIRE(empty);
     CHECK(empty->contains("    Choices:\n"));
 }
+
+TEST_CASE("help formatter configuration selects independent static text", "[parse][help]") {
+    constexpr clap::default_help first{
+        .options = {.header = {"First manual"}, .footer = {"First footer"}},
+    };
+    constexpr clap::default_help second{
+        .options = {.footer = {"Second footer"}},
+    };
+    static_assert(noexcept(clap::parse<Defaulted, clap::settings{}, first>(0, nullptr)));
+    const auto first_text = parse_test::help<Defaulted, clap::settings{}, first>({"app", "-h"});
+    const auto first_again = parse_test::help<Defaulted, clap::settings{}, first>({"other", "--help"});
+    const auto second_text = parse_test::help<Defaulted, clap::settings{}, second>({"app", "--help"});
+    REQUIRE(first_text);
+    REQUIRE(first_again);
+    REQUIRE(second_text);
+    CHECK(*first_text == *first_again);
+    CHECK(first_text->starts_with("First manual\n\nUsage: tool "));
+    CHECK(first_text->ends_with("\nFirst footer\n"));
+    CHECK(second_text->starts_with("Usage: tool "));
+    CHECK(second_text->ends_with("\nSecond footer\n"));
+    CHECK_FALSE(second_text->contains("First"));
+    CHECK(first_text->contains("--value VALUE"));
+    CHECK(second_text->contains("--value VALUE"));
+}
+
+TEST_CASE("a complete help callable receives the configured schema and canonical path", "[parse][help]") {
+    struct compact_help {
+        constexpr std::string operator()(const clap::help_schema &command, std::string_view path) const {
+            return std::string(path) + ": " + std::string(command.fields().front().identifier.view()) + " / " +
+                   std::string(command.help_bindings().front().name.view());
+        }
+    };
+    constexpr clap::settings settings{.help_names = {clap::long_arg("assist")}};
+    static_assert(noexcept(clap::parse<Defaulted, settings, compact_help{}>(0, nullptr)));
+    const auto text = parse_test::help<Defaulted, settings, compact_help{}>({"ignored", "--assist"});
+    REQUIRE(text);
+    CHECK(*text == "tool: value / assist");
+}

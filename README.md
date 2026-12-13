@@ -6,8 +6,8 @@ API and no runtime dependencies. Development and builds use Nix; see
 
 `<clap/clap.h>` is the umbrella header. Separate headers provide annotations
 (`<clap/annotations.h>`), settings (`<clap/settings.h>`), parsing
-(`<clap/parse.h>`), scanner customization (`<clap/scanner.h>`), and scan errors
-(`<clap/scan_error.h>`).
+(`<clap/parse.h>`), help formatting (`<clap/help.h>`), scanner customization
+(`<clap/scanner.h>`), and scan errors (`<clap/scan_error.h>`).
 
 ## Capabilities
 
@@ -26,6 +26,8 @@ API and no runtime dependencies. Development and builds use Nix; see
 - Configure compile-time global policies and field-level overrides.
 - Return arguments, static help, version text, or structured errors without
   printing, exiting, or modifying the input.
+- Customize help text blocks, fields, sections, or the complete formatter using
+  the parser's resolved metadata.
 
 Option values consume the next token even if it resembles an option or `--`.
 Unknown names are errors. Long-name abbreviations are not inferred.
@@ -737,6 +739,58 @@ Earlier encountered errors remain errors; help/version options ignore later toke
 the help subcommand consumes its optional command path as described above. A preceding option
 requiring a value, an ordinary `--`, or active raw capture prevents interpreting
 that token as help/version.
+
+### Customize help
+
+Pass a constant formatter as the third template argument of `parse`:
+
+```cpp
+constexpr clap::default_help help{
+    .options =
+        {
+            .header = {"Application manual"},
+            .footer = {"Documentation: example.org/manual"},
+        },
+};
+
+auto result = clap::parse<Args, options, help>(argc, argv);
+```
+
+`default_help` composes `header`, `usage`, `description`, `arguments_section`,
+`options_section`, `commands_section`, and `footer` in that order. Empty blocks
+are omitted and nonempty blocks are separated by a blank line. The header and
+footer receive the selected schema and canonical command path.
+
+Derive from it to replace individual steps while reusing the defaults:
+
+```cpp
+struct app_help : clap::default_help {
+    constexpr std::string field(const clap::help_schema &command, const clap::help_field &field) const {
+        auto text = clap::default_help::field(command, field);
+        if (field.identifier.view() == "output")
+            text += "    Use '-' for standard output.\n";
+        return text;
+    }
+};
+
+auto result = clap::parse<Args, options, app_help{}>(argc, argv);
+```
+
+Inherited composition honors the concrete formatter's overrides, including
+overrides called through reused base steps. `section` controls section headings;
+`field_usage`, `option_spelling`, `field_details`, `builtin`, and `command_entry`
+provide smaller formatting steps. Entries include their own line breaks.
+
+The schema is the parser's existing runtime-readable metadata, including configured
+aliases, enum choices, and enabled built-ins. A field's aliases are obtained with
+`command.bindings(field)`. Descendant help uses that child's schema and full
+canonical path, with the same formatter throughout the tree.
+
+A complete replacement supplies a const callable taking `const clap::help_schema&`
+and `std::string_view` and returning `std::string`. The parser evaluates it at
+compile time and stores the result with static lifetime. The default formatter
+can also be called directly at runtime with an existing schema and path, producing
+an owned string.
 
 ### Programmatic input and diagnostics
 

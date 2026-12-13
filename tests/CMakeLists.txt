@@ -6,6 +6,7 @@ clap_add_test(kebab kebab.cpp)
 clap_add_test(optional optional.cpp)
 clap_add_test(api "api.cpp;api_other.cpp")
 clap_add_test(schema schema.cpp)
+clap_add_test(help_formatting help/formatting.cpp)
 clap_add_test(example_support example_support.cpp)
 
 clap_add_test(parse_api_contract parse/api_contract.cpp)

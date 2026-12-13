@@ -90,28 +90,36 @@ not wait.
   initializing commands along the path; report unknown targets and unexpected
   arguments after a command without children in input order.
 - [x] Enable the existing runtime conformance coverage for help/errors.
+- [x] Select a compile-time formatter object through `parse<Args, Settings, Help>`.
+  Reuse the selected command's runtime-readable schema and canonical path.
+- [x] Decompose `default_help` into header, usage, description, field and command
+  sections, and footer, with inherited steps honoring concrete formatter overrides.
+  Support configured header/footer text and direct constexpr/runtime rendering.
 
 ### Agreed behavior (2026-12-01)
 
-- Static help uses Usage / Arguments / Options / Commands sections with canonical
+- Default help uses Usage / Arguments / Options / Commands sections with canonical
   paths, aliases, value labels, requiredness, repeatability, enum choices and
-  descriptions. It does not evaluate or display runtime member defaults; no
-  public help-layout customization API was added.
+  descriptions. It does not evaluate or display runtime member defaults.
+- Formatter customization operates on existing schema records without repeating
+  declaration validation. Parser help remains compile-time generated static text;
+  formatting allocations do not affect parsing's exception specification.
 
 ### Open decisions
 
 Resolve each item before implementing dependent behavior; unaffected work need
 not wait.
 
-- [ ] Define any future compile-time help layout customization; dynamic-default
-  display remains unapproved.
+- [ ] Define grouping, brief/detailed views, and runtime presentation settings.
+  Dynamic-default display remains unapproved.
+- [ ] Decide how runtime help requests retain a selected schema and path for later rendering.
 
 ### Deferred extensions
 
 These are outside the initial feature set, not authorization to implement them.
 
-- [ ] Implement the planned `clap::make_help_string<Args>(settings)` API declared
-  in public `include/clap/help.h`.
+- [ ] Define standalone help access bound to a parser configuration, beyond
+  calling a formatter with an existing schema and path.
 - [ ] Allow customization of the built-in help subcommand's name; currently it
   is always `help`, independently of `settings::help_names`.
 - [ ] Desired: support option handling within the help subcommand, including

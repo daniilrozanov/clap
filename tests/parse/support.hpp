@@ -89,11 +89,11 @@ void error(std::initializer_list<std::string_view> values, clap::parse_errc code
 }
 
 // Check argv parsing produces a help request and return its text.
-template <typename Args, clap::settings Options = clap::settings{}>
+template <typename Args, clap::settings Options = clap::settings{}, auto Help = clap::default_help{}>
 std::optional<std::string_view> help(std::initializer_list<std::string_view> values) {
     argv_input input(values);
     INFO("argv: " << Catch::StringMaker<std::vector<std::string>>::convert(input.storage));
-    auto result = clap::parse<Args, Options>(input.argc(), input.argv());
+    auto result = clap::parse<Args, Options, Help>(input.argc(), input.argv());
     CHECK(result.has_value());
     if (!result)
         return std::nullopt;

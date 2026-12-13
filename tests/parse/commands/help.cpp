@@ -255,3 +255,68 @@ TEST_CASE("leaf commands keep help as positional and raw data", "[parse][command
     REQUIRE(text);
     CHECK(text->find("\nCommands:\n") == std::string_view::npos);
 }
+
+TEST_CASE("custom help steps follow selected schemas through aliases and target paths", "[parse][command][help]") {
+    struct[[ = clap::command_name("leaf"), = clap::command_name("l") ]] Leaf {
+        [[= clap::long_arg("value")]] int value = 1;
+    };
+    struct[[ = clap::command_name("branch"), = clap::command_name("b") ]] Branch {
+        [[= clap::subcommand]] std::variant<std::monostate, Leaf> command;
+    };
+    struct[[= clap::command_name("tool")]] Root {
+        [[= clap::long_arg("color")]] bool color = false;
+        [[= clap::subcommand]] std::variant<std::monostate, Branch> command;
+    };
+    struct custom_help : clap::default_help {
+        constexpr std::string field(const clap::help_schema &command, const clap::help_field &field) const {
+            return clap::default_help::field(command, field) + "    Field: " + std::string(field.identifier.view()) +
+                   "\n";
+        }
+        constexpr std::string footer(const clap::help_schema &, std::string_view path) const {
+            return "End: " + std::string(path);
+        }
+    };
+    constexpr clap::settings settings{
+        .negative_names = true,
+        .help_names = {clap::short_arg('H'), clap::long_arg("assist")},
+        .version = "tool 1.0",
+    };
+    static_assert(noexcept(clap::parse<Root, settings, custom_help{}>(0, nullptr)));
+    const auto root = parse_test::help<Root, settings, custom_help{}>({"app", "-H"});
+    const auto root_command = parse_test::help<Root, settings, custom_help{}>({"app", "help"});
+    REQUIRE(root);
+    REQUIRE(root_command);
+    CHECK(*root == *root_command);
+    CHECK(root->contains("--color, --no-color"));
+    CHECK(root->contains("--version"));
+    CHECK(root->ends_with("\nEnd: tool\n"));
+
+    const auto branch = parse_test::help<Root, settings, custom_help{}>({"app", "help", "b"});
+    const auto branch_option = parse_test::help<Root, settings, custom_help{}>({"app", "branch", "--assist"});
+    REQUIRE(branch);
+    REQUIRE(branch_option);
+    CHECK(*branch == *branch_option);
+    CHECK(branch->contains("help [COMMAND...]"));
+    CHECK_FALSE(branch->contains("--version"));
+    CHECK(branch->ends_with("\nEnd: tool branch\n"));
+
+    const auto nested = parse_test::help<Root, settings, custom_help{}>({"app", "b", "l", "-H"});
+    const auto target = parse_test::help<Root, settings, custom_help{}>({"app", "help", "b", "l"});
+    const auto relative = parse_test::help<Root, settings, custom_help{}>({"app", "b", "help", "l"});
+    REQUIRE(nested);
+    REQUIRE(target);
+    REQUIRE(relative);
+    CHECK(*nested == *target);
+    CHECK(*nested == *relative);
+    CHECK(nested->starts_with("Usage: tool branch leaf "));
+    CHECK(nested->contains("--value VALUE (optional)\n    Field: value\n"));
+    CHECK(nested->contains("-H, --assist"));
+    CHECK_FALSE(nested->contains("--version"));
+    CHECK(nested->ends_with("\nEnd: tool branch leaf\n"));
+
+    parse_test::argv_input input{"app", "--version"};
+    const auto version = clap::parse<Root, settings, custom_help{}>(input.argc(), input.argv());
+    REQUIRE(version);
+    REQUIRE(std::holds_alternative<clap::version_request>(*version));
+    CHECK(std::get<clap::version_request>(*version).text == "tool 1.0");
+}
