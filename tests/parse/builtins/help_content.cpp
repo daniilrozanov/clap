@@ -70,7 +70,7 @@ TEST_CASE("help describes positive positional minima and keeps zero optional", "
     };
     const auto text = parse_test::help<Copy>({"app", "--help"});
     REQUIRE(text);
-    CHECK(text->starts_with("Usage: copy SOURCE... DESTINATION\n"));
+    CHECK(text->starts_with("Usage: copy [-h] SOURCE... DESTINATION\n"));
     CHECK(text->contains("SOURCE... (required) (repeatable) (minimum 2 items)"));
     struct Trailing {
         std::optional<std::string> prefix;
@@ -78,7 +78,7 @@ TEST_CASE("help describes positive positional minima and keeps zero optional", "
     };
     const auto trailing = parse_test::help<Trailing>({"app", "--help"});
     REQUIRE(trailing);
-    CHECK(trailing->starts_with("Usage: trailing [PREFIX] SOURCES...\n"));
+    CHECK(trailing->starts_with("Usage: trailing [-h] [PREFIX] SOURCES...\n"));
     CHECK(trailing->contains("(minimum 1 item)"));
     struct Zero {
         [[= clap::min_items(0)]] std::vector<std::string> sources;
@@ -86,7 +86,7 @@ TEST_CASE("help describes positive positional minima and keeps zero optional", "
     };
     const auto zero = parse_test::help<Zero>({"app", "--help"});
     REQUIRE(zero);
-    CHECK(zero->starts_with("Usage: zero [SOURCES...] DESTINATION\n"));
+    CHECK(zero->starts_with("Usage: zero [-h] [SOURCES...] DESTINATION\n"));
     CHECK_FALSE(zero->contains("minimum"));
 }
 

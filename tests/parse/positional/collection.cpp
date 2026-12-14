@@ -78,7 +78,7 @@ TEST_CASE("required suffixes fill left to right within the selected command", "[
                             "second");
     const auto help = parse_test::help<Root>({"app", "move", "--help"});
     REQUIRE(help);
-    CHECK(help->starts_with("Usage: root move PREFIX [VALUES...] [--label LABEL] FIRST SECOND\n"));
+    CHECK(help->starts_with("Usage: root move [--label LABEL] [-h] PREFIX [VALUES...] FIRST SECOND\n"));
 }
 
 TEST_CASE("optional positional singles fill before the trailing collection", "[parse][collection]") {

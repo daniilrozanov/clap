@@ -750,6 +750,7 @@ constexpr clap::default_help help{
         {
             .header = {"Application manual"},
             .footer = {"Documentation: example.org/manual"},
+            .usage = clap::usage::compact,
         },
 };
 
@@ -760,6 +761,39 @@ auto result = clap::parse<Args, options, help>(argc, argv);
 `options_section`, `commands_section`, and `footer` in that order. Empty blocks
 are omitted and nonempty blocks are separated by a blank line. The header and
 footer receive the selected schema and canonical command path.
+
+`help_options::usage` holds `clap::usage::options`:
+
+- `mode` defaults to `clap::usage::mode::expanded`, which lists options
+  individually. `summary` represents optional options with the placeholder,
+  keeping required options explicit. `clustered` combines optional,
+  non-value-taking entries displayed exactly as one short spelling.
+- `names` defaults to `clap::usage::names::first`, the first declared spelling.
+  `prefer_short` and `prefer_long` select the first spelling of that kind,
+  falling back to the first declared spelling. `all` shows alternatives in
+  declaration order. Name selection applies to required options in `summary`
+  mode too.
+  Name selection happens first: `[-a | --all]` under `all` stays an intact
+  alternative group and never joins a cluster.
+- `placeholder` defaults to `{"[OPTIONS]"}` and is used only when
+  `mode` is `summary` and optional options exist. Custom text is emitted verbatim;
+  empty text suppresses the summary.
+
+Assign a preset to `.usage`: `clap::usage::minimal` sets
+`mode=clap::usage::mode::summary`, `detailed` sets
+`names=clap::usage::names::all`, and `compact` sets
+`mode=clap::usage::mode::clustered` and `names=clap::usage::names::prefer_short`.
+These are ordinary `usage::options` constants that can be copied and modified;
+other fields retain their defaults. The three modes and four name selections
+can be combined freely.
+
+Usage puts named options before positional fields, preserving positional
+declaration order. Enabled help/version options follow declared options, while
+the short cluster precedes individually displayed options. Required alternatives
+use parentheses, such as `(-o FILE | --output FILE)`; value labels appear only on
+value-taking bindings. Named collections repeat the whole optional occurrence,
+such as `[-I PATH]...`. These controls affect only Usage, not the
+Arguments/Options/Commands detail sections or parsing.
 
 Derive from it to replace individual steps while reusing the defaults:
 
@@ -778,8 +812,12 @@ auto result = clap::parse<Args, options, app_help{}>(argc, argv);
 
 Inherited composition honors the concrete formatter's overrides, including
 overrides called through reused base steps. `section` controls section headings;
-`field_usage`, `option_spelling`, `field_details`, `builtin`, and `command_entry`
-provide smaller formatting steps. Entries include their own line breaks.
+`field_usage`, `option_spelling`, `builtin_usage`, `field_details`, `builtin`, and
+`command_entry` provide smaller formatting steps. `builtin_usage` formats the
+selected spellings of enabled built-ins in Usage. Existing `field_usage` and
+`option_spelling` customizations remain honored; a customized short entry joins
+a cluster only if it renders exactly as `[-x]`. Override `usage()` to replace the
+whole Usage block. Section entries include their own line breaks.
 
 The schema is the parser's existing runtime-readable metadata, including configured
 aliases, enum choices, and enabled built-ins. A field's aliases are obtained with

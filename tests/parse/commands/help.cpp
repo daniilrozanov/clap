@@ -103,7 +103,7 @@ TEST_CASE("help paths resolve descendants from any command level", "[parse][comm
     };
     auto canonical = parse_test::help<Root>({"app", "group", "list", "ref", "--help"});
     REQUIRE(canonical);
-    CHECK(canonical->find("Usage: root group list ref\n") != std::string_view::npos);
+    CHECK(canonical->find("Usage: root group list ref [-h]\n") != std::string_view::npos);
     const std::initializer_list<std::string_view> paths[]{
         {"app", "help", "group", "list", "ref"},
         {"app", "help", "group", "ls", "r"},

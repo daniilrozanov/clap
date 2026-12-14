@@ -5,6 +5,8 @@
 #include <clap/detail/schema.h>
 #include <clap/detail/utils.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <ranges>
 #include <span>
 #include <string>
@@ -32,8 +34,65 @@ using help_field = detail::field_record;
 /// Read one resolved option spelling and its action.
 using help_binding = detail::binding_record;
 
+namespace usage {
+
+/// Select how optional options appear in usage; required options always remain explicit.
+enum class mode : std::uint8_t {
+    /// Summarize optional options with the configured placeholder.
+    summary,
+    /// List each option separately using the selected spellings.
+    expanded,
+    /**
+     * Combine optional, non-value-taking entries displayed as one short spelling.
+     *
+     * Alias-choice groups remain intact. Customized entries join the cluster
+     * only if they still render exactly as `[-x]`.
+     */
+    clustered,
+};
+
+/// Select option spellings for usage without changing the Options section.
+enum class names : std::uint8_t {
+    /// Use the first declared spelling.
+    first,
+    /// Use the first short spelling, falling back to the first declared spelling.
+    prefer_short,
+    /// Use the first long spelling, falling back to the first declared spelling.
+    prefer_long,
+    /// Show every spelling in declaration order as alternatives for an occurrence.
+    all,
+};
+
 /**
- * Configure the default formatter's optional text blocks.
+ * Configure schema-generated usage independently of help's other sections.
+ *
+ * Named options precede positional fields, whose declaration order is preserved.
+ * Enabled help/version options follow declared options. A short-flag cluster,
+ * when present, precedes the individually displayed options.
+ * Defaults expand options using their first spellings without clustering.
+ * These structural settings may be copied from minimal, detailed, or compact and modified.
+ */
+struct options {
+    /// Summarize, list, or cluster optional options.
+    usage::mode mode = usage::mode::expanded;
+
+    /// Select names before deciding whether an entry can join a short-flag cluster.
+    usage::names names = usage::names::first;
+
+    /// Verbatim summary of optional options; omitted when there are none.
+    /// Used only in summary mode. Empty text suppresses the summary.
+    detail::static_text placeholder{"[OPTIONS]"};
+};
+
+/// Ready-made usage settings; copy a constant to customize individual fields.
+inline constexpr options minimal{.mode = mode::summary};
+inline constexpr options detailed{.names = names::all};
+inline constexpr options compact{.mode = mode::clustered, .names = names::prefer_short};
+
+} // namespace usage
+
+/**
+ * Configure the default formatter's text blocks and usage.
  *
  * Text is promoted to static storage at compile time. For example:
  * `clap::help_options{.footer = {"Documentation: example.org/manual"}}`.
@@ -45,6 +104,9 @@ struct help_options {
 
     /// Text after all command sections; empty by default.
     detail::static_text footer{};
+
+    /// Usage rendering settings, including the presets in clap::usage.
+    usage::options usage{};
 };
 
 /**
@@ -72,13 +134,13 @@ struct default_help {
     /// Assemble the selected command's help using the supplied canonical path.
     constexpr std::string operator()(this const auto &self, const help_schema &command, std::string_view path) {
         std::string text;
-        detail::append_help_block(text, self.header(command, path));
-        detail::append_help_block(text, self.usage(command, path));
-        detail::append_help_block(text, self.description(command));
-        detail::append_help_block(text, self.arguments_section(command));
-        detail::append_help_block(text, self.options_section(command));
-        detail::append_help_block(text, self.commands_section(command));
-        detail::append_help_block(text, self.footer(command, path));
+        detail::append_block(text, self.header(command, path));
+        detail::append_block(text, self.usage(command, path));
+        detail::append_block(text, self.description(command));
+        detail::append_block(text, self.arguments_section(command));
+        detail::append_block(text, self.options_section(command));
+        detail::append_block(text, self.commands_section(command));
+        detail::append_block(text, self.footer(command, path));
         return text;
     }
 
@@ -87,11 +149,45 @@ struct default_help {
         return std::string(options.header.view());
     }
 
-    /// Format Usage in field declaration order with the canonical command path.
+    /// Format Usage with named options before positional fields and the canonical command path.
     constexpr std::string usage(this const auto &self, const help_schema &command, std::string_view path) {
-        std::string text = "Usage: " + std::string(path);
+        std::string entries;
+        std::string flags;
+        bool summarized = false;
+        const auto append = [&](std::span<const help_binding> bindings, bool required, auto render) {
+            if (self.options.usage.mode == usage::mode::summary && !required) {
+                summarized = true;
+                return;
+            }
+            auto entry = render();
+            if (self.options.usage.mode == usage::mode::clustered && !required) {
+                const auto selected = self.usage_bindings(bindings);
+                if (selected.size() == 1 && selected.front().is_short &&
+                    selected.front().action != detail::binding_action::value &&
+                    entry == "[-" + std::string(selected.front().name.view()) + "]") {
+                    flags += selected.front().name.view();
+                    return;
+                }
+            }
+            entries += " " + entry;
+        };
         for (const auto &field : command.fields())
-            text += " " + self.field_usage(command, field);
+            if (field.named())
+                append(command.bindings(field), field.required, [&] { return self.field_usage(command, field); });
+        const std::span<const help_binding> builtins[]{command.help_bindings(), command.version_bindings()};
+        for (const auto bindings : builtins)
+            if (!bindings.empty())
+                append(bindings, false, [&] { return self.builtin_usage(bindings); });
+
+        std::string text = "Usage: " + std::string(path);
+        if (summarized && !self.options.usage.placeholder.view().empty())
+            text += " " + std::string(self.options.usage.placeholder.view());
+        if (!flags.empty())
+            text += " [-" + flags + "]";
+        text += entries;
+        for (const auto &field : command.fields())
+            if (!field.named())
+                text += " " + self.field_usage(command, field);
         return text + "\n";
     }
 
@@ -158,15 +254,50 @@ struct default_help {
         return text + self.field_details(field);
     }
 
-    /// Format the first spelling or positional label, with repetition and optionality.
+    /**
+     * Format selected option spellings or a positional label with optionality and repetition.
+     *
+     * Multiple spellings are separated by ` | `, enclosed in square brackets for
+     * optional fields or parentheses for required fields. Each spelling carries
+     * a value label only when its action consumes input.
+     * Named collections repeat the whole bracketed occurrence; positional
+     * collections keep their ellipsis with the label.
+     */
     constexpr std::string field_usage(this const auto &self, const help_schema &command, const help_field &field) {
-        auto text = field.named() ? self.option_spelling(command.bindings(field).front(), field)
-                                  : std::string(field.value_name.view());
+        if (field.named()) {
+            std::string text;
+            const auto bindings = self.usage_bindings(command.bindings(field));
+            for (const auto i : std::views::indices(bindings.size())) {
+                if (i)
+                    text += " | ";
+                text += self.option_spelling(bindings[i], field);
+            }
+            if (!field.required)
+                text = "[" + text + "]";
+            else if (bindings.size() > 1)
+                text = "(" + text + ")";
+            if (field.multiple())
+                text += "...";
+            return text;
+        }
+        auto text = std::string(field.value_name.view());
         if (field.multiple())
             text += "...";
         if (!field.required && field.min_items == 0)
             text = "[" + text + "]";
         return text;
+    }
+
+    /// Format selected spellings of an enabled built-in request as an optional usage entry.
+    constexpr std::string builtin_usage(this const auto &self, std::span<const help_binding> bindings) {
+        const auto selected = self.usage_bindings(bindings);
+        std::string text = "[";
+        for (const auto i : std::views::indices(selected.size())) {
+            if (i)
+                text += " | ";
+            text += (selected[i].is_short ? "-" : "--") + std::string(selected[i].name.view());
+        }
+        return text + "]";
     }
 
     /// Format one option alias, adding a value label only for a value-taking action.
@@ -227,6 +358,19 @@ struct default_help {
         if (!command.description().view().empty())
             text += "  " + std::string(command.description().view());
         return text + "\n";
+    }
+
+private:
+    constexpr std::span<const help_binding> usage_bindings(std::span<const help_binding> bindings) const {
+        if (options.usage.names == usage::names::all)
+            return bindings;
+        if (options.usage.names == usage::names::prefer_short || options.usage.names == usage::names::prefer_long) {
+            const auto found =
+                std::ranges::find(bindings, options.usage.names == usage::names::prefer_short, &help_binding::is_short);
+            if (found != bindings.end())
+                return {&*found, 1};
+        }
+        return bindings.first(1);
     }
 };
 

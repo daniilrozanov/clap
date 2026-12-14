@@ -13,7 +13,7 @@ consteval static_text child_path(static_text parent, const schema &child) {
     return static_text{std::string(parent.view()) + " " + std::string(child.names().front().view())};
 }
 
-constexpr void append_help_block(std::string &text, std::string_view block) {
+constexpr void append_block(std::string &text, std::string_view block) {
     if (block.empty())
         return;
     if (!text.empty())

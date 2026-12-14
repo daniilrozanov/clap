@@ -86,7 +86,8 @@ ghosts.
 ## Naming Conventions
 
 - **Variables, member fields, function names, class names**: `snake_case`. Class member fields use the bare name: `field`, rather than `field_` or `m_field`.
-- **A file-local type is named by its role in the file**, using the role
-  rather than the file's subject words: in an anonymous namespace,
-  `parse_arrangement_helper` in `parse.h` is `arrangement_helper`. A type that is the file's subject itself keeps
-  its name (`parse` in `parse.h`).
+- **Do not repeat context in names.** An enclosing namespace, class, or owning
+  file already supplies the subject. Name members and supporting entities by
+  their role; omit prefixes and suffixes that merely repeat that subject.
+  This applies to types, functions, fields, constants, and nested namespaces.
+  The entity that is itself a file's subject may share the file's name.

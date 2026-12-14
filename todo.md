@@ -95,6 +95,11 @@ not wait.
 - [x] Decompose `default_help` into header, usage, description, field and command
   sections, and footer, with inherited steps honoring concrete formatter overrides.
   Support configured header/footer text and direct constexpr/runtime rendering.
+- [x] Add `help_options::usage` with `usage::options` controls for display mode,
+  name selection and the optional-options placeholder;
+  provide `usage::minimal`, `detailed` and `compact`, plus the
+  `builtin_usage` formatting hook. Test all 12 mode/name combinations directly
+  through `usage()` synopsis output.
 
 ### Agreed behavior (2026-12-01)
 
@@ -105,13 +110,49 @@ not wait.
   declaration validation. Parser help remains compile-time generated static text;
   formatting allocations do not affect parsing's exception specification.
 
+### Agreed usage customization (2026-12-14)
+
+- `help_options::usage` follows header/footer and defaults to `usage::options{}`:
+  `mode=usage::mode::expanded`, `names=usage::names::first`, and
+  `placeholder={"[OPTIONS]"}`.
+- `usage::mode::summary` represents optional options with the placeholder,
+  keeping required options explicit; `expanded` lists options individually;
+  `clustered` combines optional, non-value-taking entries displayed exactly as
+  one short spelling, preserving alias-choice groups.
+- `usage::names::first` selects the first declared spelling; `prefer_short` and
+  `prefer_long` select the first spelling of that kind, falling back to the first
+  declared spelling. `all` shows alternatives in declaration order. All three
+  modes combine with all four name selections; names still apply to required
+  options in `summary` mode.
+- `usage::minimal` sets `mode=usage::mode::summary`; `detailed` sets
+  `names=usage::names::all`; `compact` sets `mode=usage::mode::clustered` and
+  `names=usage::names::prefer_short`. Presets are ordinary `usage::options`
+  constants to copy and modify; other fields retain their defaults.
+- Named options precede positional fields, whose declaration order is preserved.
+  Enabled help/version options follow declared options. A short cluster precedes
+  individually displayed options.
+- Use the placeholder only in `summary` mode when optional options exist.
+  Custom placeholder text is verbatim; empty text suppresses the summary.
+- Select names before clustering. Only optional, non-value-taking entries
+  displayed as one short spelling can cluster. Alternative groups such as
+  `[-a | --all]` under `all` are never split or clustered. Required alternatives
+  use parentheses. Value labels follow each binding's action; named collections
+  repeat the whole optional occurrence, such as `[-I PATH]...`.
+- Usage settings do not change Arguments/Options/Commands detail sections or
+  parsing. Honor existing `field_usage` and `option_spelling` customizations;
+  customized short entries cluster only when rendered exactly as `[-x]`.
+  `builtin_usage` formats selected enabled built-in spellings, and `usage()`
+  remains overridable.
+- Multiple usage forms are outside this feature's scope.
+
 ### Open decisions
 
 Resolve each item before implementing dependent behavior; unaffected work need
 not wait.
 
-- [ ] Define grouping, brief/detailed views, and runtime presentation settings.
-  Dynamic-default display remains unapproved.
+- [ ] Define detail-section grouping and brief/detailed views, and runtime
+  presentation settings. Usage settings are resolved above; dynamic-default
+  display remains unapproved.
 - [ ] Decide how runtime help requests retain a selected schema and path for later rendering.
 
 ### Deferred extensions
