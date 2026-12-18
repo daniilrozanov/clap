@@ -731,8 +731,8 @@ Help and version text have static lifetime.
 Placeholders appear only on value-taking spellings; they may also label
 positions, collections, selectors, and raw tails.
 Labels on flags, counters, or other wholly zero-value fields are invalid.
-Runtime width changes and automatic display of computed defaults are not part
-of the initial help API.
+Help returned by `parse` uses compile-time formatter settings. Computed member
+defaults are not displayed.
 
 A help/version request is recognized in normal parse order.
 Earlier encountered errors remain errors; help/version options ignore later tokens, while
@@ -751,6 +751,7 @@ constexpr clap::default_help help{
             .header = {"Application manual"},
             .footer = {"Documentation: example.org/manual"},
             .usage = clap::usage::compact,
+            .width = 80,
         },
 };
 
@@ -762,12 +763,36 @@ auto result = clap::parse<Args, options, help>(argc, argv);
 are omitted and nonempty blocks are separated by a blank line. The header and
 footer receive the selected schema and canonical command path.
 
+The Options and Commands lists each align descriptions after their longest rendered names.
+`width` limits each Usage and list-entry line in bytes, including indentation and spacing;
+it defaults to 80, and 0 disables wrapping. Narrow layouts stack names and
+descriptions.
+Usage wraps between rendered entries, with continuation lines aligned after
+`Usage: <path> `. Oversized entries split to fit; very narrow widths use reduced indentation.
+
+`help_options::options` holds `clap::options::options`:
+
+- `show` defaults to `true`; set it to `false` to omit the Options section.
+- `title` defaults to `"Options:"`; set it to custom text or `std::nullopt`
+  to omit just the heading line. An empty string prints a blank heading line.
+- `long_value_separator` defaults to `clap::options::value_separator::space`;
+  use `equals` for `--name=VALUE`. Short aliases use a space.
+
+Option aliases share a value label after the last value-taking spelling.
+Long-only entries reserve the short-alias column.
+
+Set `show_arguments = false` to omit the Arguments section.
+Set `show_properties = false` to omit generated markers such as `(optional)`
+and `(repeatable)`, keeping descriptions and enum choices. Both default
+to `true`. These settings affect presentation only.
+
 `help_options::usage` holds `clap::usage::options`:
 
 - `mode` defaults to `clap::usage::mode::expanded`, which lists options
   individually. `summary` represents optional options with the placeholder,
   keeping required options explicit. `clustered` combines optional,
-  non-value-taking entries displayed exactly as one short spelling.
+  non-value-taking entries displayed exactly as one short spelling, sorted
+  lexicographically within the cluster.
 - `names` defaults to `clap::usage::names::first`, the first declared spelling.
   `prefer_short` and `prefer_long` select the first spelling of that kind,
   falling back to the first declared spelling. `all` shows alternatives in
@@ -799,11 +824,11 @@ Derive from it to replace individual steps while reusing the defaults:
 
 ```cpp
 struct app_help : clap::default_help {
-    constexpr std::string field(const clap::help_schema &command, const clap::help_field &field) const {
-        auto text = clap::default_help::field(command, field);
+    constexpr clap::help_item field(const clap::help_schema &command, const clap::help_field &field) const {
+        auto item = clap::default_help::field(command, field);
         if (field.identifier.view() == "output")
-            text += "    Use '-' for standard output.\n";
-        return text;
+            item.description += "\nUse '-' for standard output.";
+        return item;
     }
 };
 
@@ -811,13 +836,18 @@ auto result = clap::parse<Args, options, app_help{}>(argc, argv);
 ```
 
 Inherited composition honors the concrete formatter's overrides, including
-overrides called through reused base steps. `section` controls section headings;
+overrides called through reused base steps. `section` receives complete headings,
+including punctuation;
 `field_usage`, `option_spelling`, `builtin_usage`, `field_details`, `builtin`, and
 `command_entry` provide smaller formatting steps. `builtin_usage` formats the
-selected spellings of enabled built-ins in Usage. Existing `field_usage` and
-`option_spelling` customizations remain honored; a customized short entry joins
+selected spellings of enabled built-ins in Usage. `field_usage` and
+`option_spelling` customizations are honored; a customized short entry joins
 a cluster only if it renders exactly as `[-x]`. Override `usage()` to replace the
-whole Usage block. Section entries include their own line breaks.
+whole Usage block. `field`, `builtin`, and `command_entry` return
+`{names, description}` items; `items` measures and lays out each list after
+these hooks run.
+`option_spelling` returns the name only; value labels are placed by `field`
+and `field_usage`.
 
 The schema is the parser's existing runtime-readable metadata, including configured
 aliases, enum choices, and enabled built-ins. A field's aliases are obtained with

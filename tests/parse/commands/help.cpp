@@ -44,6 +44,9 @@ TEST_CASE("root help returns before selecting a child", "[parse][command][help]"
     REQUIRE(command);
     CHECK(*command == *text);
     CHECK(text->find("\n  help [COMMAND...]  ") != std::string_view::npos);
+    CHECK(text->contains("\nCommands:\n"
+                         "  remove, rm         Remove selected files\n"
+                         "  help [COMMAND...]  Show help for this command or a subcommand\n"));
 }
 
 TEST_CASE("immediate child error precedes parent missing required checks", "[parse][command][help]") {
@@ -268,9 +271,10 @@ TEST_CASE("custom help steps follow selected schemas through aliases and target 
         [[= clap::subcommand]] std::variant<std::monostate, Branch> command;
     };
     struct custom_help : clap::default_help {
-        constexpr std::string field(const clap::help_schema &command, const clap::help_field &field) const {
-            return clap::default_help::field(command, field) + "    Field: " + std::string(field.identifier.view()) +
-                   "\n";
+        constexpr clap::help_item field(const clap::help_schema &command, const clap::help_field &field) const {
+            auto item = clap::default_help::field(command, field);
+            item.description += "\nField: " + std::string(field.identifier.view());
+            return item;
         }
         constexpr std::string footer(const clap::help_schema &, std::string_view path) const {
             return "End: " + std::string(path);
@@ -309,7 +313,8 @@ TEST_CASE("custom help steps follow selected schemas through aliases and target 
     CHECK(*nested == *target);
     CHECK(*nested == *relative);
     CHECK(nested->starts_with("Usage: tool branch leaf "));
-    CHECK(nested->contains("--value VALUE (optional)\n    Field: value\n"));
+    CHECK(nested->contains("--value VALUE  (optional)\n"
+                           "                     Field: value\n"));
     CHECK(nested->contains("-H, --assist"));
     CHECK_FALSE(nested->contains("--version"));
     CHECK(nested->ends_with("\nEnd: tool branch leaf\n"));

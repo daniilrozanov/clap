@@ -72,15 +72,59 @@ Covers descriptions, value labels, and custom help and version names.
 ### `07_git` — Git command hierarchy
 
 Covers a Git command hierarchy with `status`, `add`, `commit`, and nested `remote` commands.
+Help uses annotated descriptions and value labels, explicit usage alternatives,
+and aligned command entries.
 
 ```sh
 ./build/examples/07_git remote add --fetch --track main --no-tags origin https://example.com/repo.git
+./build/examples/07_git --help
+./build/examples/07_git status -h
 ```
 
 ### `08_docker` — Docker-style remainder capture
 
 Covers Docker-style remainder capture and custom short aliases.
+Help uses `[OPTIONS]` summaries and shared alias labels such as `-e, --env list`.
 
 ```sh
 ./build/examples/08_docker run --rm -it -h demo -e MODE=test --pull never alpine sh -c "echo hi"
+./build/examples/08_docker run --help
 ```
+
+### `09_mv` — GNU-style help
+
+Uses one general form, `mv [OPTION]... SOURCE... DEST`, with a heading-free
+option list and `--name=VALUE` labels. This parsing-only subset records flags
+and operands; it does not move files or implement `-t` and optional-value options.
+
+```sh
+./build/examples/09_mv --help
+./build/examples/09_mv -v first.txt second.txt out
+```
+
+### `10_ssh` — OpenSSH-style synopsis
+
+Shows lexicographically sorted short-flag clusters and hides detail sections.
+Options precede the destination; all subsequent tokens are captured as a raw
+command. Repeated options retain whole values, including commas.
+
+```sh
+./build/examples/10_ssh --help
+./build/examples/10_ssh -vv -i key -p2222 host sh -c "echo hi"
+```
+
+### Reference-style help
+
+The Git, Docker, `mv`, and SSH examples are parsing-only subsets configured through
+argument structs, settings, and help options, without custom renderers. They print
+values rather than operating on repositories, containers, files, or remote hosts.
+
+Each command tree shares one help configuration and one ungrouped Commands list
+per scope. Synopses wrap to the configured width, and forwarded commands use flat
+`[COMMAND...]` notation. SSH adds `--help` for this example. Built-in descriptions
+and generated enum choices use clap's defaults.
+
+References: [Git](https://git-scm.com/docs/git),
+[Docker](https://docs.docker.com/reference/cli/docker/),
+[GNU mv](https://www.gnu.org/software/coreutils/manual/html_node/mv-invocation.html),
+[OpenSSH](https://man.openbsd.org/ssh).

@@ -100,6 +100,19 @@ not wait.
   provide `usage::minimal`, `detailed` and `compact`, plus the
   `builtin_usage` formatting hook. Test all 12 mode/name combinations directly
   through `usage()` synopsis output.
+- [x] Lay out Options as separately rendered name/description pairs, with aligned
+  columns and a configurable total byte width (80 by default, 0 for unlimited).
+- [x] Independently hide Options, Arguments, and generated property markers
+  through `help_options`, retaining descriptions, enum choices, and parsing behavior.
+- [x] Share detail-entry value labels, reserve the short-alias column, and
+  select space or equals for long value labels.
+- [x] Configure the Options heading as nullable text, defaulting to `"Options:"`.
+- [x] Group Options visibility, heading, and value-label style in
+  `help_options::options` using `clap::options::options`.
+- [x] Align and wrap command entries, including built-in help, using rendered
+  name/description pairs and the configured width.
+- [x] Apply the configured width to Usage, wrapping rendered entries with
+  continuation indentation and splitting oversized entries to fit.
 
 ### Agreed behavior (2026-12-01)
 
@@ -130,7 +143,7 @@ not wait.
   constants to copy and modify; other fields retain their defaults.
 - Named options precede positional fields, whose declaration order is preserved.
   Enabled help/version options follow declared options. A short cluster precedes
-  individually displayed options.
+  individually displayed options, with its flags sorted lexicographically.
 - Use the placeholder only in `summary` mode when optional options exist.
   Custom placeholder text is verbatim; empty text suppresses the summary.
 - Select names before clustering. Only optional, non-value-taking entries
@@ -139,7 +152,7 @@ not wait.
   use parentheses. Value labels follow each binding's action; named collections
   repeat the whole optional occurrence, such as `[-I PATH]...`.
 - Usage settings do not change Arguments/Options/Commands detail sections or
-  parsing. Honor existing `field_usage` and `option_spelling` customizations;
+  parsing. Honor `field_usage` and `option_spelling` customizations;
   customized short entries cluster only when rendered exactly as `[-x]`.
   `builtin_usage` formats selected enabled built-in spellings, and `usage()`
   remains overridable.
@@ -150,15 +163,27 @@ not wait.
 Resolve each item before implementing dependent behavior; unaffected work need
 not wait.
 
-- [ ] Define detail-section grouping and brief/detailed views, and runtime
+- [ ] Define option grouping, brief/detailed views, and runtime
   presentation settings. Usage settings are resolved above; dynamic-default
   display remains unapproved.
 - [ ] Decide how runtime help requests retain a selected schema and path for later rendering.
+- [ ] Decide display ordering for options outside short-flag clusters.
 
 ### Deferred extensions
 
 These are outside the initial feature set, not authorization to implement them.
 
+- [ ] Investigate declarative command grouping, such as Git's categorized help.
+  Use one Commands section in the examples for now.
+- [ ] Design per-command help settings before implementation, including how
+  command-specific settings are declared and inherited. Examples currently
+  share one configuration throughout each command tree.
+- [ ] Investigate nested command/argument notation for raw tails; examples use
+  the generated flat `[COMMAND...]` form.
+- [ ] Investigate programs that print help only after usage errors, without a
+  help flag. The SSH example currently adds `--help`.
+- [ ] Investigate configurable built-in help/version descriptions, such as GNU
+  wording. Keep the current “Show help” / “Show version” text for now.
 - [ ] Define standalone help access bound to a parser configuration, beyond
   calling a formatter with an existing schema and path.
 - [ ] Allow customization of the built-in help subcommand's name; currently it

@@ -1,6 +1,7 @@
 #ifndef CLAP_EXAMPLES_EXAMPLE_MAIN_H
 #define CLAP_EXAMPLES_EXAMPLE_MAIN_H
 
+#include <clap/help.h>
 #include <clap/parse.h>
 #include <clap/scan_error.h>
 #include <clap/settings.h>
@@ -117,9 +118,9 @@ void print_value(std::ostream &out, const T &value, std::size_t depth = 0) {
 
 // Every executable has the same behavior: print parsed values or a diagnostic
 // to stdout, except that help/version outcomes print only their supplied text.
-template <typename Args, clap::settings Options = clap::settings{}>
+template <typename Args, clap::settings Options = clap::settings{}, auto Help = clap::default_help{}>
 int example_main(int argc, const char *const *argv) {
-    const auto result = clap::parse<Args, Options>(argc, argv);
+    const auto result = clap::parse<Args, Options, Help>(argc, argv);
     if (!result) {
         std::cout << "error = ";
         example::print_value(std::cout, result.error());

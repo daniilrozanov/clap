@@ -20,26 +20,51 @@ enum class PullPolicy {
     Never
 };
 
-struct Run {
-    [[ = clap::short_arg('d'), = clap::long_arg ]] bool detach;
+struct[[= clap::description("Create and run a new container from an image")]] Run {
+    [[
+        = clap::short_arg('d'), = clap::long_arg,
+        = clap::description("Run container in background and print container ID")
+    ]] bool detach;
 
-    [[ = clap::short_arg('i'), = clap::long_arg ]] bool interactive;
+    [[ = clap::short_arg('i'), = clap::long_arg,
+       = clap::description("Keep STDIN open even if not attached") ]] bool interactive;
 
-    [[ = clap::short_arg('t'), = clap::long_arg ]] bool tty;
+    [[ = clap::short_arg('t'), = clap::long_arg, = clap::description("Allocate a pseudo-TTY") ]] bool tty;
 
-    [[= clap::long_arg("rm")]] bool remove;
+    [[
+        = clap::long_arg("rm"),
+        = clap::description(
+            "Automatically remove the container and its associated anonymous volumes when it exits")
+    ]] bool remove;
 
-    [[ = clap::short_arg('h'), = clap::long_arg ]] std::string hostname = "";
+    [[
+        = clap::short_arg('h'), = clap::long_arg, = clap::value_name("string"),
+        = clap::description("Container host name")
+    ]] std::string hostname = "";
 
-    [[= clap::long_arg]] std::string name = "";
+    [[ = clap::long_arg, = clap::value_name("string"),
+       = clap::description("Assign a name to the container") ]] std::string name = "";
 
-    [[ = clap::short_arg('e'), = clap::long_arg("env") ]] std::vector<std::string> environment;
+    [[
+        = clap::short_arg('e'), = clap::long_arg("env"), = clap::value_name("list"),
+        = clap::description("Set environment variables")
+    ]] std::vector<std::string>
+        environment;
 
-    [[ = clap::short_arg('p'), = clap::long_arg ]] std::vector<std::string> publish;
+    [[
+        = clap::short_arg('p'), = clap::long_arg, = clap::value_name("list"),
+        = clap::description("Publish a container's port(s) to the host")
+    ]] std::vector<std::string>
+        publish;
 
-    [[ = clap::short_arg('v'), = clap::long_arg ]] std::vector<std::string> volume;
+    [[
+        = clap::short_arg('v'), = clap::long_arg, = clap::value_name("list"),
+        = clap::description("Bind mount a volume")
+    ]] std::vector<std::string>
+        volume;
 
-    [[= clap::long_arg]] PullPolicy pull = PullPolicy::Missing;
+    [[ = clap::long_arg, = clap::value_name("string"),
+       = clap::description("Pull image before running") ]] PullPolicy pull = PullPolicy::Missing;
 
     std::string image;
 
@@ -48,31 +73,54 @@ struct Run {
     [[= clap::remainder]] std::vector<std::string> command;
 };
 
-struct Build {
-    [[ = clap::short_arg('t'), = clap::long_arg ]] std::vector<std::string> tag;
+struct[[= clap::description("Build an image from a Dockerfile")]] Build {
+    [[
+        = clap::short_arg('t'), = clap::long_arg, = clap::value_name("list"),
+        = clap::description("Name and optionally a tag in the 'name:tag' format")
+    ]] std::vector<std::string>
+        tag;
 
-    [[ = clap::short_arg('f'), = clap::long_arg ]] std::optional<std::string> file;
+    [[
+        = clap::short_arg('f'), = clap::long_arg, = clap::value_name("string"),
+        = clap::description("Name of the Dockerfile")
+    ]] std::optional<std::string>
+        file;
 
-    [[= clap::long_arg]] std::vector<std::string> buildArg;
+    [[ = clap::long_arg, = clap::value_name("list"),
+       = clap::description("Set build-time variables") ]] std::vector<std::string>
+        buildArg;
 
     // An English "no-" prefix does not infer a false action.
-    [[= clap::long_arg("no-cache")]] bool noCache;
+    [[ = clap::long_arg("no-cache"), = clap::description("Do not use cache when building the image") ]] bool noCache;
 
-    [[= clap::long_arg]] bool pull;
+    [[ = clap::long_arg, = clap::description("Always attempt to pull a newer version of the image") ]] bool pull;
 
-    [[ = clap::short_arg('q'), = clap::long_arg ]] bool quiet;
+    [[
+        = clap::short_arg('q'), = clap::long_arg,
+        = clap::description("Suppress the build output and print image ID on success")
+    ]] bool quiet;
 
-    std::string context; // PATH, URL, or "-" (stdin is not read by this example).
+    [[= clap::value_name("PATH | URL | -")]] std::string context; // stdin is not read by this example.
 };
 
-struct Ps {
-    [[ = clap::short_arg('a'), = clap::long_arg ]] bool all;
+struct[[= clap::description("List containers")]] Ps {
+    [[
+        = clap::short_arg('a'), = clap::long_arg,
+        = clap::description("Show all containers (default shows just running)")
+    ]] bool all;
 
-    [[ = clap::short_arg('q'), = clap::long_arg ]] bool quiet;
+    [[ = clap::short_arg('q'), = clap::long_arg, = clap::description("Only display container IDs") ]] bool quiet;
 
-    [[ = clap::short_arg('f'), = clap::long_arg ]] std::vector<std::string> filter;
+    [[
+        = clap::short_arg('f'), = clap::long_arg, = clap::value_name("filter"),
+        = clap::description("Filter output based on conditions provided")
+    ]] std::vector<std::string>
+        filter;
 
-    [[ = clap::short_arg('n'), = clap::long_arg ]] int last = -1;
+    [[
+        = clap::short_arg('n'), = clap::long_arg, = clap::value_name("int"),
+        = clap::description("Show n last created containers (includes all states)")
+    ]] int last = -1;
 };
 
 struct[[ = clap::command_name("docker"), = clap::description("Parsing-only subset of Docker: run, build, ps.") ]]
@@ -89,4 +137,13 @@ constexpr clap::settings options{
     .version_names = {clap::short_arg('v'), clap::long_arg("version")},
 };
 
-int main(int argc, char **argv) { return example_main<Docker, options>(argc, argv); }
+constexpr clap::default_help help{
+    .options =
+        {
+            .usage = clap::usage::minimal,
+            .show_arguments = false,
+            .show_properties = false,
+        },
+};
+
+int main(int argc, char **argv) { return example_main<Docker, options, help>(argc, argv); }

@@ -6,11 +6,13 @@
 #include <clap/detail/utils.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace clap {
 
@@ -34,6 +36,12 @@ using help_field = detail::field_record;
 /// Read one resolved option spelling and its action.
 using help_binding = detail::binding_record;
 
+/// Independently formatted names and description for one help entry.
+struct help_item {
+    std::string names;
+    std::string description;
+};
+
 namespace usage {
 
 /// Select how optional options appear in usage; required options always remain explicit.
@@ -43,7 +51,7 @@ enum class mode : std::uint8_t {
     /// List each option separately using the selected spellings.
     expanded,
     /**
-     * Combine optional, non-value-taking entries displayed as one short spelling.
+     * Combine optional, non-value-taking entries displayed as one short spelling in lexicographic order.
      *
      * Alias-choice groups remain intact. Customized entries join the cluster
      * only if they still render exactly as `[-x]`.
@@ -91,8 +99,30 @@ inline constexpr options compact{.mode = mode::clustered, .names = names::prefer
 
 } // namespace usage
 
+namespace options {
+
+/// Select the separator before a long option's value label in detail entries.
+enum class value_separator : std::uint8_t {
+    space,
+    equals,
+};
+
+/// Configure the Options section independently of Usage and other detail sections.
+struct options {
+    /// Show the heading and list, including enabled built-ins.
+    bool show = true;
+
+    /// Verbatim heading followed by a newline; nullopt omits the heading line.
+    detail::optional_text title = "Options:";
+
+    /// Separator before a shared long-option label; short names use a space.
+    value_separator long_value_separator = value_separator::space;
+};
+
+} // namespace options
+
 /**
- * Configure the default formatter's text blocks and usage.
+ * Configure the default formatter's text, layout, and visibility.
  *
  * Text is promoted to static storage at compile time. For example:
  * `clap::help_options{.footer = {"Documentation: example.org/manual"}}`.
@@ -107,6 +137,20 @@ struct help_options {
 
     /// Usage rendering settings, including the presets in clap::usage.
     usage::options usage{};
+
+    /// Options section visibility, heading, and value-label style.
+    options::options options{};
+
+    /// Maximum bytes per Usage line or Options/Commands entry line, including indentation and spacing.
+    /// Zero disables wrapping. Narrow detail lists put descriptions below names.
+    std::size_t width = 80;
+
+    /// Show the Arguments heading and positional entries.
+    bool show_arguments = true;
+
+    /// Show requiredness, repetition, counter, raw-tail, and minimum-count markers.
+    /// Descriptions and enum choices are independent of this setting.
+    bool show_properties = true;
 };
 
 /**
@@ -125,8 +169,9 @@ struct help_options {
  * The page order is header, usage, description, arguments, options, commands,
  * footer. Empty blocks are omitted. Each nonempty block is terminated with a
  * newline if necessary, with an additional newline between blocks. Other bytes,
- * including embedded nulls and existing newlines, are preserved. Entry hooks
- * return text including their line breaks; sections concatenate entries verbatim.
+ * including embedded nulls and existing newlines, are preserved outside Usage
+ * and the Options and Commands lists. Entry hooks return help_item values; each list
+ * aligns descriptions after its longest rendered names and wraps to width.
  */
 struct default_help {
     help_options options{};
@@ -150,8 +195,11 @@ struct default_help {
     }
 
     /// Format Usage with named options before positional fields and the canonical command path.
+    /// Wrap between rendered entries, aligning continuations after "Usage: <path> ".
+    /// If that prefix leaves no room, use up to two spaces of continuation indentation.
+    /// Oversized entries wrap at whitespace or split to fit options.width.
     constexpr std::string usage(this const auto &self, const help_schema &command, std::string_view path) {
-        std::string entries;
+        std::vector<std::string> entries;
         std::string flags;
         bool summarized = false;
         const auto append = [&](std::span<const help_binding> bindings, bool required, auto render) {
@@ -169,7 +217,7 @@ struct default_help {
                     return;
                 }
             }
-            entries += " " + entry;
+            entries.push_back(entry);
         };
         for (const auto &field : command.fields())
             if (field.named())
@@ -179,16 +227,16 @@ struct default_help {
             if (!bindings.empty())
                 append(bindings, false, [&] { return self.builtin_usage(bindings); });
 
-        std::string text = "Usage: " + std::string(path);
         if (summarized && !self.options.usage.placeholder.view().empty())
-            text += " " + std::string(self.options.usage.placeholder.view());
-        if (!flags.empty())
-            text += " [-" + flags + "]";
-        text += entries;
+            entries.insert(entries.begin(), std::string(self.options.usage.placeholder.view()));
+        if (!flags.empty()) {
+            std::ranges::sort(flags);
+            entries.insert(entries.begin(), "[-" + flags + "]");
+        }
         for (const auto &field : command.fields())
             if (!field.named())
-                text += " " + self.field_usage(command, field);
-        return text + "\n";
+                entries.push_back(self.field_usage(command, field));
+        return detail::usage_layout{.prefix = {"Usage: " + std::string(path)}}.render(entries, self.options.width);
     }
 
     /// Return the command's annotated description.
@@ -198,32 +246,60 @@ struct default_help {
 
     /// Format positional fields, including selectors and raw remainders.
     constexpr std::string arguments_section(this const auto &self, const help_schema &command) {
+        if (!self.options.show_arguments)
+            return {};
         std::string text;
         for (const auto &field : command.fields())
-            if (!field.named())
-                text += self.field(command, field);
-        return self.section("Arguments", text);
+            if (!field.named()) {
+                const auto item = self.field(command, field);
+                text += "  " + item.names;
+                if (!item.description.empty())
+                    text += " " + item.description;
+                text += '\n';
+            }
+        return self.section("Arguments:", text);
     }
 
     /// Format named fields followed by the selected command's enabled built-ins.
     constexpr std::string options_section(this const auto &self, const help_schema &command) {
-        std::string text;
+        if (!self.options.options.show)
+            return {};
+        std::vector<help_item> items;
         for (const auto &field : command.fields())
             if (field.named())
-                text += self.field(command, field);
-        text += self.builtin(command.help_bindings(), "Show help");
-        text += self.builtin(command.version_bindings(), "Show version");
-        return self.section("Options", text);
+                items.push_back(self.field(command, field));
+        if (!command.help_bindings().empty())
+            items.push_back(self.builtin(command.help_bindings(), "Show help"));
+        if (!command.version_bindings().empty())
+            items.push_back(self.builtin(command.version_bindings(), "Show version"));
+        auto text = self.items(items);
+        if (const auto title = self.options.options.title.view())
+            return self.section(*title, text);
+        return text;
+    }
+
+    /// Align rendered name/description pairs and wrap each line to options.width.
+    /// Wrap at spaces where possible, splitting longer words to keep the limit.
+    constexpr std::string items(std::span<const help_item> entries) const {
+        std::size_t names_width = 0;
+        for (const auto &entry : entries)
+            names_width = std::max(names_width, detail::text_layout{entry.names}.width());
+        std::string text;
+        for (const auto &entry : entries)
+            text += detail::item_layout{.names = {entry.names}, .description = {entry.description}}.render(
+                options.width, names_width);
+        return text;
     }
 
     /// Format child commands and the built-in target-help command when enabled.
     constexpr std::string commands_section(this const auto &self, const help_schema &command) {
-        std::string text;
+        std::vector<help_item> items;
         for (const auto &entry : command.commands())
-            text += self.command_entry(*entry.child);
+            items.push_back(self.command_entry(*entry.child));
         if (command.help_command())
-            text += "  help [COMMAND...]  Show help for this command or a subcommand\n";
-        return self.section("Commands", text);
+            items.push_back(
+                {.names = "help [COMMAND...]", .description = "Show help for this command or a subcommand"});
+        return self.section("Commands:", self.items(items));
     }
 
     /// Return the configured block after all command sections.
@@ -231,27 +307,40 @@ struct default_help {
         return std::string(options.footer.view());
     }
 
-    /// Prefix nonempty entries with a heading; omit a section with no entries.
+    /// Prefix nonempty entries with the verbatim heading and a newline; omit empty sections.
     constexpr std::string section(std::string_view title, std::string_view entries) const {
         if (entries.empty())
             return {};
-        return std::string(title) + ":\n" + std::string(entries);
+        return std::string(title) + "\n" + std::string(entries);
     }
 
     /// Format one field entry; command must own the field's binding range.
-    constexpr std::string field(this const auto &self, const help_schema &command, const help_field &field) {
-        std::string text = "  ";
+    /// Named entries share a label after the last value-taking alias.
+    /// Long-only entries reserve the short-alias column.
+    constexpr help_item field(this const auto &self, const help_schema &command, const help_field &field) {
+        help_item item;
         if (field.named()) {
             const auto bindings = command.bindings(field);
+            item.names = name_prefix(bindings);
+            const auto last_value =
+                std::ranges::find_last(bindings, detail::binding_action::value, &help_binding::action).begin();
             for (const auto i : std::views::indices(bindings.size())) {
                 if (i)
-                    text += ", ";
-                text += self.option_spelling(bindings[i], field);
+                    item.names += ", ";
+                item.names += self.option_spelling(bindings[i], field);
+                if (bindings.begin() + i == last_value) {
+                    item.names += !bindings[i].is_short && self.options.options.long_value_separator ==
+                                                               clap::options::value_separator::equals
+                                      ? '='
+                                      : ' ';
+                    item.names += field.value_name.view();
+                }
             }
         } else {
-            text += self.field_usage(command, field);
+            item.names = self.field_usage(command, field);
         }
-        return text + self.field_details(field);
+        item.description = self.field_details(field);
+        return item;
     }
 
     /**
@@ -271,6 +360,8 @@ struct default_help {
                 if (i)
                     text += " | ";
                 text += self.option_spelling(bindings[i], field);
+                if (bindings[i].action == detail::binding_action::value)
+                    text += " " + std::string(field.value_name.view());
             }
             if (!field.required)
                 text = "[" + text + "]";
@@ -300,27 +391,32 @@ struct default_help {
         return text + "]";
     }
 
-    /// Format one option alias, adding a value label only for a value-taking action.
-    constexpr std::string option_spelling(const help_binding &binding, const help_field &field) const {
-        std::string text = (binding.is_short ? "-" : "--") + std::string(binding.name.view());
-        if (binding.action == detail::binding_action::value)
-            text += " " + std::string(field.value_name.view());
-        return text;
+    /// Format one option name; field and field_usage place its value label.
+    constexpr std::string option_spelling(const help_binding &binding, const help_field &) const {
+        return (binding.is_short ? "-" : "--") + std::string(binding.name.view());
     }
 
     /// Format receiver properties, the field description, and annotated enum choices.
     constexpr std::string field_details(const help_field &field) const {
-        std::string text = field.required || field.min_items != 0 ? " (required)" : " (optional)";
-        if (field.kind == detail::field_kind::counter)
-            text += " (counter)";
-        if (field.multiple())
-            text += field.kind == detail::field_kind::remainder ? " (raw tail)" : " (repeatable)";
-        if (field.min_items != 0)
-            text += " (minimum " + detail::to_decimal(field.min_items) + (field.min_items == 1 ? " item)" : " items)");
-        if (!field.description.view().empty())
-            text += "  " + std::string(field.description.view());
-        text += "\n";
+        std::string text;
+        if (options.show_properties) {
+            text = field.required || field.min_items != 0 ? "(required)" : "(optional)";
+            if (field.kind == detail::field_kind::counter)
+                text += " (counter)";
+            if (field.multiple())
+                text += field.kind == detail::field_kind::remainder ? " (raw tail)" : " (repeatable)";
+            if (field.min_items != 0)
+                text +=
+                    " (minimum " + detail::to_decimal(field.min_items) + (field.min_items == 1 ? " item)" : " items)");
+        }
+        if (!field.description.view().empty()) {
+            if (!text.empty())
+                text += "  ";
+            text += field.description.view();
+        }
         if (field.is_enum) {
+            if (!text.empty())
+                text += '\n';
             text += "    Choices:";
             for (const auto &choice : field.choices.view()) {
                 for (const auto &name : choice.names.view())
@@ -328,39 +424,41 @@ struct default_help {
                 if (!choice.description.view().empty())
                     text += " (" + std::string(choice.description.view()) + ")";
             }
-            text += "\n";
         }
         return text;
     }
 
-    /// Format a built-in option entry, or no entry when its bindings are empty.
-    constexpr std::string builtin(std::span<const help_binding> bindings, std::string_view description) const {
-        if (bindings.empty())
-            return {};
-        std::string text = "  ";
+    /// Format an enabled built-in option's names and description.
+    constexpr help_item builtin(std::span<const help_binding> bindings, std::string_view description) const {
+        help_item item;
+        item.names = name_prefix(bindings);
         for (const auto i : std::views::indices(bindings.size())) {
             if (i)
-                text += ", ";
-            text += (bindings[i].is_short ? "-" : "--") + std::string(bindings[i].name.view());
+                item.names += ", ";
+            item.names += (bindings[i].is_short ? "-" : "--") + std::string(bindings[i].name.view());
         }
-        return text + "  " + std::string(description) + "\n";
+        item.description = description;
+        return item;
     }
 
     /// Format one child command's aliases and description.
-    constexpr std::string command_entry(const help_schema &command) const {
-        std::string text = "  ";
+    constexpr help_item command_entry(const help_schema &command) const {
+        help_item item;
         const auto names = command.names();
         for (const auto i : std::views::indices(names.size())) {
             if (i)
-                text += ", ";
-            text += names[i].view();
+                item.names += ", ";
+            item.names += names[i].view();
         }
-        if (!command.description().view().empty())
-            text += "  " + std::string(command.description().view());
-        return text + "\n";
+        item.description = command.description().view();
+        return item;
     }
 
 private:
+    static constexpr std::string name_prefix(std::span<const help_binding> bindings) {
+        return std::ranges::any_of(bindings, &help_binding::is_short) ? "" : "    ";
+    }
+
     constexpr std::span<const help_binding> usage_bindings(std::span<const help_binding> bindings) const {
         if (options.usage.names == usage::names::all)
             return bindings;
