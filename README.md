@@ -627,7 +627,13 @@ To permit no command, replace the selector above with:
 std::variant<std::monostate, Add, List> command;
 ```
 
-An explicit initializer on the selector is forbidden.
+The selector itself cannot have a member initializer, but a `flatten` wrapper
+can initialize it to a child command. If the user omits the optional command,
+the parser retains that child after counter and remainder resets without checking
+its required arguments. Selecting that child reuses it and requires those
+arguments even if the wrapper supplied values for them.
+Leave `std::monostate` active initially if you need the returned variant to
+distinguish omission from explicit selection.
 
 Each command has an independent option namespace.
 

@@ -43,6 +43,32 @@ TEST_CASE("unselected monostate does not initialize a child", "[parse][command]"
     });
 }
 
+TEST_CASE("initializing a flattened optional selector does not select the child", "[parse][command][flatten]") {
+    struct args {
+        [[= clap::flatten]] Root nested{Child{.image = "seed"}};
+    };
+    child_calls = 0;
+    SECTION("omission retains the initialized child after resets") {
+        parse_test::inspect<args>({"app"}, [](const auto &actual) {
+            REQUIRE(std::holds_alternative<Child>(actual.nested.command));
+            const auto &child = std::get<Child>(actual.nested.command);
+            CHECK(child.image == "seed");
+            CHECK(child.count == 0);
+            CHECK(child.tail.empty());
+        });
+    }
+    SECTION("selection requires input even for the initialized image") {
+        parse_test::error<args>({"app", "child"}, clap::parse_errc::missing_required_argument, std::nullopt, "image");
+    }
+    SECTION("selection reuses the child and assigns the supplied image") {
+        parse_test::inspect<args>({"app", "child", "input"}, [](const auto &actual) {
+            REQUIRE(std::holds_alternative<Child>(actual.nested.command));
+            CHECK(std::get<Child>(actual.nested.command).image == "input");
+        });
+    }
+    CHECK(child_calls == 1);
+}
+
 TEST_CASE("selected child initializer exceptions propagate", "[parse][command]") {
     parse_test::argv_input input{"app", "throwing", "--help"};
     CHECK_THROWS_AS(clap::parse<Exceptional>(input.argc(), input.argv()), std::runtime_error);
