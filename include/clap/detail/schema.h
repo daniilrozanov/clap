@@ -119,6 +119,7 @@ decltype(auto) field_access(Args &args) noexcept {
 }
 
 class schema;
+class schema_builder;
 
 // Link a selector's variant alternative to its immutable child schema.
 struct command_record {
@@ -164,21 +165,14 @@ public:
     const std::size_t help_begin;
 
 private:
-    struct builder;
-    consteval schema(const builder &source, named_description metadata, static_text heading);
+    friend class schema_builder;
+    consteval schema(const schema_builder &source, named_description metadata, static_text heading);
 };
 
-struct schema::builder {
-    const settings &options;
-    std::vector<field_record> fields;
-    std::vector<binding_record> bindings;
-    std::vector<command_record> commands;
-    std::vector<std::size_t> path;
-    std::vector<std::size_t> positions;
-    std::size_t suffix_size = 0;
-    std::size_t help_begin;
+class schema_builder {
+    friend class schema;
 
-    consteval explicit builder(const settings &options) : options(options) {}
+    consteval explicit schema_builder(const settings &options) : options(options) {}
 
     // Collect field annotations temporarily before resolving their effective CLI meaning.
     struct field_annotations {
@@ -659,7 +653,7 @@ struct schema::builder {
         }
     }
 
-    consteval schema build(std::meta::info type) {
+    consteval schema operator()(std::meta::info type) {
         type = std::meta::dealias(type);
         validate_command_type(type);
         validate_repetition(options.on_repeat, type);
@@ -674,14 +668,24 @@ struct schema::builder {
         validate_bindings(bindings, type);
         return schema{*this, metadata, resolve_heading(annotations)};
     }
+
+private:
+    const settings &options;
+    std::vector<field_record> fields;
+    std::vector<binding_record> bindings;
+    std::vector<command_record> commands;
+    std::vector<std::size_t> path;
+    std::vector<std::size_t> positions;
+    std::size_t suffix_size = 0;
+    std::size_t help_begin;
 };
 
-consteval schema::schema(const builder &source, named_description metadata, static_text heading)
+consteval schema::schema(const schema_builder &source, named_description metadata, static_text heading)
     : metadata(metadata), heading(heading), field_table(source.fields), positions(source.positions),
       suffix_count(source.suffix_size), binding_table(source.bindings), children(source.commands),
       has_help_command(source.help_command()), help_begin(source.help_begin) {}
 
-consteval schema::schema(std::meta::info type, settings options) : schema(builder{options}.build(type)) {}
+consteval schema::schema(std::meta::info type, settings options) : schema(schema_builder{options}(type)) {}
 
 template <typename Args, settings Options>
 inline constexpr schema command_schema{^^Args, Options};
