@@ -9,17 +9,12 @@
 
 struct[[ = clap::command_name("mv"), = clap::description("Rename SOURCE to DEST, or move SOURCE(s) to DEST.") ]] Args {
     [[
-        = clap::short_arg('f'), = clap::long_arg("force"),
-        = clap::description("do not prompt before overwriting")
-    ]] bool force;
-
-    [[ = clap::short_arg('i'), = clap::long_arg("interactive"),
-       = clap::description("prompt before overwrite") ]] bool interactive;
-
-    [[
-        = clap::short_arg('n'), = clap::long_arg("no-clobber"),
-        = clap::description("do not overwrite an existing file")
-    ]] bool no_clobber;
+        = clap::short_arg('f', "force"), = clap::long_arg("force", "force"), = clap::short_arg('i', "interactive"),
+        = clap::long_arg("interactive", "interactive"), = clap::short_arg('n', "no-clobber"),
+        = clap::long_arg("no-clobber", "no-clobber"),
+        = clap::description("overwrite without prompting (-f), prompt (-i), or skip (-n); last option wins")
+    ]] std::optional<std::string>
+        overwrite;
 
     [[
         = clap::long_arg("strip-trailing-slashes"),
@@ -46,6 +41,7 @@ struct[[ = clap::command_name("mv"), = clap::description("Rename SOURCE to DEST,
 };
 
 constexpr clap::settings settings{
+    .delimiter = clap::no_delim,
     .help_names = {clap::long_arg("help")},
 };
 

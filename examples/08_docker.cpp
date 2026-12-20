@@ -64,8 +64,10 @@ struct[[= clap::description("Create and run a new container from an image")]] Ru
     ]] std::vector<std::string>
         volume;
 
-    [[ = clap::long_arg, = clap::value_name("string"),
-       = clap::description("Pull image before running") ]] PullPolicy pull = PullPolicy::Missing;
+    [[
+        = clap::long_arg, = clap::value_name("string"),
+        = clap::description("Pull image before running (default: missing)")
+    ]] PullPolicy pull = PullPolicy::Missing;
 
     std::string image;
 
@@ -83,7 +85,7 @@ struct[[= clap::description("Build an image from a Dockerfile")]] Build {
 
     [[
         = clap::short_arg('f'), = clap::long_arg, = clap::value_name("string"),
-        = clap::description("Name of the Dockerfile")
+        = clap::description("Name of the Dockerfile (Docker defaults to PATH/Dockerfile for a directory)")
     ]] std::optional<std::string>
         file;
 
@@ -120,7 +122,7 @@ struct[[= clap::description("List containers")]] Ps {
 
     [[
         = clap::short_arg('n'), = clap::long_arg, = clap::value_name("int"),
-        = clap::description("Show n last created containers (includes all states)")
+        = clap::description("Show n last created containers (includes all states; default: -1)")
     ]] int last = -1;
 };
 
@@ -132,6 +134,7 @@ struct[[ = clap::command_name("docker"), = clap::description("Parsing-only subse
 };
 
 constexpr clap::settings options{
+    .delimiter = clap::no_delim,
     // Docker reserves -h for run --hostname; help is long-only everywhere.
     .help_names = {clap::long_arg("help")},
 };

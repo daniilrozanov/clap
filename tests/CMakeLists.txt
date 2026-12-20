@@ -9,6 +9,32 @@ clap_add_test(schema schema.cpp)
 clap_add_test(help_formatting help/formatting.cpp)
 clap_add_test(example_support example_support.cpp)
 
+if(CLAP_BUILD_EXAMPLES)
+    function(check_example name example expected)
+        add_test(NAME "examples::${name}" COMMAND clap_example_${example} ${ARGN})
+        set_tests_properties("examples::${name}" PROPERTIES PASS_REGULAR_EXPRESSION "${expected}")
+    endfunction()
+
+    check_example(filenames 03_files [=[files = \["a,b", "-c"\]]=] out -- a,b -c)
+    check_example(build_options 04_build_options
+        [=[include = \["a,b", "lib"\].*define = \["PAIR=x,y", "DEBUG"\]]=]
+        main.cpp -Ia,b --include lib -DPAIR=x,y --define DEBUG)
+    check_example(git_repository 07_git
+        [=[path = \["a,b", "sub"\].*config = \["a.b=x,y", "c.d"\]]=]
+        -C a,b -C sub -c a.b=x,y -c c.d status)
+    check_example(git_commit 07_git [[message = \["Hello, world!", "Body"\].*edit = true]]
+        commit -m "Hello, world!" --message=Body --no-edit -e)
+    check_example(git_add 07_git [=[pathspec = \["a,b", "-c"\]]=] add -- a,b -c)
+    check_example(docker_run 08_docker
+        [=[environment = \["A=x,y", "B=z"\].*volume = \["/src:/dst:ro,z"\].*command = \["--help"\]]=]
+        run -e A=x,y --env=B=z -v /src:/dst:ro,z alpine --help)
+    check_example(mv_paths 09_mv [[sources = \["a,b", "c"\].*destination = "d,e"]] a,b c d,e)
+    check_example(mv_overwrite 09_mv [[overwrite = "interactive"]] -fn --interactive a b)
+    check_example(ssh_tty 10_ssh [[force_tty = 2.*jump_host = "a,b"]] -tt -J a,b host)
+    check_example(ssh_duplicate_jump 10_ssh [[parse_errc::repeated_argument]] -J a -J b host)
+    check_example(ssh_port 10_ssh [[parse_errc::invalid_value]] -p 65536 host)
+endif()
+
 clap_add_test(parse_api_contract parse/api_contract.cpp)
 clap_add_test(parse_initialization_base parse/initialization.cpp)
 clap_add_test(parse_positional_fixed parse/positional/fixed.cpp)

@@ -67,13 +67,14 @@ struct[[ = clap::description("Add file contents to the index"), = clap::help_hea
 
 struct[[ = clap::description("Record changes to the repository"), = clap::help_heading("Record changes:") ]] Commit {
     [[
-        = clap::short_arg('a'), = clap::long_arg, = clap::description("commit all changed files"),
+        = clap::short_arg('a'), = clap::long_arg, = clap::description("stage modified and deleted tracked files"),
         = clap::help_heading("Commit options:")
     ]] bool all;
 
     [[
         = clap::short_arg('m'), = clap::long_arg, = clap::value_name("<message>"),
-        = clap::description("commit message"), = clap::help_heading("Message options:")
+        = clap::description("commit message; repeat for separate paragraphs"),
+        = clap::help_heading("Message options:")
     ]] std::vector<std::string>
         message;
 
@@ -81,8 +82,8 @@ struct[[ = clap::description("Record changes to the repository"), = clap::help_h
        = clap::help_heading("Commit options:") ]] bool amend;
 
     [[
-        = clap::long_arg, = clap::negative_names(true), = clap::description("force edit of commit"),
-        = clap::help_heading("Message options:")
+        = clap::short_arg('e'), = clap::long_arg, = clap::negative_names(true),
+        = clap::description("edit the commit message"), = clap::help_heading("Message options:")
     ]] std::optional<bool>
         edit;
 
@@ -144,13 +145,13 @@ struct repository_options {
     [[
         = clap::short_arg('C'), = clap::value_name("<path>"),
         = clap::description("run as if git was started in this directory")
-    ]] std::optional<std::string>
+    ]] std::vector<std::string>
         path;
 
     [[
-        = clap::short_arg('c'), = clap::value_name("<name>=<value>"),
+        = clap::short_arg('c'), = clap::value_name("<name>[=<value>]"),
         = clap::description("pass a configuration parameter to the command")
-    ]] std::optional<std::string>
+    ]] std::vector<std::string>
         config;
 };
 
@@ -168,6 +169,8 @@ struct[[ = clap::command_name("git"), = clap::description("Parsing-only subset o
     [[= clap::subcommand]] std::variant<Status, Add, Commit, Remote> command;
 };
 
+constexpr clap::settings options{.delimiter = clap::no_delim};
+
 constexpr clap::default_help help{
     .options =
         {
@@ -183,5 +186,5 @@ int main(int argc, char **argv) {
         std::cout << "clap Git CLI example (not Git)\n";
         return 0;
     }
-    return example_main<Git, clap::settings{}, help>(argc, argv);
+    return example_main<Git, options, help>(argc, argv);
 }

@@ -12,13 +12,12 @@
 // 03_files out ""                          # One empty string, not an empty list.
 
 struct[[= clap::command_name("files")]] Files {
-    std::string destination; // Required singles must precede the collection.
+    std::string destination; // For a required destination after the collection, see 09_mv.cpp.
 
     [[ = clap::short_arg('n'), = clap::long_arg ]] bool dryRun;
 
-    // Only one positional collection is allowed; it is the last position.
-    // A vector does not impose a minimum number of supplied values.
-    std::vector<std::string> files = {"README.md"};
+    // Keep each filename whole, even when it contains a comma.
+    [[= clap::no_delim]] std::vector<std::string> files = {"README.md"};
 };
 
 int main(int argc, char **argv) { return example_main<Files>(argc, argv); }

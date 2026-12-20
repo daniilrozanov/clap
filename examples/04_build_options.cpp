@@ -17,7 +17,7 @@ enum class Warning {
     Pedantic
 };
 
-constexpr clap::settings options{.on_repeat = clap::repeat_policy::error};
+constexpr clap::settings options{.on_repeat = clap::repeat_policy::error, .delimiter = clap::no_delim};
 
 struct[[= clap::command_name("build-options")]] BuildOptions {
     std::string source;
