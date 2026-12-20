@@ -14,7 +14,6 @@ struct Args {
 
 inline constexpr clap::settings options{
     .help_names = {clap::short_arg('H'), clap::long_arg("usage")},
-    .version = "a version string longer than the small-string-optimization buffer",
 };
 
 clap::parse_result<Args> parse_elsewhere();

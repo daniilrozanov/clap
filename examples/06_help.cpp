@@ -2,16 +2,15 @@
 
 #include "example_main.h"
 
+#include <iostream>
 #include <string>
 #include <variant>
 
-// 06_help_and_version -H                   # Help without selecting a command.
-// 06_help_and_version export --usage       # Child help without required input.
-// 06_help_and_version write input.txt --format json
-// 06_help_and_version -V
-// 06_help_and_version --about
-// 06_help_and_version --usage --unknown    # Help ignores later input.
-// 06_help_and_version --unknown --usage    # Earlier error is not hidden.
+// 06_help -H                   # Help without selecting a command.
+// 06_help export --usage       # Child help without required input.
+// 06_help write input.txt --format json
+// 06_help --usage --unknown    # Help ignores later input.
+// 06_help --unknown --usage    # Earlier error is not hidden.
 
 enum class Format {
     Text[[= clap::description("Human-readable text.")]],
@@ -41,21 +40,21 @@ struct[[= clap::description("Describe input checking without reading the file.")
     [[ = clap::long_arg, = clap::description("Request strict checks.") ]] bool strict;
 };
 
-struct[[
-    = clap::command_name("help-and-version"),
-    = clap::description("Custom help/version names and generated command documentation.")
-]] HelpAndVersion {
+struct[[= clap::description("Custom help names and generated command documentation.")]] CustomHelp {
     [[ = clap::subcommand, = clap::value_name("ACTION"),
        = clap::description("Operation to describe.") ]] std::variant<Export, Check>
         command;
 };
 
-// Name lists replace the defaults: explicitly keep --help and --version.
-// -h is no longer help. Custom help names apply to children; version is root-only.
+// The list replaces both defaults in every command; explicitly keep --help.
 constexpr clap::settings options{
     .help_names = {clap::short_arg('H'), clap::long_arg("usage"), clap::long_arg("help")},
-    .version = "clap help/version example 1.0",
-    .version_names = {clap::short_arg('V'), clap::long_arg("about"), clap::long_arg("version")},
 };
 
-int main(int argc, char **argv) { return example_main<HelpAndVersion, options>(argc, argv); }
+int main(int argc, char **argv) {
+    if (example::first_arg_is(argc, argv, {"-V", "--about", "--version"})) {
+        std::cout << "clap help/version example 1.0\n";
+        return 0;
+    }
+    return example_main<CustomHelp, options>(argc, argv);
+}

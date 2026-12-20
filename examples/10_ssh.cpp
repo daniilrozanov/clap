@@ -2,6 +2,7 @@
 
 #include "example_main.h"
 
+#include <iostream>
 #include <optional>
 #include <string>
 #include <vector>
@@ -38,8 +39,6 @@ struct[[= clap::command_name("ssh")]] Args {
 constexpr clap::settings settings{
     .delimiter = clap::no_delim,
     .help_names = {clap::long_arg("help")},
-    .version = "clap SSH CLI example (not OpenSSH)",
-    .version_names = {clap::short_arg('V')},
 };
 
 constexpr clap::default_help help{
@@ -51,4 +50,10 @@ constexpr clap::default_help help{
         },
 };
 
-int main(int argc, char **argv) { return example_main<Args, settings, help>(argc, argv); }
+int main(int argc, char **argv) {
+    if (example::first_arg_is(argc, argv, {"-V"})) {
+        std::cout << "clap SSH CLI example (not OpenSSH)\n";
+        return 0;
+    }
+    return example_main<Args, settings, help>(argc, argv);
+}

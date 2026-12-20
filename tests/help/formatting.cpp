@@ -34,15 +34,12 @@ TEST_CASE("help categories preserve ordering aliases and standard builtins", "[h
         [[ = clap::short_arg('c'), = clap::help_heading("Network:") ]] bool gamma;
         [[ = clap::subcommand, = clap::help_heading("Inputs:") ]] std::variant<fetch, status, save, push> command;
     };
-    constexpr clap::help_schema schema{^^args,
-                                       {
-                                           .version = "1"}};
+    constexpr clap::help_schema schema{^^args};
     constexpr clap::default_help formatter{.options = {.width = 0, .show_properties = false}};
     CHECK(formatter.arguments_section(schema) ==
           "Arguments:\n  STANDARD\n\nInputs:\n  FIRST\n  THIRD\n  COMMAND\n\nOther:\n  SECOND\n");
-    CHECK(formatter.options_section(schema) ==
-          "Options:\n  -s\n  -h, --help     Show help\n      --version  Show version\n"
-          "\nNetwork:\n  --alpha, -a\n  -c\n\nMisc:\n  -b\n");
+    CHECK(formatter.options_section(schema) == "Options:\n  -s\n  -h, --help  Show help\n"
+                                               "\nNetwork:\n  --alpha, -a\n  -c\n\nMisc:\n  -b\n");
     CHECK(formatter.commands_section(schema) ==
           "Commands:\n  status\n  help [COMMAND...]  Show help for this command or a subcommand\n"
           "\nRemote:\n  fetch, f\n  push\n\nLocal:\n  save\n");
@@ -176,14 +173,12 @@ struct[[ = clap::command_name("copy"), = clap::description("Copy inputs") ]] arg
 constexpr clap::settings options{
     .negative_names = true,
     .help_names = {clap::short_arg('H'), clap::long_arg("assist")},
-    .version = "copy 1.0",
 };
 
 constexpr auto &command = clap::detail::command_schema<arguments, options>;
 constexpr auto generated = clap::detail::static_text{clap::default_help{}(command, "copy")};
 
-constexpr std::string_view expected = "Usage: copy [-o PATH] [--format FORMAT] [--verbose] [-H] [--version] SOURCE...\n"
-                                      "            DEST\n"
+constexpr std::string_view expected = "Usage: copy [-o PATH] [--format FORMAT] [--verbose] [-H] SOURCE... DEST\n"
                                       "\nCopy inputs\n"
                                       "\nArguments:\n"
                                       "  SOURCE... (required) (repeatable) (minimum 2 items)  Input files\n"
@@ -194,8 +189,7 @@ constexpr std::string_view expected = "Usage: copy [-o PATH] [--format FORMAT] [
                                       "                                   Choices: json j (JSON output) text (Text\n"
                                       "                               output)\n"
                                       "      --verbose, --no-verbose  (optional)\n"
-                                      "  -H, --assist                 Show help\n"
-                                      "      --version                Show version\n";
+                                      "  -H, --assist                 Show help\n";
 
 static_assert(generated.view() == expected, generated.view());
 
@@ -236,7 +230,7 @@ struct annotated_help : clap::default_help {
 
 constexpr auto annotated = clap::detail::static_text{annotated_help{}(command, "copy")};
 static_assert(annotated.view().starts_with("Manual for copy\n\nInvocation: copy [-o PATH] "));
-static_assert(annotated.view().contains(" SOURCE...\n            TARGET\n"));
+static_assert(annotated.view().contains(" SOURCE... TARGET\n"));
 static_assert(annotated.view().contains("  TARGET (required)  Destination\n"));
 static_assert(annotated.view().contains("Use '-' for standard output."));
 static_assert(annotated.view().contains("\nFlags:\n"));
@@ -289,7 +283,7 @@ TEST_CASE("default help composes overridden steps without losing defaults", "[he
     const auto text = annotated_help{}(command, "copy");
     CHECK(text == annotated.view());
     CHECK(text.starts_with("Manual for copy\n\nInvocation: copy [-o PATH] "));
-    CHECK(text.contains(" SOURCE...\n            TARGET\n"));
+    CHECK(text.contains(" SOURCE... TARGET\n"));
     CHECK(text.contains("\nAbout: Copy inputs\n"));
     CHECK(text.contains("\nArguments:\n  SOURCE... (required) (repeatable) (minimum 2 items)"));
     CHECK(text.contains("  TARGET (required)  Destination\n"));
@@ -464,7 +458,6 @@ TEST_CASE("hidden help properties retain descriptions choices and usage", "[help
                         "                               output)"));
     CHECK(text.contains("\n      --verbose, --no-verbose\n"));
     CHECK(text.contains("Show help"));
-    CHECK(text.contains("Show version"));
     const std::string_view properties[]{"(required)", "(optional)", "(repeatable)", "(minimum"};
     for (const auto property : properties)
         CHECK_FALSE(text.contains(property));
@@ -633,20 +626,19 @@ TEST_CASE("detail aliases share labels and select long value separators", "[help
     CHECK(renamed_help{}.field_usage(schema, schema.fields().front()) == "@-o FILE");
 }
 
-TEST_CASE("long-only options and builtins reserve the short alias column", "[help][layout]") {
+TEST_CASE("long-only options including help reserve the short alias column", "[help][layout]") {
     struct args {
         [[ = clap::short_arg('v'), = clap::long_arg("verbose"), = clap::description("Be verbose") ]] bool verbose;
         [[ = clap::long_arg("dry-run"), = clap::description("Preview changes") ]] bool dry_run;
     };
-    constexpr clap::settings settings{.help_names = {clap::long_arg("help")}, .version = "1.0"};
+    constexpr clap::settings settings{.help_names = {clap::long_arg("help")}};
     constexpr auto &schema = clap::detail::command_schema<args, settings>;
     constexpr clap::default_help help{.options = {.show_properties = false}};
     constexpr auto compiled = clap::detail::static_text{help.options_section(schema)};
     CHECK(help.options_section(schema) == "Options:\n"
                                           "  -v, --verbose  Be verbose\n"
                                           "      --dry-run  Preview changes\n"
-                                          "      --help     Show help\n"
-                                          "      --version  Show version\n");
+                                          "      --help     Show help\n");
     CHECK(help.options_section(schema) == compiled.view());
 }
 
@@ -817,8 +809,6 @@ TEST_CASE("usage modes describe command scopes and configured builtin names", "[
     };
     constexpr clap::settings settings{
         .help_names = {clap::long_arg("assist"), clap::short_arg('H')},
-        .version = "1.0",
-        .version_names = {clap::short_arg('V'), clap::long_arg("release")},
     };
     constexpr auto &root = clap::detail::command_schema<Root, settings>;
     constexpr auto &child = *root.commands().front().child;
@@ -827,13 +817,13 @@ TEST_CASE("usage modes describe command scopes and configured builtin names", "[
     constexpr clap::default_help compact{.options = {.usage = clap::usage::compact}};
     CHECK(minimal.usage(root, "app") == "Usage: app [OPTIONS] COMMAND\n");
     CHECK(minimal.usage(child, "app run") == "Usage: app run [OPTIONS]\n");
-    CHECK(detailed.usage(root, "app") == "Usage: app [-a | --all] [--assist | -H] [-V | --release] COMMAND\n");
+    CHECK(detailed.usage(root, "app") == "Usage: app [-a | --all] [--assist | -H] COMMAND\n");
     CHECK(detailed.usage(child, "app run") == "Usage: app run [-q | --quiet] [--assist | -H]\n");
-    CHECK(compact.usage(root, "app") == "Usage: app [-HVa] COMMAND\n");
+    CHECK(compact.usage(root, "app") == "Usage: app [-Ha] COMMAND\n");
     CHECK(compact.usage(child, "app run") == "Usage: app run [-Hq]\n");
 }
 
-TEST_CASE("usage clusters sort punctuation digits letters and builtins lexicographically", "[help][usage]") {
+TEST_CASE("usage clusters sort punctuation digits letters and help lexicographically", "[help][usage]") {
     struct args {
         [[= clap::short_arg('z')]] bool last;
         [[= clap::short_arg('a')]] bool first;
@@ -843,13 +833,11 @@ TEST_CASE("usage clusters sort punctuation digits letters and builtins lexicogra
     };
     constexpr clap::settings settings{
         .help_names = {clap::short_arg('H')},
-        .version = "1.0",
-        .version_names = {clap::short_arg('V')},
     };
     constexpr auto &schema = clap::detail::command_schema<args, settings>;
     constexpr clap::default_help help{.options = {.usage = clap::usage::compact}};
     constexpr auto compiled = clap::detail::static_text{help.usage(schema, "app")};
-    CHECK(help.usage(schema, "app") == "Usage: app [-!9AHVaz]\n");
+    CHECK(help.usage(schema, "app") == "Usage: app [-!9AHaz]\n");
     CHECK(help.usage(schema, "app") == compiled.view());
 }
 

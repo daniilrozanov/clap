@@ -46,13 +46,13 @@ struct Root {
     [[= clap::subcommand]] std::variant<std::monostate, Number> command;
 };
 
-template <typename Args, clap::settings Options = clap::settings{}, typename Check>
+template <typename Args, typename Check>
 void allocation_free(std::initializer_list<std::string_view> command, Check check) {
-    STATIC_REQUIRE(clap::nothrow_parseable<Args, Options>);
+    STATIC_REQUIRE(clap::nothrow_parseable<Args>);
     parse_test::argv_input input(command);
     auto argv_result = [&] {
         allocation_block block;
-        return clap::parse<Args, Options>(input.argc(), input.argv());
+        return clap::parse<Args>(input.argc(), input.argv());
     }();
     check(argv_result);
 }
@@ -123,19 +123,11 @@ TEST_CASE("minimum item diagnostics require no allocation", "[parse][noexcept][a
     CHECK_FALSE(result.error().cause);
 }
 
-TEST_CASE("terminal requests and nested scalar results survive allocation failure", "[parse][noexcept][allocation]") {
-    constexpr clap::settings options{
-        .version = "An application version description long enough to exceed small-string storage",
-    };
-    allocation_free<Number, options>({"app", "--help"}, [](const auto &result) {
+TEST_CASE("help and nested scalar results survive allocation failure", "[parse][noexcept][allocation]") {
+    allocation_free<Number>({"app", "--help"}, [](const auto &result) {
         REQUIRE(result);
         REQUIRE(std::holds_alternative<clap::help_request>(*result));
         CHECK_FALSE(std::get<clap::help_request>(*result).text.empty());
-    });
-    allocation_free<Number, options>({"app", "--version"}, [&](const auto &result) {
-        REQUIRE(result);
-        REQUIRE(std::holds_alternative<clap::version_request>(*result));
-        CHECK(std::get<clap::version_request>(*result).text == options.version.value.view());
     });
     allocation_free<Root>({"app", "number", "--value", "1.25"}, [](const auto &result) {
         REQUIRE(result);

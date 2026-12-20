@@ -6,11 +6,6 @@ struct Bad {
 };
 // clang-format on
 
-constexpr clap::settings options{
-    .help = false,
-    .help_names = {},
-    .version = "app 1.2.3",
-    .version_names = {clap::short_arg('V'), clap::long_arg("release")},
-};
+constexpr clap::settings options{.help_names = {clap::short_arg('V')}};
 
 auto probe() { return clap::parse<Bad, options>(0, nullptr); }

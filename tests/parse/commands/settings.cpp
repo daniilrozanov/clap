@@ -2,10 +2,8 @@
 #include <variant>
 
 namespace {
-constexpr clap::settings configured{.on_repeat = clap::repeat_policy::error,
-                                    .negative_names = true,
-                                    .help_names = {clap::long_arg("usage")},
-                                    .version = "root version"};
+constexpr clap::settings configured{
+    .on_repeat = clap::repeat_policy::error, .negative_names = true, .help_names = {clap::long_arg("usage")}};
 struct Child {
     [[= clap::long_arg("color")]] bool color = true;
     [[ = clap::long_arg("value"), = clap::on_repeat(clap::repeat_policy::last_wins) ]] int value = 0;
@@ -45,7 +43,8 @@ TEST_CASE("global settings and field overrides apply inside children", "[parse][
                                         "no-local");
 }
 
-TEST_CASE("custom help propagates but version lookup stays at root", "[parse][command][settings]") {
+TEST_CASE("custom help option names propagate to children without renaming the help command",
+          "[parse][command][settings]") {
     auto child_option = parse_test::help<Root, configured>({"app", "child", "--usage"});
     auto child_target = parse_test::help<Root, configured>({"app", "help", "child"});
     REQUIRE(child_option);
@@ -59,8 +58,6 @@ TEST_CASE("custom help propagates but version lookup stays at root", "[parse][co
     parse_test::error<Root, configured>({"app", "usage"}, clap::parse_errc::unknown_command, 1, "usage");
     parse_test::error<Root, configured>({"app", "help", "--usage"}, clap::parse_errc::unknown_command, 2, "--usage");
     parse_test::error<Root, configured>({"app", "child", "--help"}, clap::parse_errc::unknown_option, 2, "help");
-    parse_test::version<Root, configured>({"app", "--version", "child"}, "root version");
-    parse_test::error<Root, configured>({"app", "child", "--version"}, clap::parse_errc::unknown_option, 2, "version");
 }
 
 TEST_CASE("disabling help releases its command name throughout the tree", "[parse][command][settings]") {

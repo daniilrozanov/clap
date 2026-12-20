@@ -1,4 +1,4 @@
-- `builtins/` — help and version settings, generated help, and terminal outcomes.
+- `builtins/` — help settings, generated text, and help precedence.
 - `commands/` — command selection, aliases, scope, nesting, initialization, and feature interactions.
 - `conversion/` — string, string-view, custom-string, filesystem-path, integer, floating-point, Boolean, character, and enum conversion.
 - `diagnostics/` — structured errors, diagnostic wording, context lifetimes, and error precedence.

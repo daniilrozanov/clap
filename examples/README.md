@@ -1,8 +1,7 @@
 # Examples
 
 Examples print parsed values, defaults, and selected subcommands to stdout.
-Parse errors are printed with exit status 2; help and version requests print
-only their text.
+Parse errors are printed with exit status 2; help requests print only their text.
 
 ## Build
 
@@ -61,12 +60,12 @@ Covers subcommands, required prefixes, and local scopes.
 ./build/examples/05_commands --verbose work add "Write examples" 2
 ```
 
-### `06_help_and_version` — Help and version
+### `06_help` — Custom help
 
-Covers descriptions, value labels, and custom help and version names.
+Covers descriptions, value labels, and custom help names.
 
 ```sh
-./build/examples/06_help_and_version write --usage
+./build/examples/06_help write --usage
 ```
 
 ### `07_git` — Git command hierarchy
@@ -126,7 +125,7 @@ values rather than operating on repositories, containers, files, or remote hosts
 Each command tree shares one help configuration. Git categorizes its options
 and commands with `help_heading`; the other examples use standard command lists.
 Synopses wrap to the configured width, and forwarded commands use flat
-`[COMMAND...]` notation. SSH adds `--help` for this example. Built-in descriptions
+`[COMMAND...]` notation. SSH adds `--help` for this example. Help descriptions
 and generated enum choices use clap's defaults.
 
 References: [Git](https://git-scm.com/docs/git),

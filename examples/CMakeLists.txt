@@ -4,7 +4,7 @@ set(clap_example_names
     03_files
     04_build_options
     05_commands
-    06_help_and_version
+    06_help
     07_git
     08_docker
     09_mv

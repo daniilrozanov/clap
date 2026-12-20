@@ -230,14 +230,6 @@ clap_add_test(compile_fail_builtin_duplicate_1 compile/fail_builtin_duplicate_1.
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
 clap_add_test(compile_fail_builtin_duplicate_2 compile/fail_builtin_duplicate_2.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
-clap_add_test(compile_fail_builtin_duplicate_3 compile/fail_builtin_duplicate_3.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
-clap_add_test(compile_fail_builtin_duplicate_4 compile/fail_builtin_duplicate_4.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
-clap_add_test(compile_fail_builtin_collision_3 compile/fail_builtin_collision_3.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
-clap_add_test(compile_fail_builtin_collision_4 compile/fail_builtin_collision_4.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
 clap_add_test(compile_fail_builtin_collision_5 compile/fail_builtin_collision_5.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
 clap_add_test(compile_fail_builtin_collision_6 compile/fail_builtin_collision_6.cpp COMPILE_ONLY
@@ -289,5 +281,4 @@ clap_add_test(compile_command_names_1 compile/accept_command_names_1.cpp COMPILE
 clap_add_test(compile_command_names_2 compile/accept_command_names_2.cpp COMPILE_ONLY)
 clap_add_test(compile_builtin_names_1 compile/accept_builtin_names_1.cpp COMPILE_ONLY)
 clap_add_test(compile_builtin_names_2 compile/accept_builtin_names_2.cpp COMPILE_ONLY)
-clap_add_test(compile_builtin_names_3 compile/accept_builtin_names_3.cpp COMPILE_ONLY)
 clap_add_test(compile_enum_1 compile/accept_enum_1.cpp COMPILE_ONLY)

@@ -51,10 +51,7 @@ TEST_CASE("digit aliases and negative-looking tokens follow the active command s
         [[= clap::subcommand]] std::variant<leaf> command;
         bool operator==(const root &) const = default;
     };
-    constexpr clap::settings options{.on_repeat = clap::repeat_policy::error,
-                                     .help_names = {clap::short_arg('8')},
-                                     .version = "app 1",
-                                     .version_names = {clap::short_arg('7')}};
+    constexpr clap::settings options{.on_repeat = clap::repeat_policy::error, .help_names = {clap::short_arg('8')}};
     parse_test::success<root, options>(root{true, false, leaf{2, true, {-10}}},
                                        {"app", "-1", "leaf", "-12", "-2", "--", "-10"});
     parse_test::error<root, options>({"app", "-2", "leaf"}, clap::parse_errc::unknown_option, 1, "-2");
@@ -65,7 +62,6 @@ TEST_CASE("digit aliases and negative-looking tokens follow the active command s
     const auto text = parse_test::help<root, options>({"app", "leaf", "-8"});
     REQUIRE(text);
     CHECK(text->starts_with("Usage: root leaf "));
-    parse_test::error<root, options>({"app", "leaf", "-7"}, clap::parse_errc::unknown_option, 2, "-7");
 }
 
 TEST_CASE("punctuation aliases follow command scopes and the separator", "[parse][command][short]") {

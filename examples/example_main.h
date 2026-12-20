@@ -6,9 +6,11 @@
 #include <clap/scan_error.h>
 #include <clap/settings.h>
 
+#include <algorithm>
 #include <concepts>
 #include <cstddef>
 #include <format>
+#include <initializer_list>
 #include <iostream>
 #include <meta>
 #include <optional>
@@ -22,6 +24,10 @@
 #include <vector>
 
 namespace example {
+
+inline bool first_arg_is(int argc, const char *const *argv, std::initializer_list<std::string_view> names) {
+    return argc > 1 && std::ranges::contains(names, std::string_view{argv[1]});
+}
 
 // Use C++ enumerator identifiers, never clap::enum_name aliases. The first
 // declaration wins when several enumerators have the same underlying value.
@@ -116,8 +122,7 @@ void print_value(std::ostream &out, const T &value, std::size_t depth = 0) {
 
 } // namespace example
 
-// Every executable has the same behavior: print parsed values or a diagnostic
-// to stdout, except that help/version outcomes print only their supplied text.
+// Print parsed values, a diagnostic, or the generated help to stdout.
 template <typename Args, clap::settings Options = clap::settings{}, auto Help = clap::default_help{}>
 int example_main(int argc, const char *const *argv) {
     const auto result = clap::parse<Args, Options, Help>(argc, argv);
@@ -131,10 +136,6 @@ int example_main(int argc, const char *const *argv) {
     }
     if (const auto *help = std::get_if<clap::help_request>(&*result)) {
         std::cout << help->text;
-        return 0;
-    }
-    if (const auto *version = std::get_if<clap::version_request>(&*result)) {
-        std::cout << version->text << '\n';
         return 0;
     }
     example::print_value(std::cout, std::get<Args>(*result));

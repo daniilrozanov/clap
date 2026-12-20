@@ -81,7 +81,7 @@ enum class names : std::uint8_t {
  * Configure schema-generated usage independently of help's other sections.
  *
  * Named options precede positional fields, whose declaration order is preserved.
- * Enabled help/version options follow declared options. A short-flag cluster,
+ * The help option, when enabled, follows declared options. A short-flag cluster,
  * when present, precedes the individually displayed options.
  * Defaults expand options using their first spellings without clustering.
  * These structural settings may be copied from minimal, detailed, or compact and modified.
@@ -115,7 +115,7 @@ enum class value_separator : std::uint8_t {
 
 /// Configure the Options section independently of Usage and other detail sections.
 struct options {
-    /// Show all option categories, including enabled built-ins.
+    /// Show all option categories, including the help option when enabled.
     bool show = true;
 
     /// Standard category's verbatim heading; nullopt omits its heading line.
@@ -233,10 +233,8 @@ struct default_help {
         for (const auto &field : command.fields())
             if (field.named())
                 append(command.bindings(field), field.required, [&] { return self.field_usage(command, field); });
-        const std::span<const help_binding> builtins[]{command.help_bindings(), command.version_bindings()};
-        for (const auto bindings : builtins)
-            if (!bindings.empty())
-                append(bindings, false, [&] { return self.builtin_usage(bindings); });
+        if (const auto bindings = command.help_bindings(); !bindings.empty())
+            append(bindings, false, [&] { return self.builtin_usage(bindings); });
 
         if (summarized && !self.options.usage.placeholder.view().empty())
             entries.insert(entries.begin(), std::string(self.options.usage.placeholder.view()));
@@ -277,7 +275,7 @@ struct default_help {
         return result;
     }
 
-    /// Format named categories; enabled built-ins follow standard-category user fields.
+    /// Format named categories; the help option follows standard-category user fields.
     constexpr std::string options_section(this const auto &self, const help_schema &command) {
         if (!self.options.options.show)
             return {};
@@ -288,12 +286,8 @@ struct default_help {
             for (const auto &field : fields)
                 if (field.help_heading() == heading)
                     items.push_back(self.field(command, field));
-            if (!heading) {
-                if (!command.help_bindings().empty())
-                    items.push_back(self.builtin(command.help_bindings(), "Show help"));
-                if (!command.version_bindings().empty())
-                    items.push_back(self.builtin(command.version_bindings(), "Show version"));
-            }
+            if (!heading && !command.help_bindings().empty())
+                items.push_back(self.builtin(command.help_bindings(), "Show help"));
             const auto text = self.items(items);
             const auto title = heading ? heading : self.options.options.title.view();
             detail::append_block(result, title ? self.section(*title, text) : text);
@@ -408,7 +402,7 @@ struct default_help {
         return text;
     }
 
-    /// Format selected spellings of an enabled built-in request as an optional usage entry.
+    /// Format selected help spellings as an optional usage entry.
     constexpr std::string builtin_usage(this const auto &self, std::span<const help_binding> bindings) {
         const auto selected = self.usage_bindings(bindings);
         std::string text = "[";
@@ -457,7 +451,7 @@ struct default_help {
         return text;
     }
 
-    /// Format an enabled built-in option's names and description.
+    /// Format the help option's names and description.
     constexpr help_item builtin(std::span<const help_binding> bindings, std::string_view description) const {
         help_item item;
         item.names = name_prefix(bindings);

@@ -212,7 +212,6 @@ TEST_CASE("help targets reject unknown aliases and excess arguments in input ord
     parse_test::error<Args>({"app", "help", "--help"}, unknown, 2, "--help");
     parse_test::error<Args>({"app", "help", "-h"}, unknown, 2, "-h");
     parse_test::error<Args>({"app", "help", "--"}, unknown, 2, "--");
-    parse_test::error<Args, clap::settings{.version = "1"}>({"app", "help", "--version"}, unknown, 2, "--version");
     parse_test::error<Args>({"app", "help", "help"}, unknown, 2, "help");
     parse_test::error<Args>({"app", "help", "rm", "extra", "later"}, extra, 3, "extra");
     parse_test::error<Args>({"app", "help", "rm", "--help"}, extra, 3, "--help");
@@ -283,7 +282,6 @@ TEST_CASE("custom help steps follow selected schemas through aliases and target 
     constexpr clap::settings settings{
         .negative_names = true,
         .help_names = {clap::short_arg('H'), clap::long_arg("assist")},
-        .version = "tool 1.0",
     };
     static_assert(noexcept(clap::parse<Root, settings, custom_help{}>(0, nullptr)));
     const auto root = parse_test::help<Root, settings, custom_help{}>({"app", "-H"});
@@ -292,7 +290,6 @@ TEST_CASE("custom help steps follow selected schemas through aliases and target 
     REQUIRE(root_command);
     CHECK(*root == *root_command);
     CHECK(root->contains("--color, --no-color"));
-    CHECK(root->contains("--version"));
     CHECK(root->ends_with("\nEnd: tool\n"));
 
     const auto branch = parse_test::help<Root, settings, custom_help{}>({"app", "help", "b"});
@@ -301,7 +298,6 @@ TEST_CASE("custom help steps follow selected schemas through aliases and target 
     REQUIRE(branch_option);
     CHECK(*branch == *branch_option);
     CHECK(branch->contains("help [COMMAND...]"));
-    CHECK_FALSE(branch->contains("--version"));
     CHECK(branch->ends_with("\nEnd: tool branch\n"));
 
     const auto nested = parse_test::help<Root, settings, custom_help{}>({"app", "b", "l", "-H"});
@@ -316,12 +312,5 @@ TEST_CASE("custom help steps follow selected schemas through aliases and target 
     CHECK(nested->contains("--value VALUE  (optional)\n"
                            "                     Field: value\n"));
     CHECK(nested->contains("-H, --assist"));
-    CHECK_FALSE(nested->contains("--version"));
     CHECK(nested->ends_with("\nEnd: tool branch leaf\n"));
-
-    parse_test::argv_input input{"app", "--version"};
-    const auto version = clap::parse<Root, settings, custom_help{}>(input.argc(), input.argv());
-    REQUIRE(version);
-    REQUIRE(std::holds_alternative<clap::version_request>(*version));
-    CHECK(std::get<clap::version_request>(*version).text == "tool 1.0");
 }

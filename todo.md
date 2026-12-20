@@ -32,8 +32,8 @@ tracks implementation status, decisions and deferred extensions.
   raw remainder capture.
 - [x] Complete runtime diagnostics, owned argument results, exception boundaries and
   tests for input lifetime and initializer side effects.
-- [x] Return static version text and nonallocating structured errors with borrowed
-  context and deferred `to_string()` formatting.
+- [x] Return nonallocating structured errors with borrowed context and deferred
+  `to_string()` formatting.
 - [x] Provide nonthrowing floating-point conversion.
 - [x] Provide conditional `noexcept` on `parse` for all selectable commands.
 - [x] Enable the complete existing runtime conformance matrix for supported and rejected
@@ -76,13 +76,13 @@ not wait.
   diagnostic text on demand with `parse_error::to_string()`. Within an occurrence,
   check syntax/value availability, then repetition, then conversion. Report missing
   requirements in field declaration order after normal input completion, finishing
-  the selected child before checking its parent. Terminal outcomes bypass these checks.
+  the selected child before checking its parent. Returning help bypasses these checks.
 
 ## Help
 
 ### Implemented
 
-- [x] Generate static help and route help/version outcomes in input order.
+- [x] Generate static help and recognize the help option in input order.
 - [x] Add a built-in `help` subcommand recursively to commands with children,
   returning the same help as the help option at the selector's position.
 - [x] Accept a path of child command aliases in `help [COMMAND...]` at any nesting
@@ -142,7 +142,7 @@ not wait.
   `names=usage::names::prefer_short`. Presets are ordinary `usage::options`
   constants to copy and modify; other fields retain their defaults.
 - Named options precede positional fields, whose declaration order is preserved.
-  Enabled help/version options follow declared options. A short cluster precedes
+  When enabled, the help option follows declared options. A short cluster precedes
   individually displayed options, with its flags sorted lexicographically.
 - Use the placeholder only in `summary` mode when optional options exist.
   Custom placeholder text is verbatim; empty text suppresses the summary.
@@ -154,7 +154,7 @@ not wait.
 - Usage settings do not change Arguments/Options/Commands detail sections or
   parsing. Honor `field_usage` and `option_spelling` customizations;
   customized short entries cluster only when rendered exactly as `[-x]`.
-  `builtin_usage` formats selected enabled built-in spellings, and `usage()`
+  `builtin_usage` formats the selected help option spellings, and `usage()`
   remains overridable.
 - Multiple usage forms are outside this feature's scope.
 
@@ -182,16 +182,16 @@ These are outside the initial feature set, not authorization to implement them.
   the generated flat `[COMMAND...]` form.
 - [ ] Investigate programs that print help only after usage errors, without a
   help flag. The SSH example currently adds `--help`.
-- [ ] Investigate configurable built-in help/version descriptions, such as GNU
-  wording. Keep the current “Show help” / “Show version” text for now.
+- [ ] Investigate a configurable help option description, such as GNU wording.
+  Keep the current “Show help” text for now.
 - [ ] Define standalone help access bound to a parser configuration, beyond
   calling a formatter with an existing schema and path.
 - [ ] Allow customization of the built-in help subcommand's name; currently it
   is always `help`, independently of `settings::help_names`.
 - [ ] Desired: support option handling within the help subcommand, including
-  `help --help` and `help --version`. Decide the semantics, separator handling,
-  and which behaviors users can customize before implementing. Currently these
-  tokens are matched only as target aliases and produce unknown-command errors.
+  `help --help`. Decide the semantics, separator handling, and which behaviors
+  users can customize before implementing. Currently `--help` is matched only
+  as a target alias and produces an unknown-command error.
 - [ ] Desired: support `help help`. Decide what help it should return and how
   users can customize that behavior before implementing. Currently the built-in
   help command is not a target and `help help` produces an unknown-command error.
@@ -240,10 +240,10 @@ These are outside the initial feature set, not authorization to implement them.
   append converted elements in input order, stopping at the first error.
   Do not split tokens: ignore the global delimiter and keep delimiter
   annotations invalid on remainders.
-- Once capture starts, option, help, version, and command spellings and `--`
+- Once capture starts, option, help, and command spellings and `--`
   are data for the scanner, which can reject them. Before capture, existing
   required-value, separator, and routing rules still apply. Immediately active
-  capture may leave enabled help/version requests unreachable.
+  capture may make help unreachable even when enabled.
 - Conversion failures use `parse_errc::invalid_value`, the original input index,
   field context, and scanner error in `cause`. Ordinary scanner exceptions
   propagate.
@@ -301,7 +301,7 @@ These are outside the initial feature set, not authorization to implement them.
   exact multi-character delimiters, and existing splitting semantics apply.
   Disabled splitting gives delimiter text no special routing role. Required
   prefixes and named option values retain their own receivers.
-- An option error or terminal request may take precedence over an invalid
+- An option error or help request may take precedence over an invalid
   positional value earlier in the input.
 
 ## Agreed positional minimum contract
@@ -322,8 +322,8 @@ These are outside the initial feature set, not authorization to implement them.
   destination. Minimum failures use `parse_errc::missing_required_argument`,
   vector context, and static `reason` text `Expected at least N item(s)` with the
   declared minimum substituted. `argument_index` and `cause` are `nullopt`.
-  Existing requirement-check order, conversion-error precedence, and terminal
-  request behavior remain.
+  Existing requirement-check order, conversion-error precedence, and help
+  behavior remain.
 - Optional/defaulted prefixes before a trailing vector remain valid with a
   positive minimum and consume operands first. With one such prefix and
   `min_items(1)`, one operand fills the prefix and reports too few vector items;

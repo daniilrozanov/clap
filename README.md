@@ -24,8 +24,8 @@ API and no runtime dependencies. Development and builds use Nix; see
 - Intermix ordinary positions and options, group short options, select nested
   subcommands, and explicitly capture a raw trailing argument sequence.
 - Configure compile-time global policies and field-level overrides.
-- Return arguments, static help, version text, or structured errors without
-  printing, exiting, or modifying the input.
+- Return arguments, static help, or structured errors without printing, exiting,
+  or modifying the input.
 - Customize help text blocks, fields, sections, or the complete formatter using
   the parser's resolved metadata.
 
@@ -97,10 +97,6 @@ int main(int argc, char** argv) {
         std::cout << help->text;
         return 0;
     }
-    if (auto* version = std::get_if<clap::version_request>(&*result)) {
-        std::cout << version->text << '\n';
-        return 0;
-    }
 
     Args args = std::get<Args>(std::move(*result));
     std::cout << args.input << " -> " << args.output << '\n';
@@ -113,12 +109,11 @@ The result type is:
 ```cpp
 clap::parse_result<Args>
 // std::expected<
-//     std::variant<Args, clap::help_request, clap::version_request>,
+//     std::variant<Args, clap::help_request>,
 //     clap::parse_error>
 ```
 
-Help and version are terminal outcomes. The application chooses streams and exit
-codes.
+Returning help ends parsing. The application chooses streams and exit codes.
 
 | Invocation | Outcome |
 | --- | --- |
@@ -560,8 +555,8 @@ With splitting disabled, inactive delimiter text has no special routing role.
 This rule applies only within the vector/suffix region, not to required prefixes
 or named option values; existing empty-piece, whitespace, and quoting rules remain.
 
-In this layout, an option error or help/version request may take precedence
-over an invalid positional value earlier in the input.
+In this layout, an option error or help request may take precedence over an
+invalid positional value earlier in the input.
 
 Use `[[=clap::min_items(n)]]` on an ordinary positional vector to require at least
 `n` supplied elements (zero by default). With `min_items(1)` on `sources`, no
@@ -703,7 +698,7 @@ Each command may have one remainder, which must be its last positional field.
 An immediate remainder captures every token and cannot coexist with named fields.
 A positional collection or subcommand selector cannot precede a remainder.
 
-### Help, version, and global settings
+### Help and global settings
 
 ```cpp
 constexpr clap::settings options{
@@ -713,19 +708,15 @@ constexpr clap::settings options{
         clap::short_arg('H'),
         clap::long_arg("usage"),
     },
-    .version = "app 1.2.3",
-    .version_names = {
-        clap::short_arg('V'),
-        clap::long_arg("version"),
-    },
 };
 
 auto result = clap::parse<Args, options>(argc, argv);
 ```
 
 Global settings apply to the tree; applicable field annotations override them.
-Built-in name lists replace defaults and use explicit `short_arg`/`long_arg`
-entries. They cannot contain constant actions or collide with user-declared names.
+`help_names` replaces the default help option names with explicit `short_arg` or
+`long_arg` entries without constant actions. When help is enabled, its names
+cannot collide with user-declared names.
 
 With the command schema above in **Commands, aliases, and local option scopes**:
 
@@ -736,9 +727,6 @@ With the command schema above in **Commands, aliases, and local option scopes**:
 | `app help ls` | `List` help using its canonical path |
 | `app list --usage` | `List` help |
 | `app --help` | Unknown option: the standard name was replaced |
-| `app -V` | Version text `"app 1.2.3"` |
-| `app --version add` | Version; do not process `add` |
-| `app list --version` | Unknown option: built-in version is root-only |
 
 Default help is enabled with `-h` and `--help` in each command. Commands with
 children also get a `help` subcommand, recursively, returning the same help text
@@ -752,14 +740,11 @@ are not interpreted after `help`; `help --help` and `help help` are currently
 unknown-command errors. Its name is reserved among that selector's command
 names and aliases. Set `.help=false` to disable both forms and release their
 names. The subcommand is recognized only at the selector's position, after any
-preceding positional arguments. Version is disabled until `.version` supplies
-text; its default name when enabled is only `--version`.
+preceding positional arguments.
 
-Help text is returned as `help_request::text`. The root name is inferred from its
-type or supplied by `command_name`, never taken from `argv[0]`.
+The text returned in `help_request::text` has static lifetime. The root name
+is inferred from its type or supplied by `command_name`, never taken from `argv[0]`.
 `description` supplies text; `value_name` supplies a placeholder.
-
-Help and version text have static lifetime.
 
 Placeholders appear only on value-taking spellings; they may also label
 positions, collections, selectors, and raw tails.
@@ -767,11 +752,10 @@ Labels on flags, counters, or other wholly zero-value fields are invalid.
 Help returned by `parse` uses compile-time formatter settings. Computed member
 defaults are not displayed.
 
-A help/version request is recognized in normal parse order.
-Earlier encountered errors remain errors; help/version options ignore later tokens, while
-the help subcommand consumes its optional command path as described above. A preceding option
-requiring a value, an ordinary `--`, or active raw capture prevents interpreting
-that token as help/version.
+Help is recognized in normal parse order. Earlier errors remain errors.
+The help option ignores later tokens, while the `help` subcommand consumes its
+optional command path as described above. A preceding option requiring a value,
+an ordinary `--`, or active raw capture prevents interpreting that token as help.
 
 ### Customize help
 
@@ -835,9 +819,10 @@ struct Args {
 Arguments, Options and Commands group separately. Each kind shows its standard
 category first, then explicit categories in first-appearance order; equal heading
 bytes coalesce within that kind. Entries keep declaration order within each
-category. Builtins follow unannotated entries in the standard category. Usage
-keeps declaration order. Headings are verbatim, including punctuation, newlines,
-and embedded nulls; an explicit empty heading is distinct from no heading.
+category. The help option and `help` subcommand follow unannotated entries in
+their respective standard categories. Usage keeps declaration order.
+Headings are verbatim, including punctuation, newlines, and embedded nulls;
+an explicit empty heading is distinct from no heading.
 A command type's heading affects its parent entry, not its own page or arguments.
 Custom formatters can read resolved optional text through
 `help_field::help_heading()` and `help_schema::help_heading()`.
@@ -875,7 +860,7 @@ other fields retain their defaults. The three modes and four name selections
 can be combined freely.
 
 Usage puts named options before positional fields, preserving positional
-declaration order. Enabled help/version options follow declared options, while
+declaration order. When enabled, the help option follows declared options, while
 the short cluster precedes individually displayed options. Required alternatives
 use parentheses, such as `(-o FILE | --output FILE)`; value labels appear only on
 value-taking bindings. Named collections repeat the whole optional occurrence,
@@ -902,7 +887,7 @@ overrides called through reused base steps. `section` receives complete headings
 including punctuation;
 `field_usage`, `option_spelling`, `builtin_usage`, `field_details`, `builtin`, and
 `command_entry` provide smaller formatting steps. `builtin_usage` formats the
-selected spellings of enabled built-ins in Usage. `field_usage` and
+selected spellings of the help option in Usage. `field_usage` and
 `option_spelling` customizations are honored; a customized short entry joins
 a cluster only if it renders exactly as `[-x]`. Override `usage()` to replace the
 whole Usage block. `field`, `builtin`, and `command_entry` return
@@ -912,7 +897,7 @@ these hooks run.
 and `field_usage`.
 
 The schema is the parser's existing runtime-readable metadata, including configured
-aliases, enum choices, and enabled built-ins. A field's aliases are obtained with
+aliases, enum choices, and help option bindings. A field's aliases are obtained with
 `command.bindings(field)`. Descendant help uses that child's schema and full
 canonical path, with the same formatter throughout the tree.
 
@@ -984,8 +969,8 @@ numeric range causes distinguish positive/negative overflow and underflow.
 Command types are public-field aggregates supporting `Args{}` and move
 construction. `Args{}` runs before parsing; defaults are evaluated once.
 
-Initializers execute even for overridden fields, help, version, or erroneous
-input. Counter/raw-tail values are reset after initialization.
+Initializers execute even for overridden fields, help, or erroneous input.
+Counter/raw-tail values are reset after initialization.
 
 Instantiating `parse` requires valid declarations for the root and every
 selectable child, including when inspecting its exception specification.

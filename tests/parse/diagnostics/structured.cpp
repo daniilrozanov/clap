@@ -186,9 +186,9 @@ TEST_CASE("minimum vector conversion errors retain their scanner cause and token
         custom_scan::octet last;
     };
     for (auto command : {std::initializer_list<std::string_view>{"app", "--port", "80", "1,300", "--help"},
-                         {"app", "1,2", "3", "300", "4", "--version"}}) {
+                         {"app", "1,2", "3", "300", "4", "--help"}}) {
         parse_test::argv_input input(command);
-        const auto result = clap::parse<Octets, clap::settings{.version = "v1"}>(input.argc(), input.argv());
+        const auto result = clap::parse<Octets>(input.argc(), input.argv());
         REQUIRE_FALSE(result);
         CHECK(result.error().code == clap::parse_errc::invalid_value);
         CHECK(result.error().argument_index == 3);

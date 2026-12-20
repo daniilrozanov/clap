@@ -55,14 +55,14 @@ TEST_CASE("argument annotation inference", "[argument][annotations]") {
 
     CHECK(argument_matches(^^A::a, named, value, true, scalar, std::nullopt));
     CHECK(argument_matches(^^A::b, named, value, true, scalar, 'b'));
-    CHECK(argument_matches(^^A::c, positional, none, true, scalar, std::nullopt));
-    CHECK(argument_matches(^^D::d, positional, none, false, collection, std::nullopt));
+    CHECK(argument_matches(^^A::c, positional, std::nullopt, true, scalar, std::nullopt));
+    CHECK(argument_matches(^^D::d, positional, std::nullopt, false, collection, std::nullopt));
     CHECK(argument_matches(^^A::e, named, value, false, collection, 'e'));
-    CHECK(argument_matches(^^F::f, positional, none, false, collection, std::nullopt));
-    CHECK(argument_matches(^^G::g, positional, none, false, collection, std::nullopt));
-    CHECK(argument_matches(^^A::h, positional, none, false, scalar, std::nullopt));
-    CHECK(argument_matches(^^A::i, positional, none, false, optional, std::nullopt));
-    CHECK(argument_matches(^^Paths::input, positional, none, true, scalar, std::nullopt));
+    CHECK(argument_matches(^^F::f, positional, std::nullopt, false, collection, std::nullopt));
+    CHECK(argument_matches(^^G::g, positional, std::nullopt, false, collection, std::nullopt));
+    CHECK(argument_matches(^^A::h, positional, std::nullopt, false, scalar, std::nullopt));
+    CHECK(argument_matches(^^A::i, positional, std::nullopt, false, optional, std::nullopt));
+    CHECK(argument_matches(^^Paths::input, positional, std::nullopt, true, scalar, std::nullopt));
     CHECK(argument_matches(^^Paths::output, named, value, false, optional, std::nullopt));
     CHECK(argument_matches(^^Paths::include, named, value, false, collection, 'I'));
     CHECK(argument_matches(^^digits::flag, named, set_true, false, scalar, '1'));

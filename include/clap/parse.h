@@ -10,7 +10,7 @@
 namespace clap {
 
 /**
- * Parse command-line tokens into an argument structure or a terminal request.
+ * Parse command-line tokens into an argument structure or a help request.
  *
  * @tparam Args Root command's argument structure.
  * @tparam Settings Compile-time policies for the command tree.
@@ -78,7 +78,7 @@ namespace clap {
  *   Abbreviations are not inferred.
  * - Short names and long names occupy separate namespaces within each command.
  *   Each spelling must be unique even among aliases of one field.
- *   Collision checks include inferred names, generated negative names, and enabled built-in requests.
+ *   Collision checks include inferred names, generated negative names, and enabled help names.
  *   Parent and child commands may reuse option names.
  * - Command aliases follow @ref clap::command_name and are unique within one selector.
  *   An enabled built-in `help` subcommand reserves its name in that selector.
@@ -129,7 +129,7 @@ namespace clap {
  *   Built-in formats and supported scalar types are listed in @ref clap::scanner.
  *
  * @par Initialization
- * - `Args{}` is evaluated before any token is read, including help and version requests.
+ * - `Args{}` is evaluated before any token is read, including help requests.
  *   Member initializers execute normally.
  *   This includes nested storage under @ref clap::flatten. A wrapper initializer
  *   may supply absent values but does not change leaf requiredness or count as input.
@@ -145,7 +145,7 @@ namespace clap {
  *
  * @par Token routing in precedence order
  * - **Pending option value:** a value-taking spelling consumes its attached text or exactly the next token.
- *   The consumed text is not recognized as an option, command, separator, or built-in request.
+ *   The consumed text is not recognized as an option, command, separator, or help request.
  *   Empty text is a supplied value.
  *   No next token is a missing-value error.
  * - **Active raw remainder:** @ref clap::remainder captures as soon as its preceding positions are filled.
@@ -153,7 +153,7 @@ namespace clap {
  *   Each whole token is converted through the element scanner without delimiter splitting.
  *   An ordinary positional vector does not activate raw capture.
  * - **Separator:** outside raw capture and option values, the first `--` is removed.
- *   It disables option, built-in request, and subcommand recognition for the remaining invocation.
+ *   It disables option and subcommand recognition, including help, for the remaining invocation.
  *   Later `--` tokens are positional data.
  *   Positional conversion and missing-requirement checks still apply.
  * - **Long option:** while recognition is enabled, `--name` selects an exact long alias.
@@ -198,29 +198,25 @@ namespace clap {
  *   Remainders scan each whole token once.
  *   A split-element failure retains the original token index and field or alias context.
  *   Constants and counter updates bypass scanning.
- *   In vector/required-suffix layouts, an option error or terminal request may take precedence
+ *   In vector/required-suffix layouts, an option error or help request may take precedence
  *   over an invalid positional value earlier in the input.
  *   Later input cannot repair an earlier error.
  * - @ref clap::settings::on_repeat supplies the ordinary named single-value policy.
  *   @ref clap::on_repeat overrides it for one field.
  *   Collection accumulation and counter actions are independent of this policy.
  *
- * @par Terminal requests
+ * @par Help requests
  * - @ref clap::settings::help and @ref clap::settings::help_names control help recognition.
- *   @ref clap::settings::version and @ref clap::settings::version_names control root version recognition.
- *   The option spellings are zero-value actions subject to the routing rules above.
- *   Help also has a built-in `help` subcommand in each command with children,
- *   recognized at the selector's position as described by @ref clap::settings::help.
- * - A recognized option request returns immediately for the active command.
- *   Remaining tokens are ignored for option requests.
- *   The `help` subcommand consumes a path of child command aliases from the active command,
+ *   The help option takes no value and follows the routing rules above.
+ *   It returns help for the active command immediately, ignoring remaining tokens.
+ * - The `help` subcommand consumes a path of child command aliases from the active command,
  *   returning help for the final command at any nesting depth.
  *   An alias not found among a target's children is an unknown-command error.
  *   After reaching a command without children, the first extra token is an unexpected-argument error.
  *   Both errors retain the token's original index and text.
  *   No options or separators are interpreted within the help subcommand.
  *   Target help does not select, initialize, or parse commands along the path.
- * - Successful terminal requests return without checking missing requirements.
+ * - Successful help requests return without checking missing requirements.
  *   Earlier encountered input errors still take precedence.
  * - Help uses static command names from @ref clap::command_name rather than `argv[0]`.
  *   @ref clap::description, @ref clap::value_name, and @ref clap::help_heading affect help presentation only.
@@ -251,7 +247,7 @@ namespace clap {
  *   Repetition checks precede conversion.
  * - Normal completion checks missing required fields and unmet vector minima in declaration order.
  *   A selected child is checked before its parent.
- *   Terminal requests bypass these checks.
+ *   Help requests bypass these checks.
  * - Failure categories are defined by @ref clap::parse_errc.
  *   Error indices, scanner causes, diagnostic text, and formatting follow @ref clap::parse_error.
  *
@@ -261,7 +257,7 @@ namespace clap {
  *   Keep those bytes alive and unchanged while the views are used; the input pointer array need not remain alive.
  *   String views assigned by constant aliases refer to static storage.
  *   Custom scanners may also return borrowing values, as documented by @ref clap::scanner.
- *   Help and version text have static lifetime.
+ *   Help text has static lifetime.
  *   Diagnostic lifetime requirements are defined by @ref clap::parse_error.
  * - Input errors are returned through @ref clap::parse_result.
  *   Ordinary C++ exceptions from initialization, scanning, allocation, or assignment propagate.
@@ -281,13 +277,13 @@ namespace clap {
  * - Scalar and optional receivers can satisfy these requirements.
  *   `std::string_view` scanning and assignment are nonthrowing.
  *   `std::string` receivers, vector receivers, and raw tails may allocate and do not satisfy them.
- * - Help, version, and structured input errors introduce no throwing operations.
+ * - Help and structured input errors introduce no throwing operations.
  *   @ref clap::parse_error::to_string is a separate, potentially allocating operation.
  * - Inspecting the exception specification requires valid declarations for the root
  *   and every selectable child command.
  *
  * @returns A @ref clap::parse_result containing the populated `Args`, a @ref clap::help_request,
- * a @ref clap::version_request, or an unexpected @ref clap::parse_error.
+ * or an unexpected @ref clap::parse_error.
  */
 template <typename Args, settings Settings = settings{}, auto Help = default_help{}>
 parse_result<Args> parse(int argc, const char *const *argv) noexcept(nothrow_parseable<Args, Settings>) {

@@ -2,6 +2,7 @@
 
 #include "example_main.h"
 
+#include <iostream>
 #include <optional>
 #include <string>
 #include <variant>
@@ -15,7 +16,7 @@
 // 07_git remote -v
 // 07_git remote add -f -t main --no-tags origin https://example.com/repo.git
 // 07_git remote rm origin
-// 07_git -v                               # Git's ROOT -v means version!
+// 07_git -v                               # A leading -v prints the version.
 
 struct[[ = clap::description("Show the working tree status"), = clap::help_heading("Inspect the working tree:") ]]
     Status {
@@ -167,11 +168,6 @@ struct[[ = clap::command_name("git"), = clap::description("Parsing-only subset o
     [[= clap::subcommand]] std::variant<Status, Add, Commit, Remote> command;
 };
 
-constexpr clap::settings options{
-    .version = "clap Git CLI example (not Git)",
-    .version_names = {clap::short_arg('v'), clap::long_arg("version")},
-};
-
 constexpr clap::default_help help{
     .options =
         {
@@ -182,4 +178,10 @@ constexpr clap::default_help help{
         },
 };
 
-int main(int argc, char **argv) { return example_main<Git, options, help>(argc, argv); }
+int main(int argc, char **argv) {
+    if (example::first_arg_is(argc, argv, {"-v", "--version"})) {
+        std::cout << "clap Git CLI example (not Git)\n";
+        return 0;
+    }
+    return example_main<Git, clap::settings{}, help>(argc, argv);
+}

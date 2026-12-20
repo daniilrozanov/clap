@@ -9,9 +9,6 @@ struct Args {
     [[=clap::long_arg("json", Format::Json)]] Format format;
 };
 // clang-format on
-constexpr clap::settings options{
-    .version = "app 1",
-    .version_names = {clap::long_arg("json")},
-};
+constexpr clap::settings options{.help_names = {clap::long_arg("json")}};
 
 auto probe() { return clap::parse<Args, options>(0, nullptr); }

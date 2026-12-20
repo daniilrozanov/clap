@@ -236,7 +236,7 @@ TEST_CASE("help formatter configuration selects independent static text", "[pars
                                 "  -h, --help         Show help\n"));
 }
 
-TEST_CASE("hidden help sections retain option parsing and terminal requests in child scopes", "[parse][help]") {
+TEST_CASE("hidden help sections retain option parsing and help requests in child scopes", "[parse][help]") {
     struct[[= clap::command_name("run")]] Run {
         [[= clap::long_arg("count")]] int count;
         std::string input;
@@ -244,24 +244,23 @@ TEST_CASE("hidden help sections retain option parsing and terminal requests in c
     struct[[= clap::command_name("app")]] Args {
         [[= clap::subcommand]] std::variant<Run> command;
     };
-    constexpr clap::settings settings{.version = "1.0"};
     constexpr clap::default_help help{.options = {.options = {.show = false}, .show_arguments = false}};
-    const auto root = parse_test::help<Args, settings, help>({"app", "--help"});
+    const auto root = parse_test::help<Args, clap::settings{}, help>({"app", "--help"});
     REQUIRE(root);
-    CHECK(root->starts_with("Usage: app [-h] [--version] COMMAND\n\nCommands:\n"));
+    CHECK(root->starts_with("Usage: app [-h] COMMAND\n\nCommands:\n"));
     CHECK_FALSE(root->contains("Options:"));
     CHECK_FALSE(root->contains("Arguments:"));
     CHECK(root->contains("  run\n"));
 
-    const auto child = parse_test::help<Args, settings, help>({"app", "run", "--help"});
-    const auto target = parse_test::help<Args, settings, help>({"app", "help", "run"});
+    const auto child = parse_test::help<Args, clap::settings{}, help>({"app", "run", "--help"});
+    const auto target = parse_test::help<Args, clap::settings{}, help>({"app", "help", "run"});
     REQUIRE(child);
     REQUIRE(target);
     CHECK(*child == "Usage: app run --count COUNT [-h] INPUT\n");
     CHECK(*target == *child);
 
     parse_test::argv_input input{"app", "run", "--count", "7", "file"};
-    const auto result = clap::parse<Args, settings, help>(input.argc(), input.argv());
+    const auto result = clap::parse<Args, clap::settings{}, help>(input.argc(), input.argv());
     REQUIRE(result);
     REQUIRE(std::holds_alternative<Args>(*result));
     const auto &run = std::get<Run>(std::get<Args>(*result).command);
@@ -269,15 +268,9 @@ TEST_CASE("hidden help sections retain option parsing and terminal requests in c
     CHECK(run.input == "file");
 
     parse_test::argv_input missing{"app", "run", "file"};
-    const auto error = clap::parse<Args, settings, help>(missing.argc(), missing.argv());
+    const auto error = clap::parse<Args, clap::settings{}, help>(missing.argc(), missing.argv());
     REQUIRE_FALSE(error);
     CHECK(error.error().code == clap::parse_errc::missing_required_argument);
-
-    parse_test::argv_input version{"app", "--version"};
-    const auto terminal = clap::parse<Args, settings, help>(version.argc(), version.argv());
-    REQUIRE(terminal);
-    REQUIRE(std::holds_alternative<clap::version_request>(*terminal));
-    CHECK(std::get<clap::version_request>(*terminal).text == "1.0");
 }
 
 TEST_CASE("a complete help callable receives the configured schema and canonical path", "[parse][help]") {

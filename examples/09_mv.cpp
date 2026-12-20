@@ -2,6 +2,7 @@
 
 #include "example_main.h"
 
+#include <iostream>
 #include <optional>
 #include <string>
 #include <vector>
@@ -46,8 +47,6 @@ struct[[ = clap::command_name("mv"), = clap::description("Rename SOURCE to DEST,
 
 constexpr clap::settings settings{
     .help_names = {clap::long_arg("help")},
-    .version = "clap mv CLI example (not GNU mv)",
-    .version_names = {clap::long_arg("version")},
 };
 
 constexpr clap::default_help help{
@@ -60,4 +59,10 @@ constexpr clap::default_help help{
         },
 };
 
-int main(int argc, char **argv) { return example_main<Args, settings, help>(argc, argv); }
+int main(int argc, char **argv) {
+    if (example::first_arg_is(argc, argv, {"--version"})) {
+        std::cout << "clap mv CLI example (not GNU mv)\n";
+        return 0;
+    }
+    return example_main<Args, settings, help>(argc, argv);
+}

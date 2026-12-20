@@ -38,19 +38,13 @@ struct help_request {
     std::string_view text;
 };
 
-/** Report a successful terminal request for the configured root version text. */
-struct version_request {
-    /// Application-supplied version text with static lifetime.
-    std::string_view text;
-};
-
 /** Classify the first command-line input error reported by @ref clap::parse. */
 enum class parse_errc {
     /// A long option, short option, or short-group member is not recognized.
     unknown_option,
     /// A value-taking option has neither an attached value nor a following token.
     missing_value,
-    /// A zero-value option or built-in request received an attached long-option value.
+    /// A zero-value option, including help, received an attached long-option value.
     unexpected_value,
     /// Textual conversion failed or a counter overflowed.
     invalid_value,
@@ -124,20 +118,19 @@ struct parse_error {
 };
 
 /**
- * Hold parsed arguments, a successful terminal request, or an input error.
+ * Hold parsed arguments, a help request, or an input error.
  *
- * The type does not depend on which built-in requests are enabled.
+ * The type does not depend on whether help is enabled.
  * An error contains no partial `Args`.
  *
  * @tparam Args Root command's argument structure.
  */
 template <typename Args>
-using parse_result = std::expected<std::variant<Args, help_request, version_request>, parse_error>;
+using parse_result = std::expected<std::variant<Args, help_request>, parse_error>;
 
 namespace detail {
 
-// Internal completion is separate from the Args storage, ready for terminal scope outcomes.
-using scope_result = std::expected<std::variant<std::monostate, help_request, version_request>, parse_error>;
+using scope_result = std::expected<std::optional<help_request>, parse_error>;
 
 /// Retain only the last K whole candidates since the last delimiter-bearing vector token.
 template <std::size_t K>
@@ -275,29 +268,8 @@ scope_result apply_binding(Args &args, token_cursor &cursor, token_ref option, s
     }
 }
 
-template <schema Schema>
-binding_action find_builtin(bool is_short, std::string_view spelling) {
-    template for (constexpr auto binding : Schema.builtin_bindings()) {
-        constexpr auto short_name = binding.is_short;
-        constexpr auto name = binding.name.view();
-        constexpr auto action = binding.action;
-        if (is_short == short_name && spelling == name)
-            return action;
-    }
-    return binding_action::none;
-}
-
 template <schema Schema, static_text Path, auto Help>
-scope_result terminal_request(binding_action request, token_ref token, bool attached = false) {
-    if (attached)
-        return input_error(parse_errc::unexpected_value, "Unexpected value", token.text, token.argument_index);
-    if (request == binding_action::help) {
-        static constexpr auto text = static_text{Help(Schema, Path.view())};
-        return help_request{text.view()};
-    }
-    constexpr auto version = Schema.version_text().view();
-    return version_request{version};
-}
+inline constexpr help_request generated_help{static_text{Help(Schema, Path.view())}.view()};
 
 template <schema Schema, static_text Path, auto Help, typename Args>
 scope_result parse_long(Args &args, token_cursor &cursor, scope_state<Schema> &state, token_ref token) {
@@ -306,9 +278,13 @@ scope_result parse_long(Args &args, token_cursor &cursor, scope_state<Schema> &s
     const auto attached = equal == std::string_view::npos
                               ? std::optional<token_ref>{}
                               : std::optional<token_ref>{{token.text.substr(equal + 1), token.argument_index}};
-    if constexpr (!Schema.builtin_bindings().empty())
-        if (const auto request = find_builtin<Schema>(false, name); request != binding_action::none)
-            return terminal_request<Schema, Path, Help>(request, token, attached.has_value());
+    template for (constexpr auto binding : Schema.help_bindings()) {
+        if (!binding.is_short && name == binding.name.view()) {
+            if (attached)
+                return input_error(parse_errc::unexpected_value, "Unexpected value", token.text, token.argument_index);
+            return generated_help<Schema, Path, Help>;
+        }
+    }
     template for (constexpr auto index : Schema.indices()) {
         constexpr auto field = Schema.fields()[index];
         template for (constexpr auto binding : Schema.bindings(field)) {
@@ -345,9 +321,10 @@ template <schema Schema, static_text Path, auto Help, typename Args>
 scope_result parse_short(Args &args, token_cursor &cursor, scope_state<Schema> &state, token_ref token) {
     auto group = token.text.substr(1);
     while (!group.empty()) {
-        if constexpr (!Schema.builtin_bindings().empty())
-            if (const auto request = find_builtin<Schema>(true, group.substr(0, 1)); request != binding_action::none)
-                return terminal_request<Schema, Path, Help>(request, token);
+        template for (constexpr auto binding : Schema.help_bindings()) {
+            if (binding.is_short && group.front() == binding.name.view().front())
+                return generated_help<Schema, Path, Help>;
+        }
         if (auto result = consume_short(args, cursor, state, token, group); !result)
             return result;
     }
@@ -355,13 +332,13 @@ scope_result parse_short(Args &args, token_cursor &cursor, scope_state<Schema> &
 }
 
 template <schema Schema, static_text Path, auto Help>
-scope_result parse_help_command(token_cursor &cursor, token_ref token) {
+scope_result parse_help_command(token_cursor &cursor) {
     if (cursor.empty())
-        return terminal_request<Schema, Path, Help>(binding_action::help, token);
+        return generated_help<Schema, Path, Help>;
     const auto target = cursor.take();
     template for (constexpr auto command : Schema.commands()) {
         if (has_alias(command.child->names(), target.text))
-            return parse_help_command<*command.child, child_path(Path, *command.child), Help>(cursor, target);
+            return parse_help_command<*command.child, child_path(Path, *command.child), Help>(cursor);
     }
     if constexpr (Schema.commands().empty())
         return input_error(parse_errc::unexpected_argument, "Unexpected argument", target.text, target.argument_index);
@@ -380,7 +357,7 @@ scope_result select_command(Args &args, token_cursor &cursor, token_ref token, b
                            token.argument_index);
     if constexpr (Schema.help_command())
         if (token.text == "help")
-            return parse_help_command<Schema, Path, Help>(cursor, token);
+            return parse_help_command<Schema, Path, Help>(cursor);
     template for (constexpr auto command : Schema.commands()) {
         if (has_alias(command.child->names(), token.text)) {
             constexpr auto index = command.alternative;
@@ -497,7 +474,7 @@ scope_result parse_scope(Args &args, token_cursor &cursor) {
             }
             return parse_positional<Schema, Path, Help>(args, cursor, state, token);
         }();
-        if (!result || !std::holds_alternative<std::monostate>(*result))
+        if (!result || *result)
             return result;
     }
     if constexpr (Schema.suffix_size() != 0) {
@@ -521,10 +498,8 @@ parse_result<Args> parse_input(token_cursor cursor) noexcept(nothrow_parse_input
         parse_scope<command_schema<Args, Options>, command_schema<Args, Options>.names().front(), Help>(args, cursor);
     if (!result)
         return std::unexpected(std::move(result.error()));
-    if (auto *help = std::get_if<help_request>(&*result))
-        return parse_result<Args>{std::in_place, std::in_place_index<1>, *help};
-    if (auto *version = std::get_if<version_request>(&*result))
-        return parse_result<Args>{std::in_place, std::in_place_index<2>, std::move(*version)};
+    if (*result)
+        return parse_result<Args>{std::in_place, std::in_place_index<1>, **result};
     return parse_result<Args>{std::in_place, std::in_place_index<0>, std::move(args)};
 }
 

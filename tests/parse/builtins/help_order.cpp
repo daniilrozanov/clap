@@ -42,7 +42,7 @@ TEST_CASE("help runs initializers once before returning", "[parse][help]") {
     CHECK(calls == 1);
 }
 
-TEST_CASE("terminal requests and option errors precede unmet vector minima", "[parse][help][min_items]") {
+TEST_CASE("help and option errors precede unmet vector minima", "[parse][help][min_items]") {
     struct Copy {
         [[= clap::min_items(2)]] std::vector<int> values;
         [[= clap::long_arg]] int number = 0;
@@ -51,10 +51,7 @@ TEST_CASE("terminal requests and option errors precede unmet vector minima", "[p
     parse_test::help<Copy>({"app", "--help"});
     parse_test::help<Copy>({"app", "1", "--help"});
     parse_test::help<Copy>({"app", "1,2", "bad", "--help"});
-    parse_test::version<Copy, clap::settings{.version = "v1"}>({"app", "1", "--version"}, "v1");
     parse_test::error<Copy>({"app", "1", "--unknown"}, clap::parse_errc::unknown_option, 2, "unknown");
     parse_test::error<Copy>({"app", "1,2", "bad", "--number", "invalid"}, clap::parse_errc::invalid_value, 4, "number");
     parse_test::error<Copy>({"app", "bad", "--help"}, clap::parse_errc::invalid_value, 1, "values");
-    parse_test::error<Copy, clap::settings{.version = "v1"}>({"app", "bad", "--version"},
-                                                             clap::parse_errc::invalid_value, 1, "values");
 }

@@ -70,9 +70,9 @@ int initialize(bool fail) {
     return 7;
 }
 
-template <typename Args, clap::settings Options = clap::settings{}>
+template <typename Args>
 void throws(std::initializer_list<std::string_view> arguments) {
-    inspect<Args, Options>(arguments, [](auto parse) { REQUIRE_THROWS_AS(parse(), initializer_error); });
+    inspect<Args>(arguments, [](auto parse) { REQUIRE_THROWS_AS(parse(), initializer_error); });
 }
 
 enum class mode : unsigned {
@@ -141,7 +141,6 @@ struct allocating_commands {
     [[= clap::subcommand]] std::variant<std::monostate, safe, allocating_child<T>> command;
 };
 
-constexpr clap::settings versioned{.version = "noexcept schema"};
 // GCC ICEs when settings template arguments are local to a template test.
 constexpr clap::settings negative_names{.negative_names = true};
 } // namespace
@@ -244,16 +243,13 @@ TEST_CASE("optional nested commands are nothrow when every child is nothrow", "[
     });
 }
 
-TEST_CASE("help version and repetition settings preserve nothrow parsing", "[parse][noexcept]") {
+TEST_CASE("help and repetition settings preserve nothrow parsing", "[parse][noexcept]") {
     struct args {
         [[= clap::long_arg]] int value = 0;
     };
     constexpr clap::settings disabled{.help = false};
-    constexpr clap::settings strict{.on_repeat = clap::repeat_policy::error,
-                                    .negative_names = true,
-                                    .help_names = {clap::long_arg("usage")},
-                                    .version = "noexcept schema",
-                                    .version_names = {clap::short_arg('V')}};
+    constexpr clap::settings strict{
+        .on_repeat = clap::repeat_policy::error, .negative_names = true, .help_names = {clap::long_arg("usage")}};
     specification<args, true>();
     specification<args, true, disabled>();
     specification<args, true, strict>();
@@ -268,38 +264,10 @@ TEST_CASE("help version and repetition settings preserve nothrow parsing", "[par
         REQUIRE(result);
         CHECK(std::holds_alternative<clap::help_request>(*result));
     });
-    inspect<args, strict>({"app", "-V"}, [](auto parse) {
-        const auto result = parse();
-        REQUIRE(result);
-        REQUIRE(std::holds_alternative<clap::version_request>(*result));
-        CHECK(std::get<clap::version_request>(*result).text == "noexcept schema");
-    });
     inspect<args, strict>({"app", "--value", "1", "--value", "2"}, [](auto parse) {
         const auto result = parse();
         REQUIRE_FALSE(result);
         CHECK(result.error().code == clap::parse_errc::repeated_argument);
-    });
-}
-
-TEST_CASE("root version settings do not reserve child option names during noexcept analysis", "[parse][noexcept]") {
-    struct[[= clap::command_name("child")]] child {
-        [[= clap::long_arg]] int version = 0;
-    };
-    struct version_commands {
-        [[= clap::subcommand]] std::variant<std::monostate, child> command;
-    };
-    using args = version_commands;
-    constexpr clap::settings options{.version = "app 1"};
-    specification<args, true, options>();
-    success<args, options>({"app", "child", "--version", "2"}, [](const auto &actual) {
-        REQUIRE(std::holds_alternative<child>(actual.command));
-        CHECK(std::get<child>(actual.command).version == 2);
-    });
-    inspect<args, options>({"app", "--version"}, [](auto parse) {
-        const auto result = parse();
-        REQUIRE(result);
-        REQUIRE(std::holds_alternative<clap::version_request>(*result));
-        CHECK(std::get<clap::version_request>(*result).text == "app 1");
     });
 }
 
@@ -408,7 +376,6 @@ TEST_CASE("only the final receiver scans pending positionals", "[parse][noexcept
                     [](const auto &actual) { CHECK(actual.values == std::vector<std::string>{"throw"}); });
     inspect<suffix>({"app", "throw"}, [](auto parse) { CHECK_THROWS_AS(parse(), custom_noexcept::scanner_exception); });
     parse_test::help<suffix>({"app", "throw", "--help"});
-    parse_test::version<suffix, clap::settings{.version = "v1"}>({"app", "throw", "--version"}, "v1");
 
     struct sources {
         std::vector<throwing_value> values;
@@ -446,24 +413,22 @@ TEST_CASE("potentially throwing int initialization makes parsing potentially thr
     success<args>({"app"}, [](const auto &actual) { CHECK(actual.value == 7); });
 }
 
-TEST_CASE("initialization exceptions propagate before ordinary help and version outcomes", "[parse][noexcept]") {
+TEST_CASE("initialization exceptions propagate before ordinary parsing and help", "[parse][noexcept]") {
     struct args {
         int value = initialize(true);
     };
-    specification<args, false, versioned>();
-    throws<args, versioned>({"app", "3"});
-    throws<args, versioned>({"app", "--help"});
-    throws<args, versioned>({"app", "--version"});
+    specification<args, false>();
+    throws<args>({"app", "3"});
+    throws<args>({"app", "--help"});
 }
 
 TEST_CASE("counter initialization exceptions propagate before reset", "[parse][noexcept]") {
     struct args {
         [[ = clap::short_arg('v'), = clap::count ]] int value = initialize(true);
     };
-    specification<args, false, versioned>();
-    throws<args, versioned>({"app", "-v"});
-    throws<args, versioned>({"app", "--help"});
-    throws<args, versioned>({"app", "--version"});
+    specification<args, false>();
+    throws<args>({"app", "-v"});
+    throws<args>({"app", "--help"});
 }
 
 TEST_CASE("later required children affect noexcept even when unselected", "[parse][noexcept]") {

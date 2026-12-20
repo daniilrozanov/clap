@@ -2,6 +2,7 @@
 
 #include "example_main.h"
 
+#include <iostream>
 #include <optional>
 #include <string>
 #include <variant>
@@ -133,8 +134,6 @@ struct[[ = clap::command_name("docker"), = clap::description("Parsing-only subse
 constexpr clap::settings options{
     // Docker reserves -h for run --hostname; help is long-only everywhere.
     .help_names = {clap::long_arg("help")},
-    .version = "clap Docker CLI example (not Docker)",
-    .version_names = {clap::short_arg('v'), clap::long_arg("version")},
 };
 
 constexpr clap::default_help help{
@@ -146,4 +145,10 @@ constexpr clap::default_help help{
         },
 };
 
-int main(int argc, char **argv) { return example_main<Docker, options, help>(argc, argv); }
+int main(int argc, char **argv) {
+    if (example::first_arg_is(argc, argv, {"-v", "--version"})) {
+        std::cout << "clap Docker CLI example (not Docker)\n";
+        return 0;
+    }
+    return example_main<Docker, options, help>(argc, argv);
+}

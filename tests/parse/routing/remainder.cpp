@@ -58,9 +58,9 @@ TEST_CASE("remainder converts whole tokens and discards initializer elements", "
     };
     parse_test::success(args{{}}, {"app"});
     parse_test::success(args{{12, -7, 0}}, {"app", "12", "-7", "0"});
-    constexpr clap::settings options{.delimiter = "2", .version = "app 1"};
+    constexpr clap::settings options{.delimiter = "2"};
     parse_test::success<args, options>(args{{12, 22}}, {"app", "12", "22"});
-    for (const auto text : {"--help", "--version", "--", "-v", "", "1,2"})
+    for (const auto text : {"--help", "--", "-v", "", "1,2"})
         parse_test::error<args, options>({"app", "12", text, "42"}, clap::parse_errc::invalid_value, 2, "values");
 }
 

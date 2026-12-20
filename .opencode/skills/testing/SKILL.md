@@ -20,7 +20,7 @@ Use existing ownership before introducing a new file or group:
     - `accept_*.cpp` — compile-time acceptance cases.
     - `fail_*.cpp` — compile-time rejection cases.
   - `parse/`
-    - `builtins/` — help, version, and terminal outcomes.
+    - `builtins/` — help settings, generated text, and help precedence.
     - `commands/` — command selection, nesting, scope, and interactions.
     - `conversion/` — built-in and enum value conversion.
     - `diagnostics/` — structured errors, context lifetimes, and precedence.

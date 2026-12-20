@@ -50,7 +50,6 @@ TEST_CASE("optional positional validation", "[validation][optional]") {
 
 TEST_CASE("positional boolean requirement", "[argument][optional]") {
     using enum clap::detail::field_kind;
-    using enum clap::detail::binding_action;
     using enum clap::detail::receiver_shape;
 
     struct Args {
@@ -59,9 +58,9 @@ TEST_CASE("positional boolean requirement", "[argument][optional]") {
         std::optional<bool> optional;
     };
 
-    CHECK(argument_matches(^^Args::required, positional, none, true, scalar, std::nullopt));
-    CHECK(argument_matches(^^Args::initialized, positional, none, false, scalar, std::nullopt));
-    CHECK(argument_matches(^^Args::optional, positional, none, false, optional, std::nullopt));
+    CHECK(argument_matches(^^Args::required, positional, std::nullopt, true, scalar, std::nullopt));
+    CHECK(argument_matches(^^Args::initialized, positional, std::nullopt, false, scalar, std::nullopt));
+    CHECK(argument_matches(^^Args::optional, positional, std::nullopt, false, optional, std::nullopt));
     CHECK(accepts(^^Args));
 
     struct RequiredBeforeValue {

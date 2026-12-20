@@ -104,21 +104,6 @@ std::optional<std::string_view> help(std::initializer_list<std::string_view> val
     return request->text;
 }
 
-// Check argv parsing produces a version request with the expected text.
-template <typename Args, clap::settings Options = clap::settings{}>
-void version(std::initializer_list<std::string_view> values, std::string_view expected) {
-    argv_input input(values);
-    INFO("argv: " << Catch::StringMaker<std::vector<std::string>>::convert(input.storage));
-    auto result = clap::parse<Args, Options>(input.argc(), input.argv());
-    CHECK(result.has_value());
-    if (!result)
-        return;
-    auto request = std::get_if<clap::version_request>(&*result);
-    CHECK(request != nullptr);
-    if (request)
-        CHECK(request->text == expected);
-}
-
 } // namespace parse_test
 
 #endif

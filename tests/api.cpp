@@ -15,8 +15,6 @@ constexpr clap::settings options{
     .on_repeat = clap::repeat_policy::error,
     .negative_names = true,
     .help_names = {clap::short_arg('H'), clap::long_arg("usage")},
-    .version = "app 1.2.3",
-    .version_names = {clap::short_arg('V'), clap::long_arg("version")},
 };
 
 // clang-format off
@@ -34,8 +32,7 @@ struct Args {
 // clang-format on
 
 static_assert(
-    std::same_as<clap::parse_result<Args>,
-                 std::expected<std::variant<Args, clap::help_request, clap::version_request>, clap::parse_error>>);
+    std::same_as<clap::parse_result<Args>, std::expected<std::variant<Args, clap::help_request>, clap::parse_error>>);
 static_assert(std::same_as<decltype(clap::parse<Args>(0, nullptr)), clap::parse_result<Args>>);
 static_assert(!noexcept(clap::parse<Args>(0, nullptr)));
 
@@ -54,16 +51,7 @@ TEST_CASE("settings are structural and own compile-time data", "[api][settings]"
     CHECK(options.on_repeat == clap::repeat_policy::error);
     CHECK(options.help_names.data[0].short_name == 'H');
     CHECK(options.help_names.data[1].long_name.view() == "usage");
-    CHECK(options.version.configured);
-    CHECK(options.version.value.view() == "app 1.2.3");
     CHECK(clap::settings{}.help_names.size == 2);
-    CHECK_FALSE(clap::settings{}.version.configured);
-    CHECK(clap::settings{}.version_names.size == 1);
-    CHECK_FALSE(clap::settings{}.version_names.data[0].is_short);
-    CHECK(clap::settings{}.version_names.data[0].long_name.view() == "version");
-    constexpr clap::settings empty_version{.version = ""};
-    CHECK(empty_version.version.configured);
-    CHECK(empty_version.version.value.view().empty());
 }
 
 TEST_CASE("annotation and settings storage works across translation units", "[api][odr]") {

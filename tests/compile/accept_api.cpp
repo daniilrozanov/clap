@@ -24,7 +24,6 @@ constexpr clap::settings options{
     .on_repeat = clap::repeat_policy::error,
     .negative_names = true,
     .help_names = {clap::short_arg('H'), clap::long_arg("usage")},
-    .version = "app 1.2.3",
 };
 
 int main(int argc, char **argv) {

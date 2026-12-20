@@ -7,8 +7,7 @@ struct Empty {
     bool operator==(const Empty &) const = default;
 };
 static_assert(
-    std::same_as<clap::parse_result<Empty>,
-                 std::expected<std::variant<Empty, clap::help_request, clap::version_request>, clap::parse_error>>);
+    std::same_as<clap::parse_result<Empty>, std::expected<std::variant<Empty, clap::help_request>, clap::parse_error>>);
 static_assert(std::same_as<decltype(clap::parse<Empty>(1, static_cast<char **>(nullptr))), clap::parse_result<Empty>>);
 static_assert(noexcept(clap::parse<Empty>(1, static_cast<char **>(nullptr))));
 } // namespace

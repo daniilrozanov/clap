@@ -35,14 +35,12 @@ enum class field_kind : std::uint8_t {
 };
 
 enum class binding_action : std::uint8_t {
-    none,
     value,
     constant,
     set_true,
     set_false,
     increment,
-    help,
-    version
+    help
 };
 
 // Identify a contiguous slice of the command's flat binding array.
@@ -140,9 +138,7 @@ struct schema_storage {
     static_range<binding_record> bindings;
     static_range<command_record> commands;
     bool help_command;
-    binding_range help;
-    binding_range version;
-    static_text version_text;
+    std::size_t help_begin;
 };
 
 template <typename T>
@@ -150,8 +146,7 @@ inline constexpr bool argument_type_valid = requires { T{}; } && std::is_move_co
 
 class schema {
 public:
-    consteval explicit schema(std::meta::info type, settings options = {}, bool root = true)
-        : storage(build(type, options, root)) {}
+    consteval explicit schema(std::meta::info type, settings options = {}) : storage(build(type, options)) {}
 
     constexpr std::span<const static_text> names() const { return storage.metadata.names.view(); }
     constexpr static_text description() const { return storage.metadata.description; }
@@ -165,16 +160,9 @@ public:
     }
     constexpr std::span<const command_record> commands() const { return storage.commands.view(); }
     constexpr bool help_command() const { return storage.help_command; }
-    constexpr std::span<const binding_record> builtin_bindings() const {
-        return storage.bindings.view().subspan(storage.help.first);
-    }
     constexpr std::span<const binding_record> help_bindings() const {
-        return storage.bindings.view().subspan(storage.help.first, storage.help.count);
+        return storage.bindings.view().subspan(storage.help_begin);
     }
-    constexpr std::span<const binding_record> version_bindings() const {
-        return storage.bindings.view().subspan(storage.version.first, storage.version.count);
-    }
-    constexpr static_text version_text() const { return storage.version_text; }
     constexpr std::size_t position(std::size_t index) const { return storage.positions.view()[index]; }
     constexpr std::size_t suffix_size() const { return storage.suffix_size; }
 
@@ -477,7 +465,7 @@ private:
                 required = false;
                 continue;
             }
-            commands.push_back({.alternative = i, .child = std::define_static_object(schema{child, options, false})});
+            commands.push_back({.alternative = i, .child = std::define_static_object(schema{child, options})});
         }
         return required;
     }
@@ -606,22 +594,22 @@ private:
             register_aliases(names, command.child->names(), "clap: duplicate command alias", where);
     }
 
-    static consteval binding_range append_builtin(builtin_names names, bool enabled, binding_action action,
-                                                  std::vector<binding_record> &bindings) {
-        if (enabled && !names.size)
+    static consteval std::size_t append_help(settings options, std::vector<binding_record> &bindings) {
+        const auto names = options.help_names;
+        if (options.help && !names.size)
             reject("clap: enabled built-in requires names", ^^settings);
-        std::vector<binding_record> values;
+        const auto first = bindings.size();
         for (const auto i : std::views::indices(names.size)) {
             const auto &name = names.data[i];
-            values.push_back({.is_short = name.is_short,
-                              .name = name.is_short ? static_text{std::string(1, name.short_name)} : name.long_name,
-                              .action = action});
+            bindings.push_back({.is_short = name.is_short,
+                                .name = name.is_short ? static_text{std::string(1, name.short_name)} : name.long_name,
+                                .action = binding_action::help});
         }
-        validate_bindings(values, ^^settings);
-        const auto first = bindings.size();
-        if (enabled)
-            bindings.insert(bindings.end(), values.begin(), values.end());
-        return {.first = first, .count = bindings.size() - first};
+        if (!options.help) {
+            validate_bindings(std::span{bindings}.subspan(first), ^^settings);
+            bindings.resize(first);
+        }
+        return first;
     }
 
     static consteval static_text resolve_heading(std::span<const annotation_entry> entries,
@@ -659,7 +647,7 @@ private:
         }
     }
 
-    static consteval schema_storage build(std::meta::info type, settings options, bool root) {
+    static consteval schema_storage build(std::meta::info type, settings options) {
         type = std::meta::dealias(type);
         validate_command_type(type, options);
         const auto annotations = read_annotations(type);
@@ -670,13 +658,11 @@ private:
         std::vector<command_record> commands;
         std::vector<std::size_t> path;
         append_members(type, options, path, fields, bindings, commands);
-        // An immediate remainder may make built-ins unreachable, so check layout before adding them.
+        // An immediate remainder may make help unreachable, so check layout before adding the help option.
         const auto [positions, suffix_size] = make_layout(type, fields, !bindings.empty());
         const bool help_command = options.help && !commands.empty();
         validate_command_names(commands, help_command, type);
-        const auto help = append_builtin(options.help_names, options.help, binding_action::help, bindings);
-        const auto version = append_builtin(options.version_names, root && options.version.configured,
-                                            binding_action::version, bindings);
+        const auto help_begin = append_help(options, bindings);
         validate_bindings(bindings, type);
         return {.metadata = metadata,
                 .heading = resolve_heading(annotations),
@@ -686,9 +672,7 @@ private:
                 .bindings = static_range<binding_record>{bindings},
                 .commands = static_range<command_record>{commands},
                 .help_command = help_command,
-                .help = help,
-                .version = version,
-                .version_text = root && options.version.configured ? options.version.value : static_text{}};
+                .help_begin = help_begin};
     }
 };
 
