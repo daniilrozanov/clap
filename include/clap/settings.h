@@ -91,7 +91,9 @@ struct settings {
      * Enable the built-in help request in every command.
      *
      * Enabled by default.
-     * Recognize the option spellings in @ref clap::settings::help_names in every command.
+     * Reserve the option spellings in @ref clap::settings::help_names in every command.
+     * They are recognized only while option parsing is active. An immediate @ref clap::remainder
+     * captures them from the start, but the command can still be a target of an ancestor's `help`.
      * Each command with child commands also gets a built-in `help` subcommand.
      * This rule applies recursively; leaf commands do not get a `help` subcommand.
      * Its name is always `help`, independent of @ref clap::settings::help_names,
@@ -105,7 +107,7 @@ struct settings {
      * without selecting or constructing commands along the path or parsing their arguments.
      * Required fields along the target path, including positional prefixes, need no values.
      * Normal root initialization still occurs as described by @ref clap::parse.
-     * The text is identical to that command's help option, including
+     * Where the target's help option is reachable, it returns the same text, including
      * `help [COMMAND...]` in the Commands section where available.
      * Help request precedence is defined by @ref clap::parse.
      * An alias not found among the current target's children returns @ref clap::parse_errc::unknown_command.

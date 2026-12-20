@@ -347,13 +347,17 @@ inline constexpr detail::annotation subcommand{.kind = detail::annotation_kind::
  * @par Behavior
  * The field starts empty.
  * A member initializer does not supply default elements.
- * Capture starts when the preceding positional fields are filled.
+ * Capture starts as soon as all preceding positional fields are filled, including optional ones.
+ * Before capture, the `--` separator ends option recognition but cannot skip a position or start capture.
  * Each remaining token is passed unchanged to @ref clap::scanner for `T`, producing one element.
  * Tokens are never delimiter-split.
  * Option names, command names, help requests, and `--` are ordinary scanner input.
  * Conversion stops at the first failure, retaining the original token index and field context.
  * Scanner exceptions propagate as documented by @ref clap::parse.
- * Help may remain enabled even when capture starts immediately.
+ *
+ * @warning With no preceding position, capture starts immediately. Even enabled help options
+ * are then data. Use an ancestor's `help [COMMAND...]` to request this command's help.
+ * An immediately capturing root has no built-in help invocation.
  *
  * @warning Conflicts with @ref clap::short_arg, @ref clap::long_arg, @ref clap::count, @ref clap::subcommand,
  * @ref clap::on_repeat, and @ref clap::negative_names.

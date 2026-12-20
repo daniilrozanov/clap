@@ -690,16 +690,28 @@ struct [[=clap::command_name("app")]] Args {
 | `app run --name -- ubuntu echo` | `"--"` | `"ubuntu"` | `{"echo"}` |
 | `app run ubuntu` | `""` | `"ubuntu"` | `{}` |
 
-The remainder starts empty after member initialization. Capture starts after
-the preceding positions are filled and treats all remaining tokens as values.
+The remainder starts empty after member initialization. Capture starts as soon
+as all preceding positions are filled. Before the image, `app run --help`
+requests help and the `--` separator ends option recognition. Once capture
+starts, even `--help` and `--` go to the element scanner unchanged.
+
+Optional positions cannot be skipped to start forwarding. For example, given
+`profile TASK [WORKSPACE] [ARG...]` with a raw tail, `profile build -- -x y`
+sets `TASK` to `build` and `WORKSPACE` to `-x`, then forwards only `y`.
 
 Conversion stops at the first failure with `parse_errc::invalid_value`, the
 original input index, field context, and scanner error in `cause`. Ordinary
 scanner exceptions propagate.
 
 Each command may have one remainder, which must be its last positional field.
-An immediate remainder captures every token and cannot coexist with named fields.
 A positional collection or subcommand selector cannot precede a remainder.
+
+> **Warning:** With no preceding position, capture starts immediately. Such a
+> command cannot have named fields, and even enabled help options are data.
+> Use `app help tools forward` or `app tools help forward` to see help for
+> `forward`; `app tools forward --help` forwards `--help`. Default help omits
+> the unreachable option from Usage and Options. At the root there is no
+> ancestor, so immediate capture leaves no built-in way to request help.
 
 ### Help and global settings
 
@@ -731,7 +743,7 @@ With the command schema above in **Commands, aliases, and local option scopes**:
 | `app list --usage` | `List` help |
 | `app --help` | Unknown option: the standard name was replaced |
 
-Default help is enabled with `-h` and `--help` in each command. Commands with
+By default, each command reserves `-h` and `--help` for help. Commands with
 children also get a `help` subcommand, recursively, returning the same help text
 for the current command when called without arguments. `help [COMMAND...]` follows
 a path of child command aliases and returns the final command's help without
@@ -863,7 +875,7 @@ other fields retain their defaults. The three modes and four name selections
 can be combined freely.
 
 Usage puts named options before positional fields, preserving positional
-declaration order. When enabled, the help option follows declared options, while
+declaration order. When reachable, the help option follows declared options, while
 the short cluster precedes individually displayed options. Required alternatives
 use parentheses, such as `(-o FILE | --output FILE)`; value labels appear only on
 value-taking bindings. Named collections repeat the whole optional occurrence,

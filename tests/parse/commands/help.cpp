@@ -248,7 +248,10 @@ TEST_CASE("leaf commands keep help as positional and raw data", "[parse][command
     });
     auto raw = parse_test::help<Root>({"app", "help", "raw"});
     REQUIRE(raw);
-    CHECK(raw->find("Usage: root raw ") != std::string_view::npos);
+    CHECK(raw->starts_with("Usage: root raw [TAIL...]\n"));
+    CHECK(raw->contains("[TAIL...] (optional) (raw tail)"));
+    CHECK_FALSE(raw->contains("Options:"));
+    CHECK_FALSE(raw->contains("--help"));
     struct EmptySelector {
         [[= clap::subcommand]] std::variant<std::monostate> command;
     };

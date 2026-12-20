@@ -148,8 +148,9 @@ namespace clap {
  *   The consumed text is not recognized as an option, command, separator, or help request.
  *   Empty text is a supplied value.
  *   No next token is a missing-value error.
- * - **Active raw remainder:** @ref clap::remainder captures as soon as its preceding positions are filled.
- *   Capture takes precedence over every remaining recognition rule.
+ * - **Active raw remainder:** @ref clap::remainder captures as soon as all preceding positions are filled,
+ *   including optional ones. With no preceding positions, capture starts immediately.
+ *   Capture takes precedence over every remaining recognition rule, including help and `--`.
  *   Each whole token is converted through the element scanner without delimiter splitting.
  *   An ordinary positional vector does not activate raw capture.
  * - **Separator:** outside raw capture and option values, the first `--` is removed.
@@ -216,6 +217,8 @@ namespace clap {
  *   Both errors retain the token's original index and text.
  *   No options or separators are interpreted within the help subcommand.
  *   Target help does not select, initialize, or parse commands along the path.
+ *   This lets an ancestor's `help` reach a command whose immediate @ref clap::remainder
+ *   captures its own help option.
  * - Successful help requests return without checking missing requirements.
  *   Earlier encountered input errors still take precedence.
  * - Help uses static command names from @ref clap::command_name rather than `argv[0]`.

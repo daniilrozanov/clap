@@ -1,5 +1,6 @@
 #include "../support.hpp"
 #include <limits>
+#include <optional>
 #include <vector>
 
 namespace {
@@ -31,6 +32,37 @@ TEST_CASE("separator and raw capture suppress help recognition", "[parse][modes]
     parse_test::success(Positional{{"--help", "-h"}}, {"app", "--", "--help", "-h"});
     parse_test::success(Raw{{"--help", "-h"}}, {"app", "--help", "-h"});
     parse_test::success(Prefixed{"image", {"--help", "-h"}}, {"app", "image", "--help", "-h"});
+}
+
+TEST_CASE("immediate root capture hides configured help in every usage preset", "[parse][help][remainder]") {
+    constexpr clap::settings settings{.help_names = {clap::long_arg("assist"), clap::short_arg('H')}};
+    parse_test::success<Raw, settings>(Raw{{"--assist", "-H", "--"}}, {"app", "--assist", "-H", "--"});
+    constexpr auto &schema = clap::detail::command_schema<Raw, settings>;
+    CHECK(schema.help_bindings().size() == 2);
+    const clap::usage::options presets[]{clap::usage::minimal, clap::usage::compact, clap::usage::detailed};
+    for (const auto preset : presets) {
+        const clap::default_help help{.options = {.usage = preset}};
+        CHECK(help.usage(schema, "app") == "Usage: app [VALUES...]\n");
+    }
+    CHECK(clap::default_help{}.options_section(schema).empty());
+}
+
+TEST_CASE("help remains available before required and optional remainder prefixes", "[parse][help][remainder]") {
+    const auto required = parse_test::help<Prefixed>({"app", "--help"});
+    REQUIRE(required);
+    CHECK(required->contains("[-h] IMAGE [VALUES...]"));
+    CHECK(required->contains("-h, --help"));
+
+    struct Profile {
+        std::optional<std::string> workspace;
+        [[= clap::remainder]] std::vector<std::string> values;
+        bool operator==(const Profile &) const = default;
+    };
+    const auto optional = parse_test::help<Profile>({"app", "-h"});
+    REQUIRE(optional);
+    CHECK(optional->contains("[-h] [WORKSPACE] [VALUES...]"));
+    CHECK(optional->contains("-h, --help"));
+    parse_test::success(Profile{"-x", {"y"}}, {"app", "--", "-x", "y"});
 }
 
 TEST_CASE("help does not mask repetition or overflow errors", "[parse][modes]") {

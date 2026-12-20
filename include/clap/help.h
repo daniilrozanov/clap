@@ -81,7 +81,7 @@ enum class names : std::uint8_t {
  * Configure schema-generated usage independently of help's other sections.
  *
  * Named options precede positional fields, whose declaration order is preserved.
- * The help option, when enabled, follows declared options. A short-flag cluster,
+ * The help option, when reachable, follows declared options. A short-flag cluster,
  * when present, precedes the individually displayed options.
  * Defaults expand options using their first spellings without clustering.
  * These structural settings may be copied from minimal, detailed, or compact and modified.
@@ -115,7 +115,7 @@ enum class value_separator : std::uint8_t {
 
 /// Configure the Options section independently of Usage and other detail sections.
 struct options {
-    /// Show all option categories, including the help option when enabled.
+    /// Show all option categories, including the help option when reachable.
     bool show = true;
 
     /// Standard category's verbatim heading; nullopt omits its heading line.
@@ -167,6 +167,8 @@ struct help_options {
  * the formatter directly with a schema and command path. Formatting is
  * constexpr-capable and returns owned text; runtime allocation failures propagate.
  * It reads metadata without constructing argument objects or evaluating their defaults.
+ * Usage and Options omit the help option when a @ref clap::remainder captures
+ * immediately, even though the schema retains the enabled help bindings.
  *
  * Derive from this type to replace individual steps. Composition calls methods
  * on the concrete formatter, so inherited steps honor overridden field, usage,
@@ -233,7 +235,7 @@ struct default_help {
         for (const auto &field : command.fields())
             if (field.named())
                 append(command.bindings(field), field.required, [&] { return self.field_usage(command, field); });
-        if (const auto bindings = command.help_bindings(); !bindings.empty())
+        if (const auto bindings = visible_help_bindings(command); !bindings.empty())
             append(bindings, false, [&] { return self.builtin_usage(bindings); });
 
         if (summarized && !self.options.usage.placeholder.view().empty())
@@ -279,6 +281,7 @@ struct default_help {
     constexpr std::string options_section(this const auto &self, const help_schema &command) {
         if (!self.options.options.show)
             return {};
+        const auto bindings = visible_help_bindings(command);
         auto fields = command.fields() | std::views::filter(&help_field::named);
         std::string result;
         for (const auto heading : headings(fields, &help_field::help_heading)) {
@@ -286,8 +289,8 @@ struct default_help {
             for (const auto &field : fields)
                 if (field.help_heading() == heading)
                     items.push_back(self.field(command, field));
-            if (!heading && !command.help_bindings().empty())
-                items.push_back(self.builtin(command.help_bindings(), "Show help"));
+            if (!heading && !bindings.empty())
+                items.push_back(self.builtin(bindings, "Show help"));
             const auto text = self.items(items);
             const auto title = heading ? heading : self.options.options.title.view();
             detail::append_block(result, title ? self.section(*title, text) : text);
@@ -478,6 +481,13 @@ struct default_help {
     }
 
 private:
+    static constexpr std::span<const help_binding> visible_help_bindings(const help_schema &command) {
+        const auto fields = command.fields();
+        if (!fields.empty() && fields.front().kind == detail::field_kind::remainder)
+            return {};
+        return command.help_bindings();
+    }
+
     static constexpr auto headings(auto entries, auto projection) {
         std::vector<std::optional<std::string_view>> result{std::nullopt};
         for (const auto &entry : entries) {
