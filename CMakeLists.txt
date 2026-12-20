@@ -10,6 +10,7 @@ set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 option(CLAP_BUILD_TESTS "Build clap tests" ${PROJECT_IS_TOP_LEVEL})
 option(CLAP_BUILD_EXAMPLES "Build clap examples" OFF)
+option(CLAP_BUILD_DOCS "Build clap documentation with Doxygen" OFF)
 option(CLAP_INSTALL "Generate install rules" ON)
 option(CLAP_WERROR "Treat warnings as errors" OFF)
 
@@ -47,6 +48,10 @@ endif()
 
 if(CLAP_BUILD_EXAMPLES AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/examples/CMakeLists.txt")
     add_subdirectory(examples)
+endif()
+
+if(CLAP_BUILD_DOCS)
+    add_subdirectory(docs)
 endif()
 
 if(CLAP_INSTALL)

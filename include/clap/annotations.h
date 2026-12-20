@@ -366,7 +366,7 @@ inline constexpr detail::annotation remainder{.kind = detail::annotation_kind::r
  * Expand an aggregate field into the containing command while retaining nested storage.
  *
  * Use `[[=clap::flatten]]` once on a public, named, nonstatic instance field.
- * Its type must satisfy the aggregate structure requirements of @ref clap::parse:
+ * Its type must satisfy the aggregate structure requirements of @ref clap::parse():
  * value initialization and construction from an rvalue, without bases, unions,
  * user-declared constructors, or unsupported instance members. References,
  * cv-qualified fields, arrays, optional, vector, and variant wrappers are invalid.

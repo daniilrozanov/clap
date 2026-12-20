@@ -11,7 +11,7 @@
       forAllSystems = nixpkgs.lib.genAttrs systems;
       pkgsFor = system: nixpkgs.legacyPackages.${system};
 
-      mkClap = pkgs: { withTests ? false }:
+      mkClap = pkgs: { withTests ? false, withDocs ? false }:
         pkgs.stdenv.mkDerivation {
           pname = "clap";
           version = "0.1.0";
@@ -28,13 +28,14 @@
           nativeBuildInputs = with pkgs; [
             cmake
             ninja
-          ];
+          ] ++ pkgs.lib.optional withDocs pkgs.doxygen;
 
           # Catch2 is a test-only dependency: it is absent from packages.default.
           buildInputs = pkgs.lib.optional withTests pkgs.catch2_3;
 
           cmakeFlags = [
             "-DCLAP_BUILD_TESTS=${if withTests then "ON" else "OFF"}"
+            "-DCLAP_BUILD_DOCS=${if withDocs then "ON" else "OFF"}"
           ];
 
           doCheck = withTests;
@@ -72,6 +73,7 @@
 
       packages = forAllSystems (system: {
         default = mkClap (pkgsFor system) { };
+        docs = mkClap (pkgsFor system) { withDocs = true; };
       });
 
       checks = forAllSystems (system: {

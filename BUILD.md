@@ -34,6 +34,22 @@ cmake --install build/no-tests --prefix build/install-no-tests
 nix build .#default
 ```
 
+## Building the documentation
+
+Build the guide and API reference with `nix build .#docs`, then open
+`result/share/doc/clap/html/index.html`.
+
+For local edits, use the documentation shell, which supplies Doxygen:
+
+```sh
+nix develop .#docs
+cmake -S . -B build/guide -G Ninja -DCLAP_BUILD_DOCS=ON -DCLAP_BUILD_TESTS=OFF
+cmake --build build/guide --target clap_docs
+```
+
+Open `build/guide/docs/html/index.html`. After editing a chapter or header,
+rerun the build command. `CLAP_BUILD_DOCS` defaults to `OFF`.
+
 ## Testing
 
 ```sh
