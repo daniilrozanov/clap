@@ -123,7 +123,7 @@ struct receiver_info {
 template <typename T>
 inline constexpr receiver_info receiver = {
     receiver_traits<T>::shape,
-    ^^typename receiver_traits<T>::element,
+    std::meta::dealias(^^typename receiver_traits<T>::element),
     is_count_type<T>,
 };
 

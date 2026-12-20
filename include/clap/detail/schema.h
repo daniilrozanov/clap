@@ -20,7 +20,6 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
-#include <utility>
 #include <variant>
 #include <vector>
 
@@ -128,59 +127,61 @@ struct command_record {
     const schema *child;
 };
 
-// Hold the statically promoted metadata and lookup tables for one command.
-struct schema_storage {
-    named_description metadata;
-    static_text heading;
-    static_range<field_record> fields;
-    static_range<std::size_t> positions;
-    std::size_t suffix_size;
-    static_range<binding_record> bindings;
-    static_range<command_record> commands;
-    bool help_command;
-    std::size_t help_begin;
-};
-
 template <typename T>
 inline constexpr bool argument_type_valid = requires { T{}; } && std::is_move_constructible_v<T>;
 
+// Hold the statically promoted metadata and lookup tables for one command.
 class schema {
 public:
-    consteval explicit schema(std::meta::info type, settings options = {}) : storage(build(type, options)) {}
+    consteval explicit schema(std::meta::info type, settings options = {});
 
-    constexpr std::span<const static_text> names() const { return storage.metadata.names.view(); }
-    constexpr static_text description() const { return storage.metadata.description; }
+    constexpr std::span<const static_text> names() const { return metadata.names.view(); }
+    constexpr static_text description() const { return metadata.description; }
     constexpr std::optional<std::string_view> help_heading() const {
-        return storage.heading.data ? std::optional{storage.heading.view()} : std::nullopt;
+        return heading.data ? std::optional{heading.view()} : std::nullopt;
     }
-    constexpr std::span<const field_record> fields() const { return storage.fields.view(); }
+    constexpr std::span<const field_record> fields() const { return field_table.view(); }
     constexpr auto indices() const { return std::views::indices(fields().size()); }
     constexpr std::span<const binding_record> bindings(const field_record &field) const {
-        return storage.bindings.view().subspan(field.bindings.first, field.bindings.count);
+        return binding_table.view().subspan(field.bindings.first, field.bindings.count);
     }
-    constexpr std::span<const command_record> commands() const { return storage.commands.view(); }
-    constexpr bool help_command() const { return storage.help_command; }
-    constexpr std::span<const binding_record> help_bindings() const {
-        return storage.bindings.view().subspan(storage.help_begin);
-    }
-    constexpr std::size_t position(std::size_t index) const { return storage.positions.view()[index]; }
-    constexpr std::size_t suffix_size() const { return storage.suffix_size; }
+    constexpr std::span<const command_record> commands() const { return children.view(); }
+    constexpr bool help_command() const { return has_help_command; }
+    constexpr std::span<const binding_record> help_bindings() const { return binding_table.view().subspan(help_begin); }
+    constexpr std::size_t position(std::size_t index) const { return positions.view()[index]; }
+    constexpr std::size_t suffix_size() const { return suffix_count; }
 
     // Public const storage keeps schemas structural for static promotion of child commands.
     // Construction is the only writer; consumers receive spans of const records.
-    const schema_storage storage;
+    const named_description metadata;
+    const static_text heading;
+    const static_range<field_record> field_table;
+    const static_range<std::size_t> positions;
+    const std::size_t suffix_count;
+    const static_range<binding_record> binding_table;
+    const static_range<command_record> children;
+    const bool has_help_command;
+    const std::size_t help_begin;
 
 private:
-    // Group reflected member facts used during field construction and validation.
-    struct member_info {
-        std::meta::info member;
-        std::meta::info type;
-        receiver_info receiver;
-        bool initialized;
-    };
+    struct builder;
+    consteval schema(const builder &source, named_description metadata, static_text heading);
+};
+
+struct schema::builder {
+    const settings &options;
+    std::vector<field_record> fields;
+    std::vector<binding_record> bindings;
+    std::vector<command_record> commands;
+    std::vector<std::size_t> path;
+    std::vector<std::size_t> positions;
+    std::size_t suffix_size = 0;
+    std::size_t help_begin;
+
+    consteval explicit builder(const settings &options) : options(options) {}
 
     // Collect field annotations temporarily before resolving their effective CLI meaning.
-    struct field_declaration {
+    struct field_annotations {
         std::vector<annotation_entry> names;
         bool count = false;
         bool selector = false;
@@ -191,6 +192,29 @@ private:
         std::optional<bool> negative_names;
         std::optional<static_text> delimiter;
         std::optional<std::size_t> min_items;
+
+        consteval field_kind role(std::meta::info member) const {
+            if ((selector && remainder) || ((selector || remainder) && count))
+                reject("clap: incompatible field roles", member);
+            if (!names.empty() && (selector || remainder))
+                reject("clap: names are not applicable to selector or remainder", member);
+            if (selector)
+                return field_kind::selector;
+            if (remainder)
+                return field_kind::remainder;
+            if (names.empty())
+                return field_kind::positional;
+            return count ? field_kind::counter : field_kind::named;
+        }
+
+        consteval static_text label(std::string_view identifier) const {
+            if (value_name)
+                return *value_name;
+            auto text = to_kebab_case(identifier);
+            for (char &c : text)
+                c = c == '-' ? '_' : is_lower(c) ? c - 'a' + 'A' : c;
+            return static_text{text};
+        }
     };
 
     // Reject known factories used without their required arguments and repeated singleton markers.
@@ -260,15 +284,13 @@ private:
         }
     }
 
-    static consteval void validate_command_type(std::meta::info type, settings options) {
+    static consteval void validate_command_type(std::meta::info type) {
         if (!std::meta::is_class_type(type) || std::meta::is_union_type(type) || !std::meta::is_aggregate_type(type) ||
             !std::meta::bases_of(type, std::meta::access_context::unchecked()).empty())
             reject("clap: command must be an aggregate without bases or unions", type);
         if (!std::meta::extract<bool>(std::meta::substitute(^^argument_type_valid, {
                                                                                        type})))
             reject("clap: command requires value initialization and move construction", type);
-        if (options.on_repeat != repeat_policy::last_wins && options.on_repeat != repeat_policy::error)
-            reject("clap: invalid repetition policy", type);
     }
 
     static consteval void validate_non_argument(std::meta::info member, std::span<const annotation_entry> entries) {
@@ -294,19 +316,19 @@ private:
     }
 
     static consteval void validate_flatten(std::meta::info member, std::meta::info type,
-                                           std::span<const annotation_entry> entries, settings options) {
+                                           std::span<const annotation_entry> entries) {
         for (const auto &entry : entries)
             if (entry.value.kind != annotation_kind::flatten && entry.value.kind != annotation_kind::help_heading)
                 reject("clap: flatten only permits help_heading alongside it", member);
-        validate_command_type(type, options);
+        validate_command_type(type);
         const auto annotations = read_annotations(type);
         if (!annotations.empty())
             validate_named(type, annotation_kind::command_name, annotations,
                            describe_names(type, annotation_kind::command_name, annotations), false);
     }
 
-    static consteval field_declaration read_field(std::meta::info member, std::span<const annotation_entry> entries) {
-        field_declaration result;
+    static consteval field_annotations read_field(std::meta::info member, std::span<const annotation_entry> entries) {
+        field_annotations result;
         for (const auto &entry : entries) {
             const auto &value = entry.value;
             switch (value.kind) {
@@ -349,103 +371,159 @@ private:
                 reject("clap: annotation is not applicable to a field", member);
             }
         }
+        if (result.on_repeat)
+            validate_repetition(*result.on_repeat, member);
         return result;
     }
 
-    static consteval binding_record make_binding(const annotation_entry &entry, const member_info &info, bool counter) {
-        const auto &value = entry.value;
-        const bool short_name = value.kind == annotation_kind::short_name;
-        std::string name;
-        if (value.inferred)
-            name = short_name ? std::string(1, std::meta::identifier_of(info.member).front())
-                              : to_kebab_case(std::meta::identifier_of(info.member));
-        else
-            name = short_name ? std::string(1, value.letter) : std::string(value.text.view());
-        const bool constant = value.constant != std::meta::info{};
-        const bool boolean = info.receiver.element == ^^bool;
-        return {.is_short = short_name,
-                .name = static_text{name},
-                .action = constant  ? binding_action::constant
-                          : boolean ? binding_action::set_true
-                          : counter ? binding_action::increment
-                                    : binding_action::value,
-                .annotation_ordinal = constant ? entry.ordinal : 0};
+    static consteval void validate_repetition(repeat_policy repetition, std::meta::info where) {
+        if (repetition != repeat_policy::last_wins && repetition != repeat_policy::error)
+            reject("clap: invalid repetition policy", where);
     }
 
-    static consteval void validate_field(const member_info &info, const field_declaration &declaration, field_kind kind,
-                                         repeat_policy repetition, std::span<const binding_record> bindings) {
-        const auto member = info.member;
-        const auto &receiver = info.receiver;
-        const bool boolean = receiver.element == ^^bool;
-        if (repetition != repeat_policy::last_wins && repetition != repeat_policy::error)
-            reject("clap: invalid repetition policy", member);
-        if ((declaration.selector && declaration.remainder) ||
-            ((declaration.selector || declaration.remainder) && declaration.count))
-            reject("clap: incompatible field roles", member);
-        if (!declaration.names.empty() && (declaration.selector || declaration.remainder))
-            reject("clap: names are not applicable to selector or remainder", member);
-        for (const auto &entry : declaration.names) {
-            const auto &name = entry.value;
-            if (name.kind == annotation_kind::short_name && name.inferred) {
-                const auto initial = std::meta::identifier_of(member).front();
-                if (!is_letter(initial) && !is_digit(initial))
-                    reject("clap: invalid short name", member);
+    // Group reflected member facts used during field construction and validation.
+    struct field_spec {
+        std::meta::info member;
+        std::meta::info type;
+        field_annotations declaration;
+        receiver_info receiver =
+            std::meta::extract<receiver_info>(std::meta::substitute(^^detail::receiver, {
+                                                                                            type}));
+        bool initialized = std::meta::has_default_member_initializer(member);
+        field_kind kind = declaration.role(member);
+        bool flag = kind == field_kind::named && receiver.element == ^^bool;
+        repeat_policy on_repeat;
+        bool negative_names;
+        static_text delimiter;
+        bool is_enum = std::meta::is_enum_type(receiver.element);
+        static_range<named_description> choices;
+
+        consteval field_spec(std::meta::info member, std::meta::info type, std::span<const annotation_entry> entries,
+                             const settings &options)
+            : member(member), type(type), declaration(read_field(member, entries)) {
+            validate_receiver();
+            resolve_policies(options);
+            validate_actions();
+            if (is_enum) {
+                choices = enum_choices(receiver.element);
+                validate_enum(receiver.element, choices.view());
             }
         }
-        if (declaration.selector) {
-            if (receiver.shape != receiver_shape::variant || info.initialized)
-                reject("clap: selector requires a variant without an initializer", member);
-        } else if (!std::meta::extract<bool>(std::meta::substitute(^^receiver_supported, {
-                                                                                             info.type}))) {
-            reject("clap: unsupported value receiver", member);
-        }
-        if (declaration.remainder && receiver.shape != receiver_shape::collection)
-            reject("clap: remainder requires vector", member);
-        if (kind == field_kind::named && boolean && receiver.shape == receiver_shape::collection)
-            reject("clap: named vector<bool> is not supported", member);
-        if (declaration.count &&
-            (kind != field_kind::counter || receiver.shape != receiver_shape::scalar || !receiver.countable))
-            reject("clap: invalid counter", member);
-        if (declaration.on_repeat && (kind != field_kind::named || receiver.shape == receiver_shape::collection))
-            reject("clap: repetition override is not applicable", member);
-        if (declaration.negative_names && (kind != field_kind::named || !boolean))
-            reject("clap: negative names override requires a Boolean flag", member);
-        if (declaration.delimiter && (receiver.shape != receiver_shape::collection || declaration.remainder))
-            reject("clap: delimiter requires an ordinary vector", member);
-        if (declaration.min_items && (kind != field_kind::positional || receiver.shape != receiver_shape::collection))
-            reject("clap: min_items requires an ordinary positional vector", member);
-        const bool consumes =
-            kind == field_kind::positional || kind == field_kind::selector || kind == field_kind::remainder ||
-            std::ranges::any_of(bindings, [](const auto &binding) { return binding.action == binding_action::value; });
-        if (declaration.value_name && !consumes)
-            reject("clap: value_name requires input consumption", member);
-        for (const auto &binding : bindings) {
-            if (binding.action != binding_action::constant)
-                continue;
-            if (receiver.shape == receiver_shape::collection)
-                reject("clap: constants cannot target collections", member);
-            // Constants must be implicitly convertible to the value type, as in copy-initialization.
-            if (!std::meta::extract<bool>(std::meta::substitute(
-                    ^^std::convertible_to,
-                    {
-                        std::meta::type_of(binding_constant(member, binding)), receiver.element})))
-                reject("clap: incompatible constant", member);
-        }
-    }
 
-    static consteval binding_range validate_and_bind(const member_info &info, const field_declaration &declaration,
-                                                     field_kind kind, repeat_policy repetition, bool negative_names,
-                                                     std::vector<binding_record> &bindings) {
+        consteval void resolve_policies(const settings &options) {
+            const bool single_option = kind == field_kind::named && receiver.shape != receiver_shape::collection;
+            const bool ordinary_vector = receiver.shape == receiver_shape::collection && kind != field_kind::remainder;
+            if (declaration.on_repeat && !single_option)
+                reject("clap: repetition override is not applicable", member);
+            if (declaration.negative_names && !flag)
+                reject("clap: negative names override requires a Boolean flag", member);
+            if (declaration.delimiter && !ordinary_vector)
+                reject("clap: delimiter requires an ordinary vector", member);
+            if (declaration.min_items &&
+                (kind != field_kind::positional || receiver.shape != receiver_shape::collection))
+                reject("clap: min_items requires an ordinary positional vector", member);
+            on_repeat = single_option ? declaration.on_repeat.value_or(options.on_repeat) : repeat_policy::last_wins;
+            negative_names = flag && declaration.negative_names.value_or(options.negative_names);
+            delimiter = ordinary_vector ? declaration.delimiter.value_or(options.delimiter.value) : static_text{};
+        }
+
+        consteval binding_action action(const annotation &name) const {
+            if (name.constant != std::meta::info{})
+                return binding_action::constant;
+            if (flag)
+                return binding_action::set_true;
+            return kind == field_kind::counter ? binding_action::increment : binding_action::value;
+        }
+
+        consteval binding_record binding(const annotation_entry &entry) const {
+            const auto &value = entry.value;
+            const bool short_name = value.kind == annotation_kind::short_name;
+            static_text name;
+            if (short_name) {
+                const auto letter = value.inferred ? std::meta::identifier_of(member).front() : value.letter;
+                if (value.inferred && !is_letter(letter) && !is_digit(letter))
+                    reject("clap: invalid short name", member);
+                name = static_text{std::string(1, letter)};
+            } else {
+                name = value.inferred ? static_text{to_kebab_case(std::meta::identifier_of(member))} : value.text;
+            }
+            const auto operation = action(value);
+            return {.is_short = short_name,
+                    .name = name,
+                    .action = operation,
+                    .annotation_ordinal = operation == binding_action::constant ? entry.ordinal : 0};
+        }
+
+        consteval void validate_receiver() const {
+            if (kind == field_kind::selector) {
+                if (receiver.shape != receiver_shape::variant || initialized)
+                    reject("clap: selector requires a variant without an initializer", member);
+            } else if (!std::meta::extract<bool>(std::meta::substitute(^^receiver_supported, {
+                                                                                                 type}))) {
+                reject("clap: unsupported value receiver", member);
+            }
+            if (kind == field_kind::remainder && receiver.shape != receiver_shape::collection)
+                reject("clap: remainder requires vector", member);
+            if (flag && receiver.shape == receiver_shape::collection)
+                reject("clap: named vector<bool> is not supported", member);
+            if (declaration.count &&
+                (kind != field_kind::counter || receiver.shape != receiver_shape::scalar || !receiver.countable))
+                reject("clap: invalid counter", member);
+        }
+
+        consteval void validate_actions() const {
+            if (declaration.value_name && !declaration.names.empty() &&
+                std::ranges::none_of(declaration.names, [this](const auto &name) consteval {
+                    return action(name.value) == binding_action::value;
+                }))
+                reject("clap: value_name requires input consumption", member);
+            for (const auto &entry : declaration.names) {
+                if (action(entry.value) != binding_action::constant)
+                    continue;
+                if (receiver.shape == receiver_shape::collection)
+                    reject("clap: constants cannot target collections", member);
+                // Constants must be implicitly convertible to the value type, as in copy-initialization.
+                if (!std::meta::extract<bool>(std::meta::substitute(
+                        ^^std::convertible_to, {
+                                                   std::meta::type_of(entry.value.constant), receiver.element})))
+                    reject("clap: incompatible constant", member);
+            }
+        }
+
+        consteval bool required_scalar() const {
+            return receiver.shape == receiver_shape::scalar && !initialized && kind != field_kind::counter && !flag;
+        }
+
+        consteval field_record record(const std::vector<std::size_t> &path, static_text heading, binding_range bindings,
+                                      bool required) const {
+            const auto identifier = std::meta::identifier_of(member);
+            return {.path = static_range<std::size_t>{path},
+                    .identifier = static_text{identifier},
+                    .is_enum = is_enum,
+                    .shape = receiver.shape,
+                    .kind = kind,
+                    .required = required,
+                    .on_repeat = on_repeat,
+                    .delimiter = delimiter,
+                    .min_items = declaration.min_items.value_or(0),
+                    .description = declaration.description,
+                    .heading = heading,
+                    .value_name = declaration.label(identifier),
+                    .bindings = bindings,
+                    .choices = choices};
+        }
+    };
+
+    consteval binding_range append_bindings(const field_spec &field) {
         const auto first = bindings.size();
-        for (const auto &entry : declaration.names)
-            bindings.push_back(make_binding(entry, info, declaration.count));
-        validate_field(info, declaration, kind, repetition, std::span<const binding_record>{bindings}.subspan(first));
+        for (const auto &entry : field.declaration.names)
+            bindings.push_back(field.binding(entry));
 
         // Generate inverse names only for positive explicit long Boolean aliases.
-        if (negative_names) {
+        if (field.negative_names) {
             for (const auto i : std::views::indices(bindings.size()) | std::views::drop(first))
                 if (!bindings[i].is_short &&
-                    binding_constant(info.member, bindings[i]) == std::meta::reflect_constant(true))
+                    binding_constant(field.member, bindings[i]) == std::meta::reflect_constant(true))
                     bindings.push_back({.is_short = false,
                                         .name = static_text{"no-" + std::string(bindings[i].name.view())},
                                         .action = binding_action::set_false});
@@ -453,15 +531,14 @@ private:
         return {.first = first, .count = bindings.size() - first};
     }
 
-    static consteval bool append_selector(const member_info &info, settings options,
-                                          std::vector<command_record> &commands) {
-        const auto alternatives = std::meta::template_arguments_of(info.type);
+    consteval bool append_selector(const field_spec &field) {
+        const auto alternatives = std::meta::template_arguments_of(field.type);
         bool required = true;
         for (const auto i : std::views::indices(alternatives.size())) {
             const auto child = std::meta::dealias(alternatives[i]);
             if (child == ^^std::monostate) {
                 if (i != 0)
-                    reject("clap: monostate must occur once as the first alternative", info.member);
+                    reject("clap: monostate must occur once as the first alternative", field.member);
                 required = false;
                 continue;
             }
@@ -470,77 +547,16 @@ private:
         return required;
     }
 
-    static consteval field_record append_field(std::meta::info member, std::meta::info type,
-                                               const std::vector<std::size_t> &path, settings options,
-                                               std::span<const annotation_entry> entries, static_text heading,
-                                               std::vector<binding_record> &bindings,
-                                               std::vector<command_record> &commands) {
-        member_info info{
-            .member = member,
-            .type = type,
-            .receiver = std::meta::extract<receiver_info>(std::meta::substitute(^^detail::receiver,
-                                                                                {
-                                                                                    type})),
-            .initialized = std::meta::has_default_member_initializer(member),
-        };
-        info.receiver.element = std::meta::dealias(info.receiver.element);
-        const auto &receiver = info.receiver;
-        const auto declaration = read_field(member, entries);
-        const auto kind = declaration.selector        ? field_kind::selector
-                          : declaration.remainder     ? field_kind::remainder
-                          : declaration.names.empty() ? field_kind::positional
-                          : declaration.count         ? field_kind::counter
-                                                      : field_kind::named;
-        const bool flag = kind == field_kind::named && receiver.element == ^^bool;
-        const auto repetition = declaration.on_repeat.value_or(options.on_repeat);
-        const bool negative_names = flag && declaration.negative_names.value_or(options.negative_names);
-        const auto field_bindings = validate_and_bind(info, declaration, kind, repetition, negative_names, bindings);
-
-        const bool required =
-            kind == field_kind::selector
-                ? append_selector(info, options, commands)
-                : receiver.shape == receiver_shape::scalar && !info.initialized && kind != field_kind::counter && !flag;
-
-        static_text label;
-        if (declaration.value_name) {
-            label = *declaration.value_name;
-        } else {
-            auto text = to_kebab_case(std::meta::identifier_of(member));
-            for (char &c : text)
-                c = c == '-' ? '_' : is_lower(c) ? c - 'a' + 'A' : c;
-            label = static_text{text};
-        }
-        static_range<named_description> choices;
-        if (std::meta::is_enum_type(receiver.element)) {
-            choices = enum_choices(receiver.element);
-            validate_enum(receiver.element, choices.view());
-        }
-        return {.path = static_range<std::size_t>{path},
-                .identifier = static_text{std::meta::identifier_of(member)},
-                .is_enum = std::meta::is_enum_type(receiver.element),
-                .shape = receiver.shape,
-                .kind = kind,
-                .required = required,
-                .on_repeat = kind == field_kind::named && receiver.shape != receiver_shape::collection
-                                 ? repetition
-                                 : repeat_policy::last_wins,
-                .delimiter = receiver.shape == receiver_shape::collection && kind != field_kind::remainder
-                                 ? declaration.delimiter.value_or(options.delimiter.value)
-                                 : static_text{},
-                .min_items = declaration.min_items.value_or(0),
-                .description = declaration.description,
-                .heading = heading,
-                .value_name = label,
-                .bindings = field_bindings,
-                .choices = choices};
+    consteval void append_field(const field_spec &field, static_text heading) {
+        const auto range = append_bindings(field);
+        const bool required = field.kind == field_kind::selector ? append_selector(field) : field.required_scalar();
+        fields.push_back(field.record(path, heading, range, required));
     }
 
-    static consteval auto make_layout(std::meta::info type, std::span<const field_record> fields, bool has_named) {
-        std::vector<std::size_t> positions;
+    consteval void make_layout(std::meta::info type) {
         positions.reserve(fields.size());
         std::size_t position = 0;
         std::optional<field_kind> tail;
-        std::size_t suffix_size = 0;
         bool optional = false;
         for (const auto &field : fields) {
             positions.push_back(position);
@@ -558,7 +574,7 @@ private:
                 reject_field("clap: required positional argument after optional");
             if (field.kind == field_kind::selector && optional)
                 reject_field("clap: selector requires a required single positional prefix");
-            if (field.kind == field_kind::remainder && position == 0 && has_named)
+            if (field.kind == field_kind::remainder && position == 0 && !bindings.empty())
                 reject_field("clap: named fields are unreachable after immediate remainder");
             if (field.multiple() || field.kind == field_kind::selector)
                 tail = field.kind;
@@ -566,7 +582,6 @@ private:
                 optional = true;
             ++position;
         }
-        return std::pair{static_range<std::size_t>{positions}, suffix_size};
     }
 
     static consteval void validate_bindings(std::span<const binding_record> bindings, std::meta::info where) {
@@ -585,20 +600,21 @@ private:
         }
     }
 
-    static consteval void validate_command_names(std::span<const command_record> commands, bool help_command,
-                                                 std::meta::info where) {
+    consteval bool help_command() const { return options.help && !commands.empty(); }
+
+    consteval void validate_command_names(std::meta::info where) const {
         std::vector<static_text> names;
-        if (help_command)
+        if (help_command())
             names.push_back(static_text{"help"});
         for (const auto &command : commands)
             register_aliases(names, command.child->names(), "clap: duplicate command alias", where);
     }
 
-    static consteval std::size_t append_help(settings options, std::vector<binding_record> &bindings) {
+    consteval void append_help() {
         const auto names = options.help_names;
         if (options.help && !names.size)
             reject("clap: enabled built-in requires names", ^^settings);
-        const auto first = bindings.size();
+        help_begin = bindings.size();
         for (const auto i : std::views::indices(names.size)) {
             const auto &name = names.data[i];
             bindings.push_back({.is_short = name.is_short,
@@ -606,10 +622,9 @@ private:
                                 .action = binding_action::help});
         }
         if (!options.help) {
-            validate_bindings(std::span{bindings}.subspan(first), ^^settings);
-            bindings.resize(first);
+            validate_bindings(std::span{bindings}.subspan(help_begin), ^^settings);
+            bindings.resize(help_begin);
         }
-        return first;
     }
 
     static consteval static_text resolve_heading(std::span<const annotation_entry> entries,
@@ -620,9 +635,7 @@ private:
         return inherited;
     }
 
-    static consteval void append_members(std::meta::info type, settings options, std::vector<std::size_t> &path,
-                                         std::vector<field_record> &fields, std::vector<binding_record> &bindings,
-                                         std::vector<command_record> &commands, static_text inherited = {}) {
+    consteval void append_members(std::meta::info type, static_text inherited = {}) {
         std::size_t index = 0;
         for (auto member : std::meta::members_of(type, std::meta::access_context::unchecked())) {
             const auto entries = read_annotations(member);
@@ -637,44 +650,38 @@ private:
             path.push_back(index++);
             if (std::ranges::any_of(entries,
                                     [](const auto &entry) { return entry.value.kind == annotation_kind::flatten; })) {
-                validate_flatten(member, member_type, entries, options);
-                append_members(member_type, options, path, fields, bindings, commands, heading);
+                validate_flatten(member, member_type, entries);
+                append_members(member_type, heading);
             } else {
-                fields.push_back(
-                    append_field(member, member_type, path, options, entries, heading, bindings, commands));
+                append_field(field_spec{member, member_type, entries, options}, heading);
             }
             path.pop_back();
         }
     }
 
-    static consteval schema_storage build(std::meta::info type, settings options) {
+    consteval schema build(std::meta::info type) {
         type = std::meta::dealias(type);
-        validate_command_type(type, options);
+        validate_command_type(type);
+        validate_repetition(options.on_repeat, type);
         const auto annotations = read_annotations(type);
         const auto metadata = describe_names(type, annotation_kind::command_name, annotations);
         validate_named(type, annotation_kind::command_name, annotations, metadata);
-        std::vector<field_record> fields;
-        std::vector<binding_record> bindings;
-        std::vector<command_record> commands;
-        std::vector<std::size_t> path;
-        append_members(type, options, path, fields, bindings, commands);
+        append_members(type);
         // An immediate remainder may make help unreachable, so check layout before adding the help option.
-        const auto [positions, suffix_size] = make_layout(type, fields, !bindings.empty());
-        const bool help_command = options.help && !commands.empty();
-        validate_command_names(commands, help_command, type);
-        const auto help_begin = append_help(options, bindings);
+        make_layout(type);
+        validate_command_names(type);
+        append_help();
         validate_bindings(bindings, type);
-        return {.metadata = metadata,
-                .heading = resolve_heading(annotations),
-                .fields = static_range<field_record>{fields},
-                .positions = positions,
-                .suffix_size = suffix_size,
-                .bindings = static_range<binding_record>{bindings},
-                .commands = static_range<command_record>{commands},
-                .help_command = help_command,
-                .help_begin = help_begin};
+        return schema{*this, metadata, resolve_heading(annotations)};
     }
 };
+
+consteval schema::schema(const builder &source, named_description metadata, static_text heading)
+    : metadata(metadata), heading(heading), field_table(source.fields), positions(source.positions),
+      suffix_count(source.suffix_size), binding_table(source.bindings), children(source.commands),
+      has_help_command(source.help_command()), help_begin(source.help_begin) {}
+
+consteval schema::schema(std::meta::info type, settings options) : schema(builder{options}.build(type)) {}
 
 template <typename Args, settings Options>
 inline constexpr schema command_schema{^^Args, Options};
