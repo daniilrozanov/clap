@@ -179,6 +179,10 @@ TEST_CASE("minimum vectors preserve child prefixes options and multiple suffixes
                         {"app", "move", "p,q", "-9l", "x,y", "--", "-1", "2,3", "-4", "--help"});
     parse_test::success(Root{Move{"p,q", {1, 2, 3}, true, -4, "x,y", "--help"}},
                         {"app", "move", "p,q", "1", "-ql", "x,y", "2,3", "--", "-4", "--help"});
+    parse_test::success(Root{Move{"p", {1, 2, 3, 4, 5, 6}, false, 7, "", "out"}},
+                        {"app", "move", "p", "1,2", "3", "4", "5,6", "7", "out"});
+    parse_test::error<Root>({"app", "move", "p", "1,2", "3", "bad", "5,broken"}, clap::parse_errc::invalid_value, 5,
+                            "sources");
     parse_test::error<Root>({"app", "move", "p", "-1"}, clap::parse_errc::unknown_option, 3, "-1");
     parse_test::error<Root>({"app", "move", "p", "1,2"}, clap::parse_errc::missing_required_argument, std::nullopt,
                             "first");

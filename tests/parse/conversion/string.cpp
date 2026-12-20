@@ -11,12 +11,27 @@ namespace custom_text {
 struct string {
     std::string value;
 };
+
+struct move_only {
+    explicit move_only(std::string_view text) : value(text) {}
+    move_only(move_only &&) = default;
+    move_only &operator=(move_only &&) = default;
+
+    std::string value;
+};
 } // namespace custom_text
 
 template <>
 struct clap::scanner<custom_text::string> {
     static std::expected<custom_text::string, clap::scan_error> scan(std::string_view text) {
         return custom_text::string{std::string{text}};
+    }
+};
+
+template <>
+struct clap::scanner<custom_text::move_only> {
+    static std::expected<custom_text::move_only, clap::scan_error> scan(std::string_view text) {
+        return custom_text::move_only{text};
     }
 };
 
@@ -75,4 +90,18 @@ TEST_CASE("custom strings use explicit scanners for scalar optional and vector f
     CHECK(actual.values[0].value == "first");
     CHECK(actual.values[1].value.empty());
     CHECK(actual.values[2].value == "last");
+}
+
+TEST_CASE("move-only scanner results replace optional values and populate vectors", "[parse][conversion][scanner]") {
+    struct args {
+        [[= clap::long_arg]] std::optional<custom_text::move_only> label;
+        std::vector<custom_text::move_only> values;
+    };
+    parse_test::inspect<args>({"app", "--label=old", "first,second", "--label=new"}, [](const auto &actual) {
+        REQUIRE(actual.label);
+        CHECK(actual.label->value == "new");
+        REQUIRE(actual.values.size() == 2);
+        CHECK(actual.values[0].value == "first");
+        CHECK(actual.values[1].value == "second");
+    });
 }

@@ -63,6 +63,7 @@ TEST_CASE("help remains available before required and optional remainder prefixe
     CHECK(optional->contains("[-h] [WORKSPACE] [VALUES...]"));
     CHECK(optional->contains("-h, --help"));
     parse_test::success(Profile{"-x", {"y"}}, {"app", "--", "-x", "y"});
+    parse_test::success(Profile{"dev", {"-h", "--"}}, {"app", "dev", "-h", "--"});
 }
 
 TEST_CASE("help does not mask repetition or overflow errors", "[parse][modes]") {
