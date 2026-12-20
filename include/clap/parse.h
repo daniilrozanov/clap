@@ -107,8 +107,8 @@ namespace clap {
  *   Later elements append in input order.
  *   A named occurrence consumes one input token.
  *   A positional vector consumes positional values not reserved for its required single suffix, if any.
- *   Each token is split into elements according to @ref clap::settings::delimiter,
- *   overridden by @ref clap::delimiter on the field.
+ *   Unless splitting is disabled, each token is split at the single byte specified by
+ *   @ref clap::settings::delimiter or its field override @ref clap::delimiter.
  *   Delimited and repeated occurrences accumulate together, preserving duplicates.
  *   For @ref clap::remainder, initialization and whole-token consumption follow that annotation instead.
  * - Named `bool` and `std::optional<bool>` are zero-value flags.

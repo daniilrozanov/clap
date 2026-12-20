@@ -26,11 +26,11 @@ static_assert(std::meta::extract<clap::detail::annotation>(std::meta::annotation
 static_assert(clap::long_arg("output").text.view() == "output");
 static_assert(clap::on_repeat(clap::repeat_policy::error).repetition == clap::repeat_policy::error);
 static_assert(clap::negative_names(true).enabled);
-static_assert(clap::delimiter("::").text.view() == "::");
+static_assert(clap::delimiter(":").text.view() == ":");
 static_assert(clap::delimiter(std::string_view{";"}).text.view() == ";");
 static_assert(clap::delimiter(clap::no_delim).text.view().empty());
 static_assert(clap::delimiter("").text.view().empty());
-static_assert(clap::delimiter("a\0b").text.view() == std::string_view{"a\0b", 3});
+static_assert(clap::delimiter("\0").text.view() == std::string_view{"\0", 1});
 static_assert(clap::min_items(0).minimum == 0);
 static_assert(clap::min_items(2u).minimum == 2);
 static_assert(clap::min_items(std::size_t{3}).minimum == 3);

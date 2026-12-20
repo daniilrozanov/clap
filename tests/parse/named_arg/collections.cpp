@@ -37,19 +37,19 @@ TEST_CASE("delimited and single occurrences append in order through all aliases"
 TEST_CASE("field delimiters override global settings including both disable forms", "[parse][collection][delimiter]") {
     struct Policies {
         [[= clap::long_arg]] std::vector<std::string> inherited;
-        [[ = clap::long_arg, = clap::delimiter("::") ]] std::vector<std::string> custom;
+        [[ = clap::long_arg, = clap::delimiter(":") ]] std::vector<std::string> custom;
         [[ = clap::long_arg, = clap::delimiter(clap::no_delim) ]] std::vector<std::string> none;
         [[ = clap::long_arg, = clap::delimiter("") ]] std::vector<std::string> empty;
         bool operator==(const Policies &) const = default;
     };
-    const std::initializer_list<std::string_view> input{"app",    "--inherited", "a,b;c::d", "--custom", "a,b;c::d",
-                                                        "--none", "a,b;c::d",    "--empty",  "a,b;c::d"};
-    parse_test::success(Policies{{"a", "b;c::d"}, {"a,b;c", "d"}, {"a,b;c::d"}, {"a,b;c::d"}}, input);
+    const std::initializer_list<std::string_view> input{"app",    "--inherited", "a,b;c:d", "--custom", "a,b;c:d",
+                                                        "--none", "a,b;c:d",     "--empty", "a,b;c:d"};
+    parse_test::success(Policies{{"a", "b;c:d"}, {"a,b;c", "d"}, {"a,b;c:d"}, {"a,b;c:d"}}, input);
     parse_test::success<Policies, clap::settings{.delimiter = ";"}>(
-        Policies{{"a,b", "c::d"}, {"a,b;c", "d"}, {"a,b;c::d"}, {"a,b;c::d"}}, input);
-    parse_test::success<Policies, clap::settings{.delimiter = "::"}>(
-        Policies{{"a,b;c", "d"}, {"a,b;c", "d"}, {"a,b;c::d"}, {"a,b;c::d"}}, input);
-    const Policies disabled{{"a,b;c::d"}, {"a,b;c", "d"}, {"a,b;c::d"}, {"a,b;c::d"}};
+        Policies{{"a,b", "c:d"}, {"a,b;c", "d"}, {"a,b;c:d"}, {"a,b;c:d"}}, input);
+    parse_test::success<Policies, clap::settings{.delimiter = ":"}>(
+        Policies{{"a,b;c", "d"}, {"a,b;c", "d"}, {"a,b;c:d"}, {"a,b;c:d"}}, input);
+    const Policies disabled{{"a,b;c:d"}, {"a,b;c", "d"}, {"a,b;c:d"}, {"a,b;c:d"}};
     parse_test::success<Policies, clap::settings{.delimiter = clap::no_delim}>(disabled, input);
     parse_test::success<Policies, clap::settings{.delimiter = ""}>(disabled, input);
     parse_test::success<Args, clap::settings{.delimiter = clap::no_delim}>(
@@ -63,9 +63,9 @@ TEST_CASE("delimiter splitting preserves empty elements and literal bytes", "[pa
                         {"app", "--include=", "--include=a,", "--inc", "", "--include", "b,"});
     parse_test::success(Args{{" a", " b "}}, {"app", "--include", " a, b "});
     parse_test::success(Args{{"\"a", "b\"", "c\\", "d"}}, {"app", "--include", "\"a,b\",c\\,d"});
-    parse_test::success<Args, clap::settings{.delimiter = "::"}>(Args{{"", "a", "", "b", ""}},
-                                                                 {"app", "--include=::a::::b::"});
-    parse_test::success<Args, clap::settings{.delimiter = "aa"}>(Args{{"", "a"}}, {"app", "--include", "aaa"});
+    parse_test::success<Args, clap::settings{.delimiter = ":"}>(Args{{"", "a", "", "b", ""}},
+                                                                {"app", "--include=:a::b:"});
+    parse_test::success<Args, clap::settings{.delimiter = "a"}>(Args{{"", "", "", ""}}, {"app", "--include", "aaa"});
     parse_test::success(Args{{"--help", "--", "-x"}}, {"app", "--include", "--help,--,-x"});
 }
 

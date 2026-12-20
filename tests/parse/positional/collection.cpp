@@ -22,11 +22,11 @@ TEST_CASE("positional collection preserves defaults until first element", "[pars
 TEST_CASE("positional vector delimiter overrides preserve scalar routing", "[parse][collection][delimiter]") {
     struct Layout {
         std::optional<std::string> first;
-        [[= clap::delimiter("::")]] std::vector<std::string> rest = {"default"};
+        [[= clap::delimiter(":")]] std::vector<std::string> rest = {"default"};
         bool operator==(const Layout &) const = default;
     };
-    parse_test::success<Layout, clap::settings{.delimiter = clap::no_delim}>(Layout{"a::b", {"", "c", "", "d", ""}},
-                                                                             {"app", "a::b", "::c::::d::"});
+    parse_test::success<Layout, clap::settings{.delimiter = clap::no_delim}>(Layout{"a:b", {"", "c", "", "d", ""}},
+                                                                             {"app", "a:b", ":c::d:"});
     parse_test::success<Args, clap::settings{.delimiter = clap::no_delim}>(Args{"a", false, {"b,c", "", "d,e"}},
                                                                            {"app", "a", "b,c", "", "d,e"});
     struct Disabled {
@@ -51,14 +51,14 @@ TEST_CASE("a vector reserves the last eligible token for the destination", "[par
     parse_test::error<Copy>({"app", "a", "b,c"}, clap::parse_errc::missing_required_argument, std::nullopt,
                             "destination");
     parse_test::success<Copy, clap::settings{.delimiter = clap::no_delim}>(Copy{{}, "a,b"}, {"app", "a,b"});
-    parse_test::error<Copy, clap::settings{.delimiter = "::"}>(
-        {"app", "a::b"}, clap::parse_errc::missing_required_argument, std::nullopt, "destination");
+    parse_test::error<Copy, clap::settings{.delimiter = ":"}>(
+        {"app", "a:b"}, clap::parse_errc::missing_required_argument, std::nullopt, "destination");
 }
 
 TEST_CASE("required suffixes fill left to right within the selected command", "[parse][collection][command]") {
     struct Move {
         std::string prefix;
-        [[= clap::delimiter("::")]] std::vector<std::string> values = {"default"};
+        [[= clap::delimiter(";")]] std::vector<std::string> values = {"default"};
         [[= clap::long_arg]] std::string label = "";
         int first;
         std::string second;
@@ -69,11 +69,11 @@ TEST_CASE("required suffixes fill left to right within the selected command", "[
         bool operator==(const Root &) const = default;
     };
     parse_test::success(Root{Move{"p", {"default"}, "", 1, "a:b"}}, {"app", "move", "p", "1", "a:b"});
-    parse_test::success(Root{Move{"p::q", {"a", "b"}, "x::y", -3, "--help"}},
-                        {"app", "move", "p::q", "a", "--label", "x::y", "b", "--", "-3", "--help"});
+    parse_test::success(Root{Move{"p;q", {"a", "b"}, "x;y", -3, "--help"}},
+                        {"app", "move", "p;q", "a", "--label", "x;y", "b", "--", "-3", "--help"});
     parse_test::success<Root, clap::settings{.delimiter = clap::no_delim}>(
         Root{Move{"p", {"a", "b", "c", "", "d", ""}, "", 1, "out"}},
-        {"app", "move", "p", "a", "b", "c", "::d::", "1", "out"});
+        {"app", "move", "p", "a", "b", "c", ";d;", "1", "out"});
     parse_test::error<Root>({"app", "move", "p", "1"}, clap::parse_errc::missing_required_argument, std::nullopt,
                             "second");
     const auto help = parse_test::help<Root>({"app", "move", "--help"});
@@ -140,18 +140,18 @@ TEST_CASE("positional minima respect effective delimiter settings", "[parse][col
         std::string destination;
         bool operator==(const Pair &) const = default;
     };
-    parse_test::success<Pair, clap::settings{.delimiter = "::"}>(Pair{{"a", "b"}, "out"}, {"app", "a::b", "out"});
+    parse_test::success<Pair, clap::settings{.delimiter = ":"}>(Pair{{"a", "b"}, "out"}, {"app", "a:b", "out"});
     parse_test::error<Pair, clap::settings{.delimiter = clap::no_delim}>(
         {"app", "a,b", "out"}, clap::parse_errc::missing_required_argument, std::nullopt, "destination");
     parse_test::success<Pair, clap::settings{.delimiter = clap::no_delim}>(Pair{{"a,b", "c"}, "out"},
                                                                            {"app", "a,b", "c", "out"});
     struct Override {
-        [[ = clap::min_items(2), = clap::delimiter("::") ]] std::vector<std::string> sources;
+        [[ = clap::min_items(2), = clap::delimiter(";") ]] std::vector<std::string> sources;
         std::string destination;
         bool operator==(const Override &) const = default;
     };
     parse_test::success<Override, clap::settings{.delimiter = clap::no_delim}>(Override{{"a:b", "c"}, "out"},
-                                                                               {"app", "a:b::c", "out"});
+                                                                               {"app", "a:b;c", "out"});
     struct Disabled {
         [[ = clap::min_items(2), = clap::no_delim ]] std::vector<std::string> sources;
         std::string destination;

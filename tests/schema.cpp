@@ -236,7 +236,7 @@ constexpr schema_observation inspect_schema(const clap::detail::schema &command)
         if (field.named() && !field.multiple())
             result.resolved_settings &= field.on_repeat == clap::repeat_policy::error;
         if (field.multiple())
-            result.resolved_settings &= field.delimiter.view() == "::";
+            result.resolved_settings &= field.delimiter.view() == ":";
     }
     for (const auto &entry : command.commands()) {
         const auto child = inspect_schema(*entry.child);
@@ -262,7 +262,7 @@ TEST_CASE("canonical schema supports constant and runtime traversal", "[schema][
         [[= clap::subcommand]] std::variant<std::monostate, Child> command;
     };
     static constexpr clap::settings options{.on_repeat = clap::repeat_policy::error,
-                                            .delimiter = "::",
+                                            .delimiter = ":",
                                             .negative_names = true,
                                             .help_names = {clap::long_arg("usage")}};
     static constexpr auto &command = clap::detail::command_schema<Root, options>;
@@ -310,7 +310,7 @@ TEST_CASE("flatten expands metadata in declaration order within one command", "[
         [[= clap::long_arg]] bool after;
     };
     static constexpr clap::settings options{
-        .on_repeat = clap::repeat_policy::error, .delimiter = "::", .help_names = {clap::long_arg("usage")}};
+        .on_repeat = clap::repeat_policy::error, .delimiter = ":", .help_names = {clap::long_arg("usage")}};
     static constexpr auto &command = clap::detail::command_schema<root, options>;
     constexpr auto compiled = inspect_schema(command);
     static_assert(compiled.commands == 2 && compiled.fields == 7 && compiled.resolved_settings);
@@ -633,10 +633,21 @@ TEST_CASE("delimiter annotations require ordinary vectors and an explicit argume
     CHECK_FALSE(schema_accepts<ShorthandMixed>());
 }
 
+TEST_CASE("schema checks the full delimiter length before applying overrides", "[schema][delimiter]") {
+    struct Disabled {
+        [[= clap::no_delim]] std::vector<int> values;
+    };
+    struct Custom {
+        [[ = clap::long_arg, = clap::delimiter("a\0b") ]] std::vector<int> values;
+    };
+    CHECK_FALSE(schema_accepts<Disabled, clap::settings{.delimiter = "a\0b"}>());
+    CHECK_FALSE(schema_accepts<Custom>());
+}
+
 TEST_CASE("schema resolves vector delimiters from settings and annotations", "[schema][metadata][delimiter]") {
     struct Fields {
         [[= clap::long_arg]] std::vector<int> inherited;
-        [[ = clap::long_arg, = clap::delimiter("::") ]] std::vector<int> custom;
+        [[ = clap::long_arg, = clap::delimiter(":") ]] std::vector<int> custom;
         [[ = clap::long_arg, = clap::delimiter(clap::no_delim) ]] std::vector<int> disabled;
         [[ = clap::long_arg, = clap::delimiter("") ]] std::vector<int> empty;
         [[= clap::long_arg]] std::optional<std::string> scalar;
@@ -655,7 +666,7 @@ TEST_CASE("schema resolves vector delimiters from settings and annotations", "[s
             defaults.fields()[0].delimiter.view() == ",",
             custom.fields()[0].delimiter.view() == "|",
             disabled.fields()[0].delimiter.view().empty(),
-            disabled.fields()[1].delimiter.view() == "::",
+            disabled.fields()[1].delimiter.view() == ":",
             defaults.fields()[2].delimiter.view().empty(),
             defaults.fields()[3].delimiter.view().empty(),
             defaults.fields()[4].delimiter.view().empty(),
@@ -748,7 +759,7 @@ TEST_CASE("minimum metadata preserves positional vector layouts", "[schema][meta
         int tail;
     };
     struct Minimum {
-        [[ = clap::min_items(2), = clap::delimiter("::") ]] std::vector<int> values;
+        [[ = clap::min_items(2), = clap::delimiter(":") ]] std::vector<int> values;
         int tail;
     };
     struct Prefix {
@@ -767,7 +778,7 @@ TEST_CASE("minimum metadata preserves positional vector layouts", "[schema][meta
             minimum.fields()[0].min_items == 2,
             minimum.fields()[0].kind == clap::detail::field_kind::positional,
             minimum.fields()[0].shape == clap::detail::receiver_shape::collection,
-            minimum.fields()[0].delimiter.view() == "::",
+            minimum.fields()[0].delimiter.view() == ":",
             minimum.fields()[1].required && minimum.suffix_size() == 1,
             prefix.fields()[2].min_items == 1 && prefix.suffix_size() == 0,
         };
@@ -1385,7 +1396,7 @@ TEST_CASE("remainder accepts vectors of supported scalar types without splitting
     constexpr bool correct = [] consteval {
         constexpr clap::detail::schema command{^^RemainderField<std::vector<int>>,
                                                {
-                                                   .delimiter = "::"}};
+                                                   .delimiter = ":"}};
         const auto &field = command.fields()[0];
         return field.kind == clap::detail::field_kind::remainder &&
                field.shape == clap::detail::receiver_shape::collection &&

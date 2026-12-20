@@ -502,8 +502,8 @@ inline constexpr detail::negative_factory negative_names{};
 /**
  * Override delimiter splitting for an ordinary vector field.
  *
- * Use `[[=clap::delimiter(";")]]` to split each input token at the exact string.
- * The delimiter may contain multiple characters.
+ * Use `[[=clap::delimiter(";")]]` to split each input token at a semicolon.
+ * An enabled delimiter must be a one-byte string. Longer strings are rejected at compile time.
  * Use `[[=clap::no_delim]]`, `[[=clap::delimiter(clap::no_delim)]]`, or
  * `[[=clap::delimiter("")]]` to keep each token as one element.
  * Without this annotation, the field follows @ref clap::settings::delimiter.
@@ -511,7 +511,7 @@ inline constexpr detail::negative_factory negative_names{};
  *
  * @par Behavior
  * Applies to named and positional `std::vector<T>` fields.
- * Split left to right at non-overlapping matches, preserving empty elements and whitespace.
+ * Split at each occurrence from left to right, preserving empty elements and whitespace.
  * An empty input token supplies one empty element.
  * Each element is converted by @ref clap::scanner; the first failure stops parsing.
  * Quoting and escape sequences have no special meaning during splitting.

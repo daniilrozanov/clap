@@ -482,9 +482,11 @@ positional collection tokens split the same way. Pieces and repeated occurrences
 append in command-line order, preserving duplicates. The first supplied element
 replaces initializer defaults.
 
-`settings::delimiter` defaults to `","` and matches an exact string.
-`[[=clap::delimiter(";")]]` overrides it per field. `clap::no_delim` or an empty
-delimiter disables splitting; a field override can re-enable it.
+`settings::delimiter` defaults to `","`. `[[=clap::delimiter(";")]]` overrides
+it per field. Use `clap::no_delim` or `""` to disable splitting; a field override
+can re-enable it. When enabled, both global and field delimiters must be one-byte
+strings. Schema construction rejects longer strings at compile time, even if
+the delimiter is unused or overridden.
 `[[=clap::no_delim]]` is shorthand for `[[=clap::delimiter(clap::no_delim)]]`.
 Delimiter annotations apply only to ordinary vectors and may occur once per field.
 
@@ -550,11 +552,11 @@ until a vector element is supplied.
 The final positional tokens fill suffix fields left to right, one token per
 field. Short input fills the first suffix fields and leaves later fields missing.
 
-A token containing the vector's enabled, nonempty effective delimiter belongs
+A token containing the vector's enabled delimiter belongs
 entirely to the vector, along with preceding tokens in the vector/suffix region.
 Only tokens after the last delimiter-bearing token can fill suffix fields.
-Field overrides and exact multi-character delimiters apply.
-With splitting disabled, inactive delimiter text has no special routing role.
+Field overrides apply to routing as well as splitting. Disabling splitting
+removes this routing restriction.
 This rule applies only within the vector/suffix region, not to required prefixes
 or named option values; existing empty-piece, whitespace, and quoting rules remain.
 

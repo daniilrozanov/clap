@@ -65,10 +65,11 @@ struct settings {
     repeat_policy on_repeat = repeat_policy::last_wins;
 
     /**
-     * Split ordinary vector input tokens at this exact string.
+     * Split ordinary vector input tokens at a single byte.
      *
-     * Defaults to `","`; multi-character delimiters are supported.
+     * Defaults to `","`. Supply a one-byte string to change the delimiter.
      * Set `clap::no_delim` or `""` to disable splitting.
+     * Longer strings are rejected at compile time even if no field uses this setting.
      * Applies to named and positional vectors throughout the command tree.
      * @ref clap::delimiter overrides this setting for one field and defines
      * splitting, empty-element, and accumulation behavior.

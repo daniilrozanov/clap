@@ -260,9 +260,10 @@ These are outside the initial feature set, not authorization to implement them.
 
 ## Agreed delimiter contract
 
-- `settings::delimiter` defaults to `","` and matches an exact string separator,
-  including multi-character strings. `.delimiter = clap::no_delim` or
+- `settings::delimiter` defaults to `","`. `.delimiter = clap::no_delim` or
   `.delimiter = ""` disables splitting.
+- Enabled global and field delimiters must be one-byte strings. Reject longer
+  strings at compile time during schema construction, even when unused or overridden.
 - `[[=clap::delimiter(";")]]` overrides the global setting, including re-enabling
   splitting when globally disabled. `[[=clap::no_delim]]` is shorthand for
   `[[=clap::delimiter(clap::no_delim)]]`; both it and `[[=clap::delimiter("")]]`
@@ -296,11 +297,11 @@ These are outside the initial feature set, not authorization to implement them.
   in declaration order, one per field.
   Short input fills the first suffix fields and leaves later fields missing,
   not right-aligned.
-- A token containing the vector's enabled, nonempty effective delimiter belongs
+- A token containing the vector's enabled delimiter belongs
   wholly to the vector, along with preceding tokens in the vector/suffix region.
   Only tokens after the last such token can supply the suffix. Thus `a,b` supplies sources `a,b`
-  and leaves destination missing in `sources... destination`. Field overrides,
-  exact multi-character delimiters, and existing splitting semantics apply.
+  and leaves destination missing in `sources... destination`. Field overrides
+  and existing splitting semantics apply.
   Disabled splitting gives delimiter text no special routing role. Required
   prefixes and named option values retain their own receivers.
 - An option error or help request may take precedence over an invalid

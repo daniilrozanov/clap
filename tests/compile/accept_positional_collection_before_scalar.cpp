@@ -22,7 +22,7 @@ struct mixed_suffix {
     std::string_view root;
     [[= clap::long_arg]] std::optional<int> limit;
     unsigned revision;
-    [[= clap::delimiter("::")]] std::vector<std::string> sources = {"default"};
+    [[= clap::delimiter(":")]] std::vector<std::string> sources = {"default"};
     mode action;
     [[= clap::long_arg]] std::vector<int> tags;
     std::string destination;

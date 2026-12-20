@@ -354,6 +354,7 @@ class schema_builder {
                 result.negative_names = value.enabled;
                 break;
             case annotation_kind::delimiter:
+                validate_delimiter(value.text, member);
                 result.delimiter = value.text;
                 break;
             case annotation_kind::min_items:
@@ -373,6 +374,11 @@ class schema_builder {
     static consteval void validate_repetition(repeat_policy repetition, std::meta::info where) {
         if (repetition != repeat_policy::last_wins && repetition != repeat_policy::error)
             reject("clap: invalid repetition policy", where);
+    }
+
+    static consteval void validate_delimiter(static_text delimiter, std::meta::info where) {
+        if (delimiter.size > 1)
+            reject("clap: delimiter must be empty or one byte", where);
     }
 
     // Group reflected member facts used during field construction and validation.
@@ -657,6 +663,7 @@ class schema_builder {
         type = std::meta::dealias(type);
         validate_command_type(type);
         validate_repetition(options.on_repeat, type);
+        validate_delimiter(options.delimiter.value, type);
         const auto annotations = read_annotations(type);
         const auto metadata = describe_names(type, annotation_kind::command_name, annotations);
         validate_named(type, annotation_kind::command_name, annotations, metadata);
