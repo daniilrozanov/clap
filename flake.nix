@@ -28,7 +28,10 @@
           nativeBuildInputs = with pkgs; [
             cmake
             ninja
-          ] ++ pkgs.lib.optional withDocs pkgs.doxygen;
+          ] ++ pkgs.lib.optionals withDocs [
+            doxygen
+            doxygen-awesome-css
+          ];
 
           # Catch2 is a test-only dependency: it is absent from packages.default.
           buildInputs = pkgs.lib.optional withTests pkgs.catch2_3;

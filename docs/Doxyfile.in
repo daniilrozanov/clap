@@ -4,13 +4,26 @@ OUTPUT_DIRECTORY       = "@CMAKE_CURRENT_BINARY_DIR@"
 GENERATE_LATEX         = NO
 QUIET                  = YES
 
-INPUT                  = docs/mainpage.md book/chapters include/clap include/clap/detail/parse.h
+INPUT                  = docs/mainpage.md book/chapters examples/README.md BUILD.md \
+                         include/clap include/clap/detail/parse.h
 EXAMPLE_PATH           = book/code
+IMPLICIT_DIR_DOCS      = NO
 EXCLUDE_SYMBOLS        = clap::detail
 EXTRACT_ALL            = YES
 JAVADOC_AUTOBRIEF      = YES
 SHOW_FILES             = NO
 SHOW_HEADERFILE        = NO
 
-# Doxygen 1.17's dynamic menus link to missing letter anchors on short member lists.
-HTML_DYNAMIC_MENUS     = NO
+LAYOUT_FILE            = docs/DoxygenLayout.xml
+# The layout overrides only navigation. Doxygen 1.17 warns for every inherited page element.
+WARN_LAYOUT_FILE       = NO
+GENERATE_TREEVIEW      = YES
+TREEVIEW_WIDTH         = 335
+DISABLE_INDEX          = NO
+FULL_SIDEBAR           = NO
+PAGE_OUTLINE_PANEL     = NO
+HTML_COLORSTYLE        = LIGHT
+MERMAID_RENDER_MODE    = CLI
+HTML_EXTRA_STYLESHEET  = "@DOXYGEN_AWESOME_DIR@/doxygen-awesome.css" \
+                         "@DOXYGEN_AWESOME_DIR@/doxygen-awesome-sidebar-only.css" \
+                         docs/navigation.css

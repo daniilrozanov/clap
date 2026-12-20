@@ -36,10 +36,10 @@ nix build .#default
 
 ## Building the documentation
 
-Build the guide and API reference with `nix build .#docs`, then open
+Build the guide, examples, and API reference with `nix build .#docs`, then open
 `result/share/doc/clap/html/index.html`.
 
-For local edits, use the documentation shell, which supplies Doxygen:
+For local edits, use the documentation shell, which supplies Doxygen and Doxygen Awesome:
 
 ```sh
 nix develop .#docs

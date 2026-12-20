@@ -4,6 +4,9 @@ A C++26 reflection-based command-line argument library with a header-based publi
 API and no runtime dependencies. Development and builds use Nix; see
 [BUILD.md](BUILD.md).
 
+The [documentation build](BUILD.md#building-the-documentation) uses Doxygen
+with the [Doxygen Awesome](https://github.com/jothepro/doxygen-awesome-css) sidebar-only theme.
+
 `<clap/clap.h>` is the umbrella header. Separate headers provide annotations
 (`<clap/annotations.h>`), settings (`<clap/settings.h>`), parsing
 (`<clap/parse.h>`), help formatting (`<clap/help.h>`), scanner customization
