@@ -999,3 +999,7 @@ incompatible constants, and annotations on inapplicable fields are compile-time
 schema errors, not `parse_error` outcomes. CLI repetition policies do not choose
 between conflicting declarations. See the complete restrictions and remaining
 work in [todo.md](todo.md).
+
+## License
+
+clap is licensed under the [MIT License](LICENSE).
