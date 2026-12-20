@@ -43,7 +43,9 @@ enum class annotation_kind {
     count,
     subcommand,
     remainder,
+    flatten,
     description,
+    help_heading,
     value_name,
     on_repeat,
     negative_names,
@@ -135,10 +137,10 @@ struct name_factory {
     }
 };
 
-// Create text-bearing annotations for descriptions and value placeholders.
+// Create text-bearing annotations with static storage.
 template <annotation_kind Kind>
 struct text_factory {
-    // Store description or placeholder text in stable compile-time storage.
+    // Store text in stable compile-time storage.
     consteval annotation operator()(std::string_view value) const { return {.kind = Kind, .text = static_text{value}}; }
     // Preserve the complete literal, including embedded nulls, in textual annotations.
     template <std::size_t N>
@@ -361,6 +363,37 @@ inline constexpr detail::annotation subcommand{.kind = detail::annotation_kind::
 inline constexpr detail::annotation remainder{.kind = detail::annotation_kind::remainder};
 
 /**
+ * Expand an aggregate field into the containing command while retaining nested storage.
+ *
+ * Use `[[=clap::flatten]]` once on a public, named, nonstatic instance field.
+ * Its type must satisfy the aggregate structure requirements of @ref clap::parse:
+ * value initialization and construction from an rvalue, without bases, unions,
+ * user-declared constructors, or unsupported instance members. References,
+ * cv-qualified fields, arrays, optional, vector, and variant wrappers are invalid.
+ * Empty aggregates are allowed.
+ *
+ * Expansion is recursive only at explicitly annotated aggregate boundaries,
+ * depth-first at each field's declaration position. Leaves retain their ordinary
+ * annotations, inferred names, value labels, and requiredness. Named arguments,
+ * positionals, and subcommand selectors share the enclosing command's settings,
+ * name namespaces, and complete positional layout; wrapper names add no prefix.
+ * An explicit flatten takes precedence over a scalar scanner for the aggregate.
+ * Without flatten, a user-defined value still requires its scalar scanner.
+ *
+ * Ordinary C++ initialization constructs the nested storage. A wrapper initializer
+ * can supply absent values but does not make required leaves optional, supply input,
+ * or select an initialized command alternative. Counter and remainder resets apply
+ * to expanded leaves, including active child storage. Parsing assigns leaves directly.
+ * Help lists expanded leaves without wrapper entries and never evaluates initializers.
+ * Command metadata on the aggregate type does not describe or rename its enclosing command.
+ *
+ * @ref clap::help_heading may supply a scoped default heading for expanded leaves.
+ * @warning Only help_heading may accompany flatten as another clap field annotation.
+ * Foreign annotations remain ignored. All leaf and enclosing command restrictions apply.
+ */
+inline constexpr detail::annotation flatten{.kind = detail::annotation_kind::flatten};
+
+/**
  * Supply static help text for a field, command type, or enumerator.
  *
  * Use `[[=clap::description("Output file.")]]` with exactly one text argument.
@@ -371,6 +404,33 @@ inline constexpr detail::annotation remainder{.kind = detail::annotation_kind::r
  * @warning The text argument is required.
  */
 inline constexpr detail::text_factory<detail::annotation_kind::description> description{};
+
+/**
+ * Categorize an argument or a command's entry in its parent's help.
+ *
+ * Use `[[=clap::help_heading("Connection:")]]` at most once, with exactly one
+ * literal or string_view argument. Text is verbatim, including punctuation,
+ * newlines and embedded nulls. An explicit empty heading renders an empty line;
+ * absence selects the standard category.
+ *
+ * Applies to named options, counters, positionals, remainders, selectors,
+ * flattened fields, and command types, without changing parsing or field roles.
+ * On flatten, descendants inherit the heading recursively: nested wrappers and
+ * individual leaves override it, including with empty text. Siblings retain
+ * their enclosing default. Type metadata on a flattened aggregate is not inherited.
+ * Inheritance stops at command boundaries. A selector's heading categorizes its
+ * Arguments entry; child type headings categorize entries in Commands.
+ * A command's heading affects only its parent entry, never its own help page.
+ *
+ * Arguments, Options and Commands group independently: the standard category
+ * comes first, then explicit categories in first-appearance order, preserving
+ * declaration order within each category. Equal heading bytes coalesce within
+ * each kind; an explicit standard title remains a distinct category.
+ *
+ * @warning Invalid on enumerators, enum types, methods, static fields and other
+ * non-argument declarations. The text argument is required.
+ */
+inline constexpr detail::text_factory<detail::annotation_kind::help_heading> help_heading{};
 
 /**
  * Override a field's placeholder in generated help.

@@ -89,29 +89,29 @@ TEST_CASE("argument reflects member types and receiver shapes", "[argument][meta
     constexpr auto checks = [] consteval {
         using clap::detail::field_kind;
         using clap::detail::receiver_shape;
-        const clap::detail::schema command{^^Fields};
-        const clap::detail::schema boolean_command{^^Flags};
+        constexpr clap::detail::schema command{^^Fields};
+        constexpr clap::detail::schema boolean_command{^^Flags};
         const auto &scalar = command.fields()[0];
         const auto &optional = command.fields()[1];
         const auto &collection = command.fields()[2];
         const auto &flags = boolean_command.fields()[0];
         return std::array{
-            clap::detail::field_member<Fields, 0>() == (^^Fields::scalar) &&
-                std::same_as<clap::detail::field_value<Fields, 0>, int> && scalar.shape == receiver_shape::scalar &&
-                scalar.kind == field_kind::positional && scalar.required && !scalar.multiple() &&
-                command.bindings(scalar).empty(),
-            clap::detail::field_member<Fields, 1>() == (^^Fields::optional) &&
-                std::same_as<clap::detail::field_value<Fields, 1>, int> && optional.shape == receiver_shape::optional &&
-                optional.kind == field_kind::positional && !optional.required && !optional.multiple() &&
-                command.bindings(optional).empty(),
-            clap::detail::field_member<Fields, 2>() == (^^Fields::collection) &&
-                std::same_as<clap::detail::field_value<Fields, 2>, int> &&
+            clap::detail::field_member<Fields, command.fields()[0]>() == (^^Fields::scalar) &&
+                std::same_as<clap::detail::field_value<Fields, command.fields()[0]>, int> &&
+                scalar.shape == receiver_shape::scalar && scalar.kind == field_kind::positional && scalar.required &&
+                !scalar.multiple() && command.bindings(scalar).empty(),
+            clap::detail::field_member<Fields, command.fields()[1]>() == (^^Fields::optional) &&
+                std::same_as<clap::detail::field_value<Fields, command.fields()[1]>, int> &&
+                optional.shape == receiver_shape::optional && optional.kind == field_kind::positional &&
+                !optional.required && !optional.multiple() && command.bindings(optional).empty(),
+            clap::detail::field_member<Fields, command.fields()[2]>() == (^^Fields::collection) &&
+                std::same_as<clap::detail::field_value<Fields, command.fields()[2]>, int> &&
                 collection.shape == receiver_shape::collection && collection.kind == field_kind::positional &&
                 !collection.required && collection.multiple() && command.bindings(collection).empty(),
-            clap::detail::field_member<Flags, 0>() == (^^Flags::flags) &&
-                std::same_as<clap::detail::field_value<Flags, 0>, bool> && flags.shape == receiver_shape::collection &&
-                flags.kind == field_kind::positional && !flags.required && flags.multiple() &&
-                boolean_command.bindings(flags).empty(),
+            clap::detail::field_member<Flags, boolean_command.fields()[0]>() == (^^Flags::flags) &&
+                std::same_as<clap::detail::field_value<Flags, boolean_command.fields()[0]>, bool> &&
+                flags.shape == receiver_shape::collection && flags.kind == field_kind::positional && !flags.required &&
+                flags.multiple() && boolean_command.bindings(flags).empty(),
         };
     }();
     CHECK(checks[0]);
@@ -139,7 +139,7 @@ TEST_CASE("argument preserves counter and enum alias actions", "[argument][bindi
         using clap::detail::field_kind;
         using clap::detail::receiver_shape;
         using Action = clap::detail::binding_action;
-        const clap::detail::schema command{^^Fields};
+        constexpr clap::detail::schema command{^^Fields};
         const auto &counter = command.fields()[0];
         const auto &format = command.fields()[1];
         const auto &preset = command.fields()[2];
@@ -147,8 +147,8 @@ TEST_CASE("argument preserves counter and enum alias actions", "[argument][bindi
         const auto format_names = command.bindings(format);
         const auto preset_names = command.bindings(preset);
         return std::array{
-            clap::detail::field_member<Fields, 0>() == (^^Fields::verbosity) &&
-                std::same_as<clap::detail::field_value<Fields, 0>, unsigned> &&
+            clap::detail::field_member<Fields, command.fields()[0]>() == (^^Fields::verbosity) &&
+                std::same_as<clap::detail::field_value<Fields, command.fields()[0]>, unsigned> &&
                 counter.shape == receiver_shape::scalar && counter.kind == field_kind::counter && counter.named() &&
                 !counter.required && !counter.multiple() && counter_names.size() == 3 &&
                 counter.description.view().empty() && counter.value_name.view() == "VERBOSITY",
@@ -158,8 +158,8 @@ TEST_CASE("argument preserves counter and enum alias actions", "[argument][bindi
                 std::meta::extract<int>(clap::detail::binding_constant(^^Fields::verbosity, counter_names[1])) == 3 &&
                 !counter_names[2].is_short && counter_names[2].name.view() == "verbosity" &&
                 counter_names[2].action == Action::increment,
-            clap::detail::field_member<Fields, 1>() == (^^Fields::format) &&
-                std::same_as<clap::detail::field_value<Fields, 1>, Format> &&
+            clap::detail::field_member<Fields, command.fields()[1]>() == (^^Fields::format) &&
+                std::same_as<clap::detail::field_value<Fields, command.fields()[1]>, Format> &&
                 format.shape == receiver_shape::optional && format.kind == field_kind::named && !format.required &&
                 !format.multiple() && format_names.size() == 3 && format.description.view() == "Output format" &&
                 format.value_name.view() == "FORMAT",
@@ -172,9 +172,10 @@ TEST_CASE("argument preserves counter and enum alias actions", "[argument][bindi
                 format_names[2].action == Action::constant &&
                 std::meta::extract<Format>(clap::detail::binding_constant(^^Fields::format, format_names[2])) ==
                     Format::Json,
-            std::same_as<clap::detail::field_value<Fields, 2>, Format> && preset.kind == field_kind::named &&
-                preset.required && preset_names.size() == 1 && !preset_names[0].is_short &&
-                preset_names[0].name.view() == "text" && preset_names[0].action == Action::constant &&
+            std::same_as<clap::detail::field_value<Fields, command.fields()[2]>, Format> &&
+                preset.kind == field_kind::named && preset.required && preset_names.size() == 1 &&
+                !preset_names[0].is_short && preset_names[0].name.view() == "text" &&
+                preset_names[0].action == Action::constant &&
                 std::meta::extract<Format>(clap::detail::binding_constant(^^Fields::preset, preset_names[0])) ==
                     Format::Text,
         };
@@ -196,7 +197,7 @@ TEST_CASE("argument generates inverse bindings after explicit Boolean aliases", 
     // clang-format on
     constexpr clap::settings options{.negative_names = true};
     constexpr auto checks = [] consteval {
-        const clap::detail::schema command{^^Fields, options};
+        constexpr clap::detail::schema command{^^Fields, options};
         const auto &field = command.fields()[0];
         const auto names = command.bindings(field);
         if (names.size() != 7)
@@ -207,8 +208,8 @@ TEST_CASE("argument generates inverse bindings after explicit Boolean aliases", 
                    std::meta::extract<bool>(clap::detail::binding_constant(^^Fields::color, name)) == value;
         };
         return std::array{
-            clap::detail::field_member<Fields, 0>() == (^^Fields::color) &&
-                std::same_as<clap::detail::field_value<Fields, 0>, bool> &&
+            clap::detail::field_member<Fields, command.fields()[0]>() == (^^Fields::color) &&
+                std::same_as<clap::detail::field_value<Fields, command.fields()[0]>, bool> &&
                 field.shape == clap::detail::receiver_shape::optional &&
                 field.kind == clap::detail::field_kind::named && !field.required && !field.multiple(),
             matches(names[0], false, "color", true) && matches(names[1], true, "C", false) &&
@@ -248,9 +249,9 @@ TEST_CASE("argument classifies selectors, raw tails and policies", "[argument][m
     constexpr auto checks = [] consteval {
         using clap::detail::field_kind;
         using clap::detail::receiver_shape;
-        const clap::detail::schema optional_command{^^OptionalSelector, options};
-        const clap::detail::schema required_command{^^RequiredSelector, options};
-        const clap::detail::schema raw_command{^^RawTail, options};
+        constexpr clap::detail::schema optional_command{^^OptionalSelector, options};
+        constexpr clap::detail::schema required_command{^^RequiredSelector, options};
+        constexpr clap::detail::schema raw_command{^^RawTail, options};
         const clap::detail::schema command{^^Fields, options};
         const auto &optional = optional_command.fields()[0];
         const auto &required = required_command.fields()[0];
@@ -259,18 +260,20 @@ TEST_CASE("argument classifies selectors, raw tails and policies", "[argument][m
         const auto &color = command.fields()[1];
         const auto color_names = command.bindings(color);
         return std::array{
-            clap::detail::field_member<OptionalSelector, 0>() == (^^OptionalSelector::optional) &&
-                std::same_as<clap::detail::field_value<OptionalSelector, 0>, void> &&
+            clap::detail::field_member<OptionalSelector, optional_command.fields()[0]>() ==
+                    (^^OptionalSelector::optional) &&
+                std::same_as<clap::detail::field_value<OptionalSelector, optional_command.fields()[0]>, void> &&
                 optional.shape == receiver_shape::variant && optional.kind == field_kind::selector &&
                 !optional.required && !optional.multiple() && optional_command.bindings(optional).empty() &&
                 optional.value_name.view() == "COMMAND",
-            clap::detail::field_member<RequiredSelector, 0>() == (^^RequiredSelector::required) &&
-                std::same_as<clap::detail::field_value<RequiredSelector, 0>, void> &&
+            clap::detail::field_member<RequiredSelector, required_command.fields()[0]>() ==
+                    (^^RequiredSelector::required) &&
+                std::same_as<clap::detail::field_value<RequiredSelector, required_command.fields()[0]>, void> &&
                 required.shape == receiver_shape::variant && required.kind == field_kind::selector &&
                 required.required && !required.multiple() && required_command.bindings(required).empty() &&
                 required.value_name.view() == "REQUIRED",
-            clap::detail::field_member<RawTail, 0>() == (^^RawTail::tail) &&
-                std::same_as<clap::detail::field_value<RawTail, 0>, std::string> &&
+            clap::detail::field_member<RawTail, raw_command.fields()[0]>() == (^^RawTail::tail) &&
+                std::same_as<clap::detail::field_value<RawTail, raw_command.fields()[0]>, std::string> &&
                 tail.shape == receiver_shape::collection && tail.kind == field_kind::remainder && !tail.required &&
                 tail.multiple() && raw_command.bindings(tail).empty() && tail.description.view() == "Raw input" &&
                 tail.value_name.view() == "TAIL" && tail.on_repeat == clap::repeat_policy::last_wins,

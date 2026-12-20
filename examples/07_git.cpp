@@ -17,74 +17,103 @@
 // 07_git remote rm origin
 // 07_git -v                               # Git's ROOT -v means version!
 
-struct[[= clap::description("Show the working tree status")]] Status {
-    [[ = clap::short_arg('s'), = clap::long_arg("short"),
-       = clap::description("show status concisely") ]] bool shortFormat;
+struct[[ = clap::description("Show the working tree status"), = clap::help_heading("Inspect the working tree:") ]]
+    Status {
+    [[
+        = clap::short_arg('s'), = clap::long_arg("short"), = clap::description("show status concisely"),
+        = clap::help_heading("Output options:")
+    ]] bool shortFormat;
 
-    [[ = clap::short_arg('b'), = clap::long_arg, = clap::description("show branch information") ]] bool branch;
+    [[
+        = clap::short_arg('b'), = clap::long_arg, = clap::description("show branch information"),
+        = clap::help_heading("Output options:")
+    ]] bool branch;
 
-    [[ = clap::short_arg('v'), = clap::long_arg, = clap::count, = clap::description("be verbose") ]] unsigned verbose;
+    [[
+        = clap::short_arg('v'), = clap::long_arg, = clap::count, = clap::description("be verbose"),
+        = clap::help_heading("Output options:")
+    ]] unsigned verbose;
 
     [[= clap::value_name("<pathspec>")]] std::vector<std::string> pathspec;
 };
 
-struct[[= clap::description("Add file contents to the index")]] Add {
-    [[ = clap::short_arg('n'), = clap::long_arg, = clap::description("dry run") ]] bool dryRun;
+struct[[ = clap::description("Add file contents to the index"), = clap::help_heading("Record changes:") ]] Add {
+    [[
+        = clap::short_arg('n'), = clap::long_arg, = clap::description("dry run"),
+        = clap::help_heading("Selection options:")
+    ]] bool dryRun;
 
-    [[ = clap::short_arg('f'), = clap::long_arg,
-       = clap::description("allow adding otherwise ignored files") ]] bool force;
+    [[
+        = clap::short_arg('f'), = clap::long_arg, = clap::description("allow adding otherwise ignored files"),
+        = clap::help_heading("Selection options:")
+    ]] bool force;
 
     [[
         = clap::short_arg('A'), = clap::long_arg, = clap::long_arg("no-ignore-removal"),
         = clap::long_arg("no-all", false), = clap::long_arg("ignore-removal", false),
-        = clap::description("add changes from all tracked and untracked files")
+        = clap::description("add changes from all tracked and untracked files"),
+        = clap::help_heading("Selection options:")
     ]] std::optional<bool>
         all;
 
-    [[ = clap::short_arg('v'), = clap::long_arg, = clap::description("be verbose") ]] bool verbose;
+    [[
+        = clap::short_arg('v'), = clap::long_arg, = clap::description("be verbose"),
+        = clap::help_heading("Output options:")
+    ]] bool verbose;
 
     [[= clap::value_name("<pathspec>")]] std::vector<std::string> pathspec;
 };
 
-struct[[= clap::description("Record changes to the repository")]] Commit {
-    [[ = clap::short_arg('a'), = clap::long_arg, = clap::description("commit all changed files") ]] bool all;
+struct[[ = clap::description("Record changes to the repository"), = clap::help_heading("Record changes:") ]] Commit {
+    [[
+        = clap::short_arg('a'), = clap::long_arg, = clap::description("commit all changed files"),
+        = clap::help_heading("Commit options:")
+    ]] bool all;
 
-    // Real Git concatenates these as paragraphs; retain their values in order.
     [[
         = clap::short_arg('m'), = clap::long_arg, = clap::value_name("<message>"),
-        = clap::description("commit message")
+        = clap::description("commit message"), = clap::help_heading("Message options:")
     ]] std::vector<std::string>
         message;
 
-    [[ = clap::long_arg, = clap::description("amend previous commit") ]] bool amend;
+    [[ = clap::long_arg, = clap::description("amend previous commit"),
+       = clap::help_heading("Commit options:") ]] bool amend;
 
-    [[ = clap::long_arg, = clap::negative_names(true),
-       = clap::description("force edit of commit") ]] std::optional<bool>
+    [[
+        = clap::long_arg, = clap::negative_names(true), = clap::description("force edit of commit"),
+        = clap::help_heading("Message options:")
+    ]] std::optional<bool>
         edit;
 
-    [[ = clap::short_arg('q'), = clap::long_arg,
-       = clap::description("suppress summary after successful commit") ]] bool quiet;
+    [[
+        = clap::short_arg('q'), = clap::long_arg, = clap::description("suppress summary after successful commit"),
+        = clap::help_heading("Output options:")
+    ]] bool quiet;
 
     [[
         = clap::short_arg('v'), = clap::long_arg, = clap::count,
-        = clap::description("show diff in commit message template")
+        = clap::description("show diff in commit message template"), = clap::help_heading("Output options:")
     ]] unsigned verbose;
 };
 
 namespace remote {
 
-struct[[= clap::description("Add a remote")]] Add {
-    [[ = clap::short_arg('f'), = clap::long_arg, = clap::description("fetch the remote branches") ]] bool fetch;
+struct[[ = clap::description("Add a remote"), = clap::help_heading("Remote configuration:") ]] Add {
+    [[
+        = clap::short_arg('f'), = clap::long_arg, = clap::description("fetch the remote branches"),
+        = clap::help_heading("Fetch options:")
+    ]] bool fetch;
 
     [[
         = clap::short_arg('t'), = clap::long_arg("track"), = clap::value_name("<branch>"),
-        = clap::description("branch to track")
+        = clap::description("branch to track"), = clap::help_heading("Fetch options:")
     ]] std::vector<std::string>
         branches;
 
     [[
         = clap::long_arg, = clap::negative_names(true),
-        = clap::description("import all tags and associated objects when fetching")
+        = clap::description("import all tags and associated objects when fetching"),
+        = clap::help_heading("Fetch options:")
     ]] std::optional<bool>
         tags;
 
@@ -92,23 +121,25 @@ struct[[= clap::description("Add a remote")]] Add {
     [[= clap::value_name("<url>")]] std::string url;
 };
 
-struct[[ = clap::command_name, = clap::command_name("rm"), = clap::description("Remove a remote") ]] Remove {
+struct[[
+    = clap::command_name, = clap::command_name("rm"), = clap::description("Remove a remote"),
+    = clap::help_heading("Remote configuration:")
+]] Remove {
     [[= clap::value_name("<name>")]] std::string name;
 };
 
 } // namespace remote
 
-struct[[= clap::description("Manage set of tracked repositories")]] Remote {
+struct[[ = clap::description("Manage set of tracked repositories"), = clap::help_heading("Collaborate:") ]] Remote {
     [[
-        = clap::short_arg('v'), = clap::long_arg, = clap::description("be verbose; show remote url after name")
+        = clap::short_arg('v'), = clap::long_arg, = clap::description("be verbose; show remote url after name"),
+        = clap::help_heading("Output options:")
     ]] bool verbose; // Belongs before the nested selector.
 
     [[= clap::subcommand]] std::variant<std::monostate, remote::Add, remote::Remove> command;
 };
 
-struct[[ = clap::command_name("git"), = clap::description("Parsing-only subset of Git: status, add, commit, remote.") ]]
-    Git {
-    // Retain repeated -C values; real Git resolves them successively.
+struct repository_options {
     [[
         = clap::short_arg('C'), = clap::value_name("<path>"),
         = clap::description("run as if git was started in this directory")
@@ -120,10 +151,16 @@ struct[[ = clap::command_name("git"), = clap::description("Parsing-only subset o
         = clap::description("pass a configuration parameter to the command")
     ]] std::optional<std::string>
         config;
+};
+
+struct[[ = clap::command_name("git"), = clap::description("Parsing-only subset of Git: status, add, commit, remote.") ]]
+    Git {
+    [[ = clap::flatten, = clap::help_heading("Repository options:") ]] repository_options repository;
 
     [[
         = clap::short_arg('p'), = clap::long_arg("paginate"), = clap::short_arg('P', false),
-        = clap::long_arg("no-pager", false), = clap::description("pipe output into a pager")
+        = clap::long_arg("no-pager", false), = clap::description("pipe output into a pager"),
+        = clap::help_heading("Output options:")
     ]] std::optional<bool>
         paginate;
 
@@ -139,7 +176,7 @@ constexpr clap::default_help help{
     .options =
         {
             .usage = clap::usage::detailed,
-            .options = {.title = std::nullopt},
+            .options = {.title = "General options:"},
             .show_arguments = false,
             .show_properties = false,
         },

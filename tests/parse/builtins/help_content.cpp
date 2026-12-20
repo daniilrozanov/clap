@@ -24,6 +24,49 @@ struct[[= clap::command_name("tool")]] Collection {
 };
 } // namespace
 
+TEST_CASE("categorized help agrees across parser constexpr runtime and alias paths", "[parse][help][headings]") {
+    struct[[ = clap::command_name("run"), = clap::command_name("r"), = clap::help_heading("Actions:") ]] child {
+        int input;
+    };
+    struct bundle {
+        [[= clap::long_arg]] int limit;
+        [[= clap::subcommand]] std::variant<child> command;
+    };
+    struct[[ = clap::command_name("tool"), = clap::help_heading("Parent only") ]] grouped {
+        [[ = clap::flatten, = clap::help_heading("Bundle:") ]] bundle args;
+    };
+    struct[[= clap::command_name("tool")]] plain {
+        [[= clap::flatten]] bundle args;
+    };
+    constexpr auto &schema = clap::detail::command_schema<grouped, clap::settings{}>;
+    constexpr auto generated = clap::detail::static_text{clap::default_help{}(schema, "tool")};
+    const auto root = parse_test::help<grouped>({"app", "--help"});
+    REQUIRE(root);
+    CHECK(*root == generated.view());
+    CHECK(*root == clap::default_help{}(schema, "tool"));
+    CHECK_FALSE(root->contains("Parent only"));
+    const auto nested = parse_test::help<grouped>({"app", "r", "--help"});
+    const auto target = parse_test::help<grouped>({"app", "help", "r"});
+    REQUIRE(nested);
+    REQUIRE(target);
+    CHECK(*nested == *target);
+    CHECK(*nested == clap::default_help{}(*schema.commands()[0].child, "tool run"));
+    CHECK(nested->contains("Arguments:\n  INPUT (required)"));
+    CHECK_FALSE(nested->contains("Bundle:"));
+    CHECK_FALSE(nested->contains("Actions:"));
+    constexpr auto &ungrouped = clap::detail::command_schema<plain, clap::settings{}>;
+    CHECK(clap::default_help{}.usage(schema, "tool") == clap::default_help{}.usage(ungrouped, "tool"));
+    static_assert(noexcept(clap::parse<grouped>(0, nullptr)) == noexcept(clap::parse<plain>(0, nullptr)));
+    const auto check = [](const auto &result) {
+        CHECK(result.args.limit == 7);
+        CHECK(std::get<child>(result.args.command).input == 9);
+    };
+    parse_test::inspect<grouped>({"app", "--limit", "7", "r", "9"}, check);
+    parse_test::inspect<plain>({"app", "--limit", "7", "r", "9"}, check);
+    parse_test::error<grouped>({"app", "r", "9"}, clap::parse_errc::missing_required_argument, std::nullopt, "limit");
+    parse_test::error<plain>({"app", "r", "9"}, clap::parse_errc::missing_required_argument, std::nullopt, "limit");
+}
+
 TEST_CASE("root help describes names actions labels and descriptions", "[parse][help]") {
     auto text = parse_test::help<Documented>({"ignored-executable", "--help"});
     REQUIRE(text);
@@ -63,6 +106,34 @@ TEST_CASE("help distinguishes requiredness and collection repeatability", "[pars
     REQUIRE(collection);
     CHECK(*required != *defaulted);
     CHECK(*defaulted != *collection);
+}
+
+TEST_CASE("flattened help matches direct declarations without wrapper entries", "[parse][help][flatten]") {
+    struct leaves {
+        [[ = clap::long_arg, = clap::description("Leaf option") ]] int limit = 3;
+        std::string_view source;
+    };
+    struct nested {
+        [[= clap::flatten]] leaves inner;
+    };
+    struct[[= clap::command_name("tool")]] flattened {
+        [[= clap::long_arg]] bool before;
+        [[= clap::flatten]] nested bundle;
+        [[= clap::long_arg]] bool after;
+    };
+    struct[[= clap::command_name("tool")]] direct {
+        [[= clap::long_arg]] bool before;
+        [[ = clap::long_arg, = clap::description("Leaf option") ]] int limit = 3;
+        std::string_view source;
+        [[= clap::long_arg]] bool after;
+    };
+    const auto expanded = parse_test::help<flattened>({"app", "--help"});
+    const auto ordinary = parse_test::help<direct>({"app", "--help"});
+    REQUIRE(expanded);
+    REQUIRE(ordinary);
+    CHECK(*expanded == *ordinary);
+    CHECK_FALSE(expanded->contains("bundle"));
+    CHECK_FALSE(expanded->contains("inner"));
 }
 
 TEST_CASE("help describes positive positional minima and keeps zero optional", "[parse][help][min_items]") {

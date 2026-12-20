@@ -122,6 +122,14 @@ clap_add_test(parse_noexcept_commands parse/noexcept/commands.cpp)
 
 clap_add_test(compile_header compile/accept_header.cpp COMPILE_ONLY)
 clap_add_test(compile_annotations compile/accept_annotations.cpp COMPILE_ONLY)
+clap_add_test(compile_help_heading_factory compile/fail_help_heading_factory.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: annotation factory must be called")
+clap_add_test(compile_help_heading_noexcept compile/fail_help_heading_noexcept.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: annotation is not applicable to this declaration")
+clap_add_test(compile_flatten_noexcept_child compile/fail_flatten_noexcept_child.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: unsupported value receiver")
+clap_add_test(compile_flatten_collision compile/fail_flatten_collision.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
 clap_add_test(compile_settings compile/accept_settings.cpp COMPILE_ONLY)
 clap_add_test(compile_argument compile/accept_argument.cpp COMPILE_ONLY)
 clap_add_test(compile_nothrow compile/accept_nothrow.cpp COMPILE_ONLY)

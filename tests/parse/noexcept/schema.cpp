@@ -522,3 +522,53 @@ TEST_CASE("potentially throwing aggregate destruction prevents nothrow parsing",
     specification<args, false>();
     success<args>({"app"}, [](const auto &actual) { CHECK(actual.value == 7); });
 }
+
+TEST_CASE("flatten exception analysis follows nested leaf operations and actual initialization",
+          "[parse][noexcept][flatten]") {
+    struct leaves {
+        [[ = clap::long_arg, = clap::long_arg("preset", 4) ]] int number = 1;
+        [[= clap::long_arg]] nothrow_value custom = {2};
+    };
+    struct bundle {
+        [[= clap::flatten]] leaves nested;
+    };
+    struct safe_args {
+        [[= clap::flatten]] bundle nested;
+    };
+    specification<safe_args, true>();
+    success<safe_args>({"app", "--preset", "--custom=3"}, [](const auto &actual) {
+        CHECK(actual.nested.nested.number == 4);
+        CHECK(actual.nested.nested.custom.data == 3);
+    });
+    struct conversion {
+        [[= clap::long_arg]] throwing_value custom;
+    };
+    struct throwing_args {
+        [[= clap::flatten]] conversion nested;
+    };
+    specification<throwing_args, false>();
+    inspect<throwing_args>({"app", "--custom=throw"},
+                           [](auto parse) { CHECK_THROWS_AS(parse(), custom_noexcept::scanner_exception); });
+    struct initialized {
+        [[= clap::flatten]] leaves nested = {initialize(true), {2}};
+    };
+    specification<initialized, false>();
+    throws<initialized>({"app", "--help"});
+    struct would_throw {
+        int number = initialize(true);
+    };
+    struct overridden {
+        [[= clap::flatten]] would_throw nested = {7};
+    };
+    specification<overridden, true>();
+    success<overridden>({"app"}, [](const auto &actual) { CHECK(actual.nested.number == 7); });
+    struct selectable {
+        [[= clap::subcommand]] std::variant<std::monostate, safe_args, throwing_args> command;
+    };
+    struct root {
+        [[= clap::flatten]] selectable nested;
+    };
+    specification<root, false>();
+    success<root>({"app"},
+                  [](const auto &actual) { CHECK(std::holds_alternative<std::monostate>(actual.nested.command)); });
+}

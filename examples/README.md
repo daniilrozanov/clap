@@ -73,12 +73,16 @@ Covers descriptions, value labels, and custom help and version names.
 
 Covers a Git command hierarchy with `status`, `add`, `commit`, and nested `remote` commands.
 Help uses annotated descriptions and value labels, explicit usage alternatives,
-and aligned command entries.
+and categorized options and commands. A flattened repository-options struct
+groups `-C` and `-c` under an inherited heading while retaining nested result
+storage. Individual options and command types declare their own categories.
 
 ```sh
 ./build/examples/07_git remote add --fetch --track main --no-tags origin https://example.com/repo.git
 ./build/examples/07_git --help
 ./build/examples/07_git status -h
+./build/examples/07_git commit --help
+./build/examples/07_git help remote add
 ```
 
 ### `08_docker` — Docker-style remainder capture
@@ -119,8 +123,9 @@ The Git, Docker, `mv`, and SSH examples are parsing-only subsets configured thro
 argument structs, settings, and help options, without custom renderers. They print
 values rather than operating on repositories, containers, files, or remote hosts.
 
-Each command tree shares one help configuration and one ungrouped Commands list
-per scope. Synopses wrap to the configured width, and forwarded commands use flat
+Each command tree shares one help configuration. Git categorizes its options
+and commands with `help_heading`; the other examples use standard command lists.
+Synopses wrap to the configured width, and forwarded commands use flat
 `[COMMAND...]` notation. SSH adds `--help` for this example. Built-in descriptions
 and generated enum choices use clap's defaults.
 

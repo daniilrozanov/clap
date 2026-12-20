@@ -42,6 +42,94 @@ struct clap::scanner<custom_schema::unassignable> {
 
 namespace {
 
+TEST_CASE("help headings resolve scoped flatten defaults and command boundaries", "[schema][help][flatten]") {
+    struct[[= clap::help_heading("Child category")]] child {
+        int input;
+    };
+    struct inner {
+        [[= clap::long_arg]] bool nested;
+        [[ = clap::long_arg, = clap::help_heading("") ]] bool empty;
+        [[ = clap::long_arg, = clap::help_heading("Leaf") ]] bool leaf;
+    };
+    struct[[= clap::help_heading("Type only")]] bundle {
+        [[= clap::long_arg]] bool before;
+        [[ = clap::flatten, = clap::help_heading("Nested") ]] inner nested;
+        [[= clap::long_arg]] bool after;
+        [[= clap::subcommand]] std::variant<child> command;
+    };
+    struct middle {
+        [[= clap::flatten]] bundle group;
+    };
+    struct[[= clap::help_heading("Root")]] args {
+        [[ = clap::flatten, = clap::help_heading("Outer") ]] middle group;
+        [[= clap::long_arg]] bool sibling;
+    };
+    constexpr clap::help_schema schema{^^args};
+    constexpr auto check = [](const clap::help_schema &value) {
+        return value.help_heading() == "Root" && value.fields()[0].help_heading() == "Outer" &&
+               value.fields()[1].help_heading() == "Nested" && value.fields()[2].help_heading() == "" &&
+               value.fields()[3].help_heading() == "Leaf" && value.fields()[4].help_heading() == "Outer" &&
+               value.fields()[5].help_heading() == "Outer" && !value.fields()[6].help_heading() &&
+               value.commands()[0].child->help_heading() == "Child category" &&
+               !value.commands()[0].child->fields()[0].help_heading();
+    };
+    static_assert(check(schema));
+    CHECK(check(schema));
+    struct unheaded {
+        [[= clap::flatten]] bundle group;
+    };
+    constexpr clap::help_schema other{^^unheaded};
+    CHECK_FALSE(other.fields()[0].help_heading());
+}
+
+struct heading_static {
+    [[= clap::help_heading("A")]] static int value;
+};
+
+TEST_CASE("help heading applicability and singleton validation", "[schema][help][annotations]") {
+    struct duplicate {
+        [[ = clap::help_heading("A"), = clap::help_heading("B") ]] int value;
+    };
+    struct bare {
+        [[= clap::help_heading]] int value;
+    };
+    struct method {
+        [[= clap::help_heading("A")]] void function();
+    };
+    enum class enumerator {
+        value[[= clap::help_heading("A")]]
+    };
+    enum class[[= clap::help_heading("A")]] enum_type {
+        value
+    };
+    struct enum_field {
+        enumerator value;
+    };
+    struct enum_type_field {
+        enum_type value;
+    };
+    struct nested {
+        struct[[= clap::help_heading("A")]] child {};
+        [[ = clap::subcommand, = clap::help_heading("Choice") ]] std::variant<child> command;
+    };
+    struct remainder {
+        int first;
+        [[ = clap::remainder, = clap::help_heading("Tail") ]] std::vector<int> tail;
+    };
+    struct counter {
+        [[ = clap::long_arg, = clap::count, = clap::help_heading("Count") ]] int count;
+    };
+    CHECK_FALSE(accepts(^^duplicate));
+    CHECK_FALSE(accepts(^^bare));
+    CHECK_FALSE(accepts(^^method));
+    CHECK_FALSE(accepts(^^heading_static));
+    CHECK_FALSE(accepts(^^enum_field));
+    CHECK_FALSE(accepts(^^enum_type_field));
+    CHECK(accepts(^^nested));
+    CHECK(accepts(^^remainder));
+    CHECK(accepts(^^counter));
+}
+
 template <typename T, clap::settings Settings = clap::settings{}>
 consteval bool schema_accepts() {
     return accepts(^^T, Settings);
@@ -83,6 +171,9 @@ struct short_field { [[=clap::short_arg(Name)]] bool value; };
 
 template <typename T>
 struct RemainderField { [[=clap::remainder]] T value; };
+
+template <typename T>
+struct flattened_field { [[=clap::flatten]] T value; };
 
 struct Labels {
     std::string outputFile;
@@ -187,13 +278,217 @@ TEST_CASE("canonical schema supports constant and runtime traversal", "[schema][
     CHECK(choices[2].description.view() == "YAML output.");
 }
 
+TEST_CASE("flatten expands metadata in declaration order within one command", "[schema][metadata][flatten]") {
+    struct leaf {
+        [[= clap::long_arg]] std::optional<Format> outputFormat;
+        [[= clap::long_arg]] std::vector<int> values;
+    };
+    struct child {
+        [[= clap::flatten]] leaf nested;
+    };
+    struct[[ = clap::command_name("reused"), = clap::description("Bundle description") ]] bundle {
+        [[= clap::flatten]] leaf nested;
+        [[= clap::subcommand]] std::variant<std::monostate, child> command;
+    };
+    struct root {
+        [[= clap::long_arg]] bool before;
+        [[= clap::flatten]] bundle nested;
+        [[= clap::long_arg]] bool after;
+    };
+    static constexpr clap::settings options{
+        .on_repeat = clap::repeat_policy::error, .delimiter = "::", .help_names = {clap::long_arg("usage")}};
+    static constexpr auto &command = clap::detail::command_schema<root, options>;
+    constexpr auto compiled = inspect_schema(command);
+    static_assert(compiled.commands == 2 && compiled.fields == 7 && compiled.resolved_settings);
+    CHECK(inspect_schema(command).fields == compiled.fields);
+    CHECK(inspect_schema(command).resolved_settings);
+    CHECK(command.names().front().view() == "root");
+    CHECK(command.description().view().empty());
+    CHECK(command.fields()[0].identifier.view() == "before");
+    CHECK(command.fields()[1].identifier.view() == "outputFormat");
+    CHECK(command.fields()[1].value_name.view() == "OUTPUT_FORMAT");
+    CHECK(command.bindings(command.fields()[1]).front().name.view() == "output-format");
+    CHECK(command.fields()[2].identifier.view() == "values");
+    CHECK(command.fields()[3].kind == clap::detail::field_kind::selector);
+    CHECK(command.fields()[4].identifier.view() == "after");
+    CHECK(command.commands().front().child->names().front().view() == "child");
+}
+
+TEST_CASE("flatten requires a plain aggregate and explicit boundaries", "[schema][flatten]") {
+    struct empty {};
+    struct inner {
+        int number;
+    };
+    struct implicit {
+        inner nested;
+    };
+    struct explicit_boundary {
+        [[= clap::flatten]] inner nested;
+    };
+    struct constructed {
+        constructed() {}
+    };
+    struct base {};
+    struct derived : base {};
+    union union_type {
+        int value;
+    };
+    struct bad_member {
+        const int number = 1;
+    };
+    struct bitfield {
+        unsigned number : 1;
+    };
+    struct bad_method {
+        [[= clap::long_arg]] void method() {}
+    };
+    struct bad_nested {
+        struct[[= clap::flatten]] nested {};
+    };
+    struct anonymous {
+        [[= clap::flatten]] struct[[= clap::description("Unnamed bundle")]] {
+            int number;
+        } nested;
+    };
+    CHECK(schema_accepts<flattened_field<empty>>());
+    CHECK(schema_accepts<flattened_field<explicit_boundary>>());
+    CHECK(schema_accepts<anonymous>());
+    CHECK_FALSE(schema_accepts<flattened_field<implicit>>());
+    CHECK_FALSE(schema_accepts<flattened_field<int>>());
+    CHECK_FALSE(schema_accepts<flattened_field<const inner>>());
+    CHECK_FALSE(schema_accepts<flattened_field<volatile inner>>());
+    CHECK_FALSE(schema_accepts<flattened_field<inner &>>());
+    CHECK_FALSE(schema_accepts<flattened_field<inner[2]>>());
+    CHECK_FALSE(schema_accepts<flattened_field<std::optional<inner>>>());
+    CHECK_FALSE(schema_accepts<flattened_field<std::vector<inner>>>());
+    CHECK_FALSE(schema_accepts<flattened_field<std::variant<inner>>>());
+    CHECK_FALSE(schema_accepts<flattened_field<constructed>>());
+    CHECK_FALSE(schema_accepts<flattened_field<derived>>());
+    CHECK_FALSE(schema_accepts<flattened_field<union_type>>());
+    CHECK_FALSE(schema_accepts<flattened_field<bad_member>>());
+    CHECK_FALSE(schema_accepts<flattened_field<bitfield>>());
+    CHECK_FALSE(schema_accepts<flattened_field<bad_method>>());
+    CHECK_FALSE(schema_accepts<flattened_field<bad_nested>>());
+}
+
+TEST_CASE("flatten annotations enforce singleton and declaration applicability", "[schema][flatten]") {
+    struct empty {};
+    struct duplicate {
+        [[ = clap::flatten, = clap::flatten ]] empty value;
+    };
+    struct described {
+        [[ = clap::flatten, = clap::description("bundle") ]] empty value;
+    };
+    struct named {
+        [[ = clap::flatten, = clap::long_arg ]] empty value;
+    };
+    struct positional {
+        [[ = clap::flatten, = clap::value_name("BUNDLE") ]] empty value;
+    };
+    struct selector {
+        [[ = clap::flatten, = clap::subcommand ]] empty value;
+    };
+    struct method {
+        [[= clap::flatten]] void value() {}
+    };
+    struct[[= clap::flatten]] type {};
+    struct foreign {
+        [[ = clap::flatten, = 42 ]] empty value;
+    };
+    struct[[= clap::command_name("bad/name")]] bad_metadata {};
+    CHECK_FALSE(schema_accepts<duplicate>());
+    CHECK_FALSE(schema_accepts<described>());
+    CHECK_FALSE(schema_accepts<named>());
+    CHECK_FALSE(schema_accepts<positional>());
+    CHECK_FALSE(schema_accepts<selector>());
+    CHECK_FALSE(schema_accepts<method>());
+    CHECK_FALSE(schema_accepts<type>());
+    CHECK_FALSE(schema_accepts<flattened_field<bad_metadata>>());
+    CHECK(schema_accepts<foreign>());
+}
+
+TEST_CASE("flatten checks names and layout across aggregate boundaries", "[schema][flatten]") {
+    struct names {
+        [[ = clap::long_arg, = clap::short_arg('c') ]] bool color;
+    };
+    struct nested {
+        [[= clap::flatten]] names inner;
+    };
+    struct direct_collision {
+        [[= clap::long_arg]] bool color;
+        [[= clap::flatten]] names bundle;
+    };
+    struct bundles_collision {
+        [[= clap::flatten]] names first;
+        [[= clap::flatten]] nested second;
+    };
+    struct generated_collision {
+        [[= clap::flatten]] names bundle;
+        [[= clap::long_arg("no-color")]] bool other;
+    };
+    struct short_collision {
+        [[= clap::flatten]] names bundle;
+        [[= clap::short_arg('c')]] bool other;
+    };
+    CHECK_FALSE(schema_accepts<direct_collision>());
+    CHECK_FALSE(schema_accepts<bundles_collision>());
+    CHECK_FALSE(schema_accepts<generated_collision, clap::settings{.negative_names = true}>());
+    CHECK_FALSE(schema_accepts<short_collision>());
+    CHECK_FALSE(schema_accepts<nested, clap::settings{.help_names = {clap::long_arg("color")}}>());
+    struct required {
+        int value;
+    };
+    struct optional_first {
+        std::optional<int> first;
+        [[= clap::flatten]] required bundle;
+    };
+    struct vector {
+        std::vector<int> values;
+    };
+    struct two_vectors {
+        [[= clap::flatten]] vector bundle;
+        std::vector<int> other;
+    };
+    struct optional_suffix {
+        [[= clap::flatten]] vector bundle;
+        std::optional<int> last;
+    };
+    struct child {};
+    struct selection {
+        [[= clap::subcommand]] std::variant<child> command;
+    };
+    struct after_selector {
+        [[= clap::flatten]] selection bundle;
+        int last;
+    };
+    struct optional_prefix {
+        std::optional<int> first;
+        [[= clap::flatten]] selection bundle;
+    };
+    struct raw_fragment {
+        [[= clap::long_arg]] bool verbose;
+        [[= clap::remainder]] std::vector<int> tail;
+    };
+    struct prefixed {
+        int first;
+        [[= clap::flatten]] raw_fragment bundle;
+    };
+    CHECK_FALSE(schema_accepts<optional_first>());
+    CHECK_FALSE(schema_accepts<two_vectors>());
+    CHECK_FALSE(schema_accepts<optional_suffix>());
+    CHECK_FALSE(schema_accepts<after_selector>());
+    CHECK_FALSE(schema_accepts<optional_prefix>());
+    CHECK_FALSE(schema_accepts<flattened_field<raw_fragment>>());
+    CHECK(schema_accepts<prefixed>());
+}
+
 TEST_CASE("aliases retain individual actions and optional element types", "[schema][metadata]") {
     constexpr bool correct = [] consteval {
-        const clap::detail::schema command{^^Mixed};
+        constexpr clap::detail::schema command{^^Mixed};
         const auto &field = command.fields()[0];
         const auto names = command.bindings(field);
         using Action = clap::detail::binding_action;
-        return std::same_as<clap::detail::field_value<Mixed, 0>, Format> && names.size() == 3 &&
+        return std::same_as<clap::detail::field_value<Mixed, command.fields()[0]>, Format> && names.size() == 3 &&
                names[0].action == Action::value && names[1].action == Action::value &&
                names[2].action == Action::constant &&
                std::meta::extract<Format>(clap::detail::binding_constant(^^Mixed::format, names[2])) == Format::Json &&
@@ -735,13 +1030,14 @@ TEST_CASE("string view metadata preserves scalar optional and collection roles",
         std::vector<std::string_view> rest;
     };
     constexpr bool correct = [] consteval {
-        const clap::detail::schema command{^^args};
+        constexpr clap::detail::schema command{^^args};
         const auto fields = command.fields();
         return fields[0].required && fields[0].shape == clap::detail::receiver_shape::scalar && !fields[1].required &&
                fields[1].kind == clap::detail::field_kind::named &&
                fields[2].shape == clap::detail::receiver_shape::optional && !fields[2].required &&
                fields[3].shape == clap::detail::receiver_shape::collection && !fields[3].required &&
-               std::same_as<clap::detail::field_value<args, 3>, std::string_view> && fields[3].delimiter.view() == ",";
+               std::same_as<clap::detail::field_value<args, command.fields()[3]>, std::string_view> &&
+               fields[3].delimiter.view() == ",";
     }();
     CHECK(correct);
 }
@@ -1076,14 +1372,14 @@ TEST_CASE("remainder accepts vectors of supported scalar types without splitting
     CHECK_FALSE(schema_accepts<RemainderField<std::vector<std::optional<int>>>>());
     CHECK_FALSE(schema_accepts<RemainderField<std::vector<std::vector<int>>>>());
     constexpr bool correct = [] consteval {
-        const clap::detail::schema command{^^RemainderField<std::vector<int>>,
-                                           {
-                                               .delimiter = "::"}};
+        constexpr clap::detail::schema command{^^RemainderField<std::vector<int>>,
+                                               {
+                                                   .delimiter = "::"}};
         const auto &field = command.fields()[0];
         return field.kind == clap::detail::field_kind::remainder &&
                field.shape == clap::detail::receiver_shape::collection &&
-               std::same_as<clap::detail::field_value<RemainderField<std::vector<int>>, 0>, int> && !field.required &&
-               field.delimiter.view().empty();
+               std::same_as<clap::detail::field_value<RemainderField<std::vector<int>>, command.fields()[0]>, int> &&
+               !field.required && field.delimiter.view().empty();
     }();
     CHECK(correct);
 }

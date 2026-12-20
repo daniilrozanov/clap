@@ -36,6 +36,7 @@ consteval std::optional<annotation> read_annotation(std::meta::info reflected) {
     if (type == std::meta::remove_cvref(^^decltype(enum_name)))
         return annotation{.kind = annotation_kind::enum_name, .inferred = true};
     if (type == std::meta::remove_cvref(^^decltype(description)) ||
+        type == std::meta::remove_cvref(^^decltype(help_heading)) ||
         type == std::meta::remove_cvref(^^decltype(value_name)) ||
         type == std::meta::remove_cvref(^^decltype(on_repeat)) ||
         type == std::meta::remove_cvref(^^decltype(negative_names)) ||

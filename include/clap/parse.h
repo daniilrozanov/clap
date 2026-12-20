@@ -35,7 +35,8 @@ namespace clap {
  *   Copy construction and whole-structure assignment are not required.
  * - Every instance field is public and named.
  *   References, cv-qualified fields, bit-fields, and C-arrays are not supported.
- *   Every instance field must have a supported receiver type and role.
+ *   Every instance field must have a supported receiver type and role, or be a
+ *   @ref clap::flatten aggregate satisfying these same structure requirements.
  * - Methods, static fields, and nested types do not receive tokens.
  *   Argument annotations cannot be applied to non-argument members.
  *   Nested command types may carry command metadata.
@@ -45,8 +46,13 @@ namespace clap {
  *   All other `clap` annotations may occur at most once on a declaration.
  *
  * @par Roles and declaration order
+ * - @ref clap::flatten substitutes its aggregate's fields at its declaration
+ *   position, recursively at explicitly annotated boundaries, depth-first.
+ *   Expanded leaves share the enclosing command's names, settings, occurrence
+ *   state, and positional layout; wrappers are not argument receivers.
+ *   Names and value labels are inferred from leaf identifiers without prefixes.
  * - A field is positional by default.
- *   @ref clap::description and @ref clap::value_name do not change this role.
+ *   @ref clap::description, @ref clap::value_name, and @ref clap::help_heading do not change this role.
  *   @ref clap::short_arg and @ref clap::long_arg make it named.
  * - @ref clap::count modifies a named field.
  *   @ref clap::subcommand and @ref clap::remainder select special positional roles.
@@ -125,9 +131,12 @@ namespace clap {
  * @par Initialization
  * - `Args{}` is evaluated before any token is read, including help and version requests.
  *   Member initializers execute normally.
+ *   This includes nested storage under @ref clap::flatten. A wrapper initializer
+ *   may supply absent values but does not change leaf requiredness or count as input.
+ *   Leaf assignments access the actual nested storage directly.
  *   Later assignments do not recalculate other fields' initializers.
  * - Counters and remainders are then reset according to @ref clap::count and @ref clap::remainder.
- *   This includes active child storage.
+ *   This includes expanded nested fields and active child storage.
  *   A valueless selector has no child to reset.
  *   Explicit selection can construct its requested alternative normally.
  * - Selecting an already constructed command alternative reuses its instance.
@@ -214,7 +223,7 @@ namespace clap {
  * - Successful terminal requests return without checking missing requirements.
  *   Earlier encountered input errors still take precedence.
  * - Help uses static command names from @ref clap::command_name rather than `argv[0]`.
- *   @ref clap::description and @ref clap::value_name affect help text only.
+ *   @ref clap::description, @ref clap::value_name, and @ref clap::help_heading affect help presentation only.
  *   Runtime member defaults are not inserted into help.
  *
  * @par Generated help
@@ -223,7 +232,13 @@ namespace clap {
  * - For each target, `Help` is invoked as a const callable at compile time with that target's actual
  *   @ref clap::help_schema and its canonical `std::string_view` path.
  *   The returned owned `std::string` is promoted to static lifetime.
- * - The @ref clap::default_help policy contains Usage, Arguments, Options, and Commands sections as applicable.
+ * - The @ref clap::default_help policy contains Usage and categorized Arguments, Options, and Commands
+ *   detail sections as applicable. Resolved @ref clap::help_heading metadata groups each kind independently:
+ *   the standard category first, then explicit categories in first-appearance order.
+ *   Entries retain expanded declaration order, or variant-alternative order for commands, within each category.
+ *   Headings are verbatim; grouping does not change Usage order.
+ *   Flattened fields supply scoped inherited headings with nested and leaf overrides.
+ *   Inheritance stops at command boundaries; command type headings categorize only their parent-list entries.
  *   It includes aliases, positional order, requiredness, vector minima, value placeholders, repeatability,
  *   enum choices, subcommands, and descriptions.
  *   Field and section customization is available through @ref clap::default_help.
@@ -255,10 +270,12 @@ namespace clap {
  *
  * @par Noexcept requirements
  * - For a valid declaration, parsing is `noexcept` exactly when every required operation is nonthrowing.
- *   This includes `Args{}`, member initializers, destruction, and construction of the result from `Args&&`.
+ *   This includes `Args{}`, nested member and wrapper initializers, destruction,
+ *   and construction of the result from `Args&&`.
  * - Field operations include textual scanning, assignment, constant actions, counter updates,
  *   collection clearing and insertion, and raw capture.
  *   Textual conversion uses the exception specification of `clap::scanner<T>::scan`.
+ *   Expanded leaves under @ref clap::flatten follow these same requirements.
  * - Every selectable child command is checked recursively.
  *   The result does not depend on input tokens or the command selected at runtime.
  * - Scalar and optional receivers can satisfy these requirements.

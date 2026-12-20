@@ -66,19 +66,9 @@ consteval std::meta::info binding_constant(std::meta::info member, const binding
     return std::meta::extract<annotation>(std::meta::annotations_of(member)[binding.annotation_ordinal]).constant;
 }
 
-template <typename Args, std::size_t Index>
-consteval std::meta::info field_member() {
-    return std::meta::nonstatic_data_members_of(^^Args, std::meta::access_context::unchecked())[Index];
-}
-
-template <typename Args, std::size_t Index>
-using field_receiver = [:std::meta::type_of(field_member<Args, Index>()):];
-
-template <typename Args, std::size_t Index>
-using field_value = typename receiver_traits<field_receiver<Args, Index>>::element;
-
 // Describe a field's resolved receiver, CLI behavior, bindings, and help metadata.
 struct field_record {
+    static_range<std::size_t> path;
     static_text identifier;
     bool is_enum;
     receiver_shape shape;
@@ -88,13 +78,47 @@ struct field_record {
     static_text delimiter;
     std::size_t min_items;
     static_text description;
+    static_text heading;
     static_text value_name;
     binding_range bindings;
     static_range<named_description> choices;
 
     constexpr bool named() const { return kind == field_kind::named || kind == field_kind::counter; }
     constexpr bool multiple() const { return shape == receiver_shape::collection; }
+    constexpr std::optional<std::string_view> help_heading() const {
+        return heading.data ? std::optional{heading.view()} : std::nullopt;
+    }
 };
+
+consteval std::meta::info field_member(std::meta::info type, std::span<const std::size_t> path) {
+    std::meta::info member;
+    for (const auto index : path) {
+        member = std::meta::nonstatic_data_members_of(type, std::meta::access_context::unchecked())[index];
+        type = std::meta::type_of(member);
+    }
+    return member;
+}
+
+template <typename Args, field_record Field>
+consteval std::meta::info field_member() {
+    return field_member(^^Args, Field.path.view());
+}
+
+template <typename Args, field_record Field>
+using field_receiver = [:std::meta::type_of(field_member<Args, Field>()):];
+
+template <typename Args, field_record Field>
+using field_value = typename receiver_traits<field_receiver<Args, Field>>::element;
+
+template <field_record Field, std::size_t Depth = 0, typename Args>
+decltype(auto) field_access(Args &args) noexcept {
+    constexpr auto member = std::meta::nonstatic_data_members_of(
+        ^^std::remove_cv_t<Args>, std::meta::access_context::unchecked())[Field.path.view()[Depth]];
+    if constexpr (Depth + 1 == Field.path.view().size())
+        return (args.[:member:]);
+    else
+        return field_access<Field, Depth + 1>(args.[:member:]);
+}
 
 class schema;
 
@@ -108,6 +132,7 @@ struct command_record {
 // Hold the statically promoted metadata and lookup tables for one command.
 struct schema_storage {
     named_description metadata;
+    static_text heading;
     static_range<field_record> fields;
     static_range<std::size_t> positions;
     std::size_t suffix_size;
@@ -129,6 +154,9 @@ public:
 
     constexpr std::span<const static_text> names() const { return storage.metadata.names.view(); }
     constexpr static_text description() const { return storage.metadata.description; }
+    constexpr std::optional<std::string_view> help_heading() const {
+        return storage.heading.data ? std::optional{storage.heading.view()} : std::nullopt;
+    }
     constexpr std::span<const field_record> fields() const { return storage.fields.view(); }
     constexpr auto indices() const { return std::views::indices(fields().size()); }
     constexpr std::span<const binding_record> bindings(const field_record &field) const {
@@ -192,19 +220,23 @@ private:
     }
 
     static consteval void validate_named(std::meta::info declaration, annotation_kind kind,
-                                         std::span<const annotation_entry> entries, const named_description &metadata) {
+                                         std::span<const annotation_entry> entries, const named_description &metadata,
+                                         bool infer_default = true) {
         validate_annotations(declaration, entries);
         bool explicit_name = false;
         bool inferred = false;
         for (const auto &entry : entries) {
             const auto &value = entry.value;
-            if (value.kind != annotation_kind::description && value.kind != kind)
+            if (value.kind != annotation_kind::description && value.kind != kind &&
+                !(kind == annotation_kind::command_name && value.kind == annotation_kind::help_heading))
                 reject("clap: annotation is not applicable to this declaration", declaration);
             if (value.kind == kind) {
                 explicit_name = true;
                 inferred = inferred || value.inferred;
             }
         }
+        if (!explicit_name && !infer_default)
+            return;
         if ((!explicit_name || inferred) && declaration_identifier(declaration).empty())
             reject("clap: name cannot be inferred; provide an explicit name", declaration);
         const auto names = metadata.names.view();
@@ -276,6 +308,8 @@ private:
                 break;
             case annotation_kind::description:
                 result.description = value.text;
+                break;
+            case annotation_kind::help_heading:
                 break;
             case annotation_kind::value_name:
                 result.value_name = value.text;
@@ -382,9 +416,9 @@ private:
         }
     }
 
-    static consteval field_record append_field(std::meta::info member, settings options,
-                                               std::span<const annotation_entry> entries,
-                                               std::vector<binding_record> &bindings,
+    static consteval field_record append_field(std::meta::info member, const std::vector<std::size_t> &path,
+                                               settings options, std::span<const annotation_entry> entries,
+                                               static_text heading, std::vector<binding_record> &bindings,
                                                std::vector<command_record> &commands) {
         validate_member(member);
         const auto type = std::meta::dealias(std::meta::type_of(member));
@@ -453,7 +487,8 @@ private:
             choices = enum_choices(receiver.element);
             validate_enum(receiver.element, choices.view());
         }
-        return {.identifier = static_text{std::meta::identifier_of(member)},
+        return {.path = static_range<std::size_t>{path},
+                .identifier = static_text{std::meta::identifier_of(member)},
                 .is_enum = std::meta::is_enum_type(receiver.element),
                 .shape = receiver.shape,
                 .kind = kind,
@@ -466,20 +501,19 @@ private:
                                  : static_text{},
                 .min_items = declaration.min_items.value_or(0),
                 .description = declaration.description,
+                .heading = heading,
                 .value_name = label,
                 .bindings = {.first = first, .count = bindings.size() - first},
                 .choices = choices};
     }
 
     static consteval std::size_t validate_layout(std::meta::info type, std::span<const field_record> fields) {
-        const auto members = std::meta::nonstatic_data_members_of(type, std::meta::access_context::unchecked());
         std::optional<field_kind> tail;
         std::size_t suffix_size = 0;
         bool optional = false;
         bool positional = false;
-        for (const auto index : std::views::indices(fields.size())) {
-            const auto &field = fields[index];
-            const auto member = members[index];
+        for (const auto &field : fields) {
+            const auto member = field_member(type, field.path.view());
             if (field.named())
                 continue;
             if (tail) {
@@ -552,6 +586,55 @@ private:
         return {.first = first, .count = bindings.size() - first};
     }
 
+    static consteval static_text resolve_heading(std::span<const annotation_entry> entries,
+                                                 static_text inherited = {}) {
+        for (const auto &entry : entries)
+            if (entry.value.kind == annotation_kind::help_heading)
+                return entry.value.text;
+        return inherited;
+    }
+
+    static consteval void append_members(std::meta::info type, settings options, std::vector<std::size_t> &path,
+                                         std::vector<field_record> &fields, std::vector<binding_record> &bindings,
+                                         std::vector<command_record> &commands, static_text inherited = {}) {
+        std::size_t index = 0;
+        for (auto member : std::meta::members_of(type, std::meta::access_context::unchecked())) {
+            const auto entries = read_annotations(member);
+            validate_annotations(member, entries);
+            if (std::meta::is_nonstatic_data_member(member)) {
+                const auto heading = resolve_heading(entries, inherited);
+                path.push_back(index++);
+                if (std::ranges::any_of(
+                        entries, [](const auto &entry) { return entry.value.kind == annotation_kind::flatten; })) {
+                    validate_member(member);
+                    for (const auto &entry : entries)
+                        if (entry.value.kind != annotation_kind::flatten &&
+                            entry.value.kind != annotation_kind::help_heading)
+                            reject("clap: flatten only permits help_heading alongside it", member);
+                    const auto nested = std::meta::dealias(std::meta::type_of(member));
+                    validate_command_type(nested, options);
+                    const auto annotations = read_annotations(nested);
+                    if (!annotations.empty())
+                        validate_named(nested, annotation_kind::command_name, annotations,
+                                       describe_names(nested, annotation_kind::command_name, annotations), false);
+                    append_members(nested, options, path, fields, bindings, commands, heading);
+                } else {
+                    fields.push_back(append_field(member, path, options, entries, heading, bindings, commands));
+                }
+                path.pop_back();
+            } else {
+                for (const auto &entry : entries) {
+                    const bool command_metadata = std::meta::is_type(member) && std::meta::is_class_type(member) &&
+                                                  (entry.value.kind == annotation_kind::description ||
+                                                   entry.value.kind == annotation_kind::help_heading ||
+                                                   entry.value.kind == annotation_kind::command_name);
+                    if (!command_metadata)
+                        reject("clap: annotation is not applicable to a non-argument member", member);
+                }
+            }
+        }
+    }
+
     static consteval schema_storage build(std::meta::info type, settings options, bool root) {
         type = std::meta::dealias(type);
         validate_command_type(type, options);
@@ -561,21 +644,8 @@ private:
         std::vector<field_record> fields;
         std::vector<binding_record> bindings;
         std::vector<command_record> commands;
-        for (auto member : std::meta::members_of(type, std::meta::access_context::unchecked())) {
-            const auto entries = read_annotations(member);
-            validate_annotations(member, entries);
-            if (std::meta::is_nonstatic_data_member(member)) {
-                fields.push_back(append_field(member, options, entries, bindings, commands));
-            } else {
-                for (const auto &entry : entries) {
-                    const bool command_metadata = std::meta::is_type(member) && std::meta::is_class_type(member) &&
-                                                  (entry.value.kind == annotation_kind::description ||
-                                                   entry.value.kind == annotation_kind::command_name);
-                    if (!command_metadata)
-                        reject("clap: annotation is not applicable to a non-argument member", member);
-                }
-            }
-        }
+        std::vector<std::size_t> path;
+        append_members(type, options, path, fields, bindings, commands);
         const auto suffix_size = validate_layout(type, fields);
         const bool help_command = options.help && !commands.empty();
         validate_command_names(commands, help_command, type);
@@ -590,6 +660,7 @@ private:
             position += !fields[i].named();
         }
         return {.metadata = metadata,
+                .heading = resolve_heading(annotations),
                 .fields = static_range<field_record>{fields},
                 .positions = static_range<std::size_t>{positions},
                 .suffix_size = suffix_size,

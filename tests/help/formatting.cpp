@@ -18,6 +18,131 @@
 
 namespace {
 
+TEST_CASE("help categories preserve ordering aliases and standard builtins", "[help][headings]") {
+    struct[[ = clap::help_heading("Remote:"), = clap::command_name("fetch"), = clap::command_name("f") ]] fetch {};
+    struct status {};
+    struct[[= clap::help_heading("Local:")]] save {};
+    struct[[= clap::help_heading("Remote:")]] push {};
+    struct args {
+        [[= clap::help_heading("Inputs:")]] int first;
+        int standard;
+        [[= clap::help_heading("Other:")]] int second;
+        [[= clap::help_heading("Inputs:")]] int third;
+        [[ = clap::long_arg, = clap::short_arg('a'), = clap::help_heading("Network:") ]] bool alpha;
+        [[= clap::short_arg('s')]] bool plain;
+        [[ = clap::short_arg('b'), = clap::help_heading("Misc:") ]] bool beta;
+        [[ = clap::short_arg('c'), = clap::help_heading("Network:") ]] bool gamma;
+        [[ = clap::subcommand, = clap::help_heading("Inputs:") ]] std::variant<fetch, status, save, push> command;
+    };
+    constexpr clap::help_schema schema{^^args,
+                                       {
+                                           .version = "1"}};
+    constexpr clap::default_help formatter{.options = {.width = 0, .show_properties = false}};
+    CHECK(formatter.arguments_section(schema) ==
+          "Arguments:\n  STANDARD\n\nInputs:\n  FIRST\n  THIRD\n  COMMAND\n\nOther:\n  SECOND\n");
+    CHECK(formatter.options_section(schema) ==
+          "Options:\n  -s\n  -h, --help     Show help\n      --version  Show version\n"
+          "\nNetwork:\n  --alpha, -a\n  -c\n\nMisc:\n  -b\n");
+    CHECK(formatter.commands_section(schema) ==
+          "Commands:\n  status\n  help [COMMAND...]  Show help for this command or a subcommand\n"
+          "\nRemote:\n  fetch, f\n  push\n\nLocal:\n  save\n");
+    constexpr auto generated = clap::detail::static_text{formatter(schema, "app")};
+    CHECK(formatter(schema, "app") == generated.view());
+    auto hidden = formatter;
+    hidden.options.show_arguments = false;
+    hidden.options.options.show = false;
+    CHECK(hidden.arguments_section(schema).empty());
+    CHECK(hidden.options_section(schema).empty());
+    CHECK(hidden.commands_section(schema) == formatter.commands_section(schema));
+}
+
+TEST_CASE("help category identity preserves empty and full byte headings", "[help][headings]") {
+    struct empty {};
+    struct args {
+        [[ = clap::flatten, = clap::help_heading("Unused") ]] empty bundle;
+        [[= clap::short_arg('a')]] bool standard;
+        [[ = clap::short_arg('b'), = clap::help_heading("Options:") ]] bool same_title;
+        [[ = clap::short_arg('c'), = clap::help_heading("") ]] bool empty_title;
+        [[ = clap::short_arg('d'), = clap::help_heading(" A\nB\0C ") ]] bool bytes;
+    };
+    constexpr clap::help_schema schema{^^args,
+                                       {
+                                           .help = false}};
+    clap::default_help formatter{.options = {.width = 0, .show_properties = false}};
+    const std::string expected =
+        std::string{"Options:\n  -a\n\nOptions:\n  -b\n\n\n  -c\n\n A\nB"} + '\0' + "C \n  -d\n";
+    CHECK(formatter.options_section(schema) == expected);
+    formatter.options.options.title = "Flags";
+    CHECK(formatter.options_section(schema) == "Flags\n" + expected.substr(9));
+    formatter.options.options.title = std::nullopt;
+    CHECK(formatter.options_section(schema) == expected.substr(9));
+    formatter.options.options.title = "";
+    CHECK(formatter.options_section(schema) == "\n" + expected.substr(9));
+    formatter.options.options.show = false;
+    CHECK(formatter.options_section(schema).empty());
+    formatter.options.show_arguments = false;
+    CHECK(formatter.arguments_section(schema).empty());
+}
+
+TEST_CASE("help categories align and wrap independently", "[help][headings]") {
+    struct[[ = clap::help_heading("Short"), = clap::description("one two three four") ]] x {};
+    struct[[ = clap::help_heading("Long"), = clap::description("one two three four") ]] longer {};
+    struct args {
+        [[ = clap::short_arg('x'), = clap::help_heading("Short"),
+           = clap::description("one two three four") ]] bool short_option;
+        [[ = clap::long_arg("longer"), = clap::help_heading("Long"),
+           = clap::description("one two three four") ]] bool long_option;
+        [[= clap::subcommand]] std::variant<x, longer> command;
+    };
+    constexpr clap::help_schema schema{^^args,
+                                       {
+                                           .help = false}};
+    constexpr clap::default_help formatter{.options = {.width = 22, .show_properties = false}};
+    CHECK(formatter.options_section(schema) == "Short\n  -x  one two three\n      four\n\nLong\n      --longer  one\n  "
+                                               "              two\n                three\n                four\n");
+    CHECK(formatter.commands_section(schema) ==
+          "Short\n  x  one two three\n     four\n\nLong\n  longer  one two\n          three four\n");
+}
+
+struct grouped_hooks : clap::default_help {
+    constexpr clap::help_item field(const clap::help_schema &, const clap::help_field &) const {
+        return {"field", "entry"};
+    }
+    constexpr clap::help_item builtin(std::span<const clap::help_binding>, std::string_view) const {
+        return {"builtin", "entry"};
+    }
+    constexpr clap::help_item command_entry(const clap::help_schema &) const { return {"command", "entry"}; }
+    constexpr std::string items(std::span<const clap::help_item> entries) const {
+        std::string result;
+        for (const auto &entry : entries)
+            result += entry.names + "/" + entry.description + "\n";
+        return result;
+    }
+    constexpr std::string section(std::string_view title, std::string_view entries) const {
+        return entries.empty() ? "" : "<" + std::string(title) + ">\n" + std::string(entries);
+    }
+};
+
+TEST_CASE("grouped sections dispatch concrete entry list and section hooks", "[help][headings]") {
+    struct[[= clap::help_heading("Children")]] child {};
+    struct args {
+        [[ = clap::long_arg, = clap::help_heading("Named") ]] bool flag;
+        [[ = clap::subcommand, = clap::help_heading("Choice") ]] std::variant<child> command;
+    };
+    constexpr clap::help_schema schema{^^args};
+    constexpr grouped_hooks formatter{};
+    CHECK(formatter.arguments_section(schema) == "<Choice>\n  field entry\n");
+    CHECK(formatter.options_section(schema) == "<Options:>\nbuiltin/entry\n\n<Named>\nfield/entry\n");
+    CHECK(formatter.commands_section(schema) ==
+          "<Commands:>\nhelp [COMMAND...]/Show help for this command or a subcommand\n\n<Children>\ncommand/entry\n");
+    struct sections : grouped_hooks {
+        constexpr std::string options_section(const clap::help_schema &) const { return "options override"; }
+        constexpr std::string arguments_section(const clap::help_schema &) const { return "arguments override"; }
+        constexpr std::string commands_section(const clap::help_schema &) const { return "commands override"; }
+    };
+    CHECK(sections{}(schema, "app").ends_with("arguments override\n\noptions override\n\ncommands override\n"));
+}
+
 enum class format {
     json[[ = clap::enum_name("json"), = clap::enum_name("j"), = clap::description("JSON output") ]],
     text[[= clap::description("Text output")]]

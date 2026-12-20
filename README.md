@@ -156,6 +156,39 @@ struct Args {
 `--limit --help`, `"--help"` is the required value and fails as an integer,
 rather than requesting help.
 
+### Reuse nested argument aggregates
+
+```cpp
+struct network_args {
+    [[=clap::long_arg]] std::string host;
+    [[=clap::long_arg]] int timeout = 30;
+};
+struct Args {
+    [[=clap::flatten]] network_args network;
+};
+```
+
+`app --host example.org --timeout 10` fills `args.network.host` and
+`args.network.timeout` in the returned `Args`. Add `flatten` at every aggregate
+boundary to expand recursively. Named fields, positionals, and selectors behave
+as if declared in place of the wrapper, sharing the enclosing command's names
+and layout. Initialization still follows nested C++ storage; a wrapper initializer
+does not make a required leaf optional.
+
+Add a scoped help category to a bundle without changing its storage or parsing:
+
+```cpp
+struct Args {
+    [[=clap::flatten, =clap::help_heading("Connection:")]]
+    network_args network;
+};
+```
+
+Leaves inherit this heading recursively. A nested flattened field or individual
+argument can override it with its own `help_heading`, including `""`. Overrides
+do not leak to siblings or selected child commands. A heading on the aggregate
+type itself is command metadata, not an argument default.
+
 ### Scalar repetition and field overrides
 
 ```cpp
@@ -763,7 +796,7 @@ auto result = clap::parse<Args, options, help>(argc, argv);
 are omitted and nonempty blocks are separated by a blank line. The header and
 footer receive the selected schema and canonical command path.
 
-The Options and Commands lists each align descriptions after their longest rendered names.
+Each category in Options and Commands aligns descriptions after its longest rendered names.
 `width` limits each Usage and list-entry line in bytes, including indentation and spacing;
 it defaults to 80, and 0 disables wrapping. Narrow layouts stack names and
 descriptions.
@@ -772,19 +805,48 @@ Usage wraps between rendered entries, with continuation lines aligned after
 
 `help_options::options` holds `clap::options::options`:
 
-- `show` defaults to `true`; set it to `false` to omit the Options section.
+- `show` defaults to `true`; set it to `false` to omit all option categories.
 - `title` defaults to `"Options:"`; set it to custom text or `std::nullopt`
-  to omit just the heading line. An empty string prints a blank heading line.
+  to omit just the standard category's heading line. An empty string prints a
+  blank heading line. Annotated categories retain their titles.
 - `long_value_separator` defaults to `clap::options::value_separator::space`;
   use `equals` for `--name=VALUE`. Short aliases use a space.
 
 Option aliases share a value label after the last value-taking spelling.
 Long-only entries reserve the short-alias column.
 
-Set `show_arguments = false` to omit the Arguments section.
+Set `show_arguments = false` to omit all argument categories.
 Set `show_properties = false` to omit generated markers such as `(optional)`
 and `(repeatable)`, keeping descriptions and enum choices. Both default
 to `true`. These settings affect presentation only.
+
+Use `help_heading` on argument fields to categorize their detail entries, or on
+command types to categorize their entries in the parent's command list:
+
+```cpp
+struct [[=clap::help_heading("Remote commands:")]] Fetch {};
+struct [[=clap::help_heading("Local commands:")]] Commit {};
+struct Status {};
+struct Args {
+    [[=clap::subcommand]] std::variant<Fetch, Status, Commit> command;
+};
+```
+
+Arguments, Options and Commands group separately. Each kind shows its standard
+category first, then explicit categories in first-appearance order; equal heading
+bytes coalesce within that kind. Entries keep declaration order within each
+category. Builtins follow unannotated entries in the standard category. Usage
+keeps declaration order. Headings are verbatim, including punctuation, newlines,
+and embedded nulls; an explicit empty heading is distinct from no heading.
+A command type's heading affects its parent entry, not its own page or arguments.
+Custom formatters can read resolved optional text through
+`help_field::help_heading()` and `help_schema::help_heading()`.
+
+Argument categories correspond to Rust clap's `Arg::help_heading`; a heading on
+a flattened field supplies the scoped presentation role of `flatten` plus
+`next_help_heading`. Type-owned subcommand categories are an extension, rather
+than Rust's whole-list `subcommand_help_heading`. These are presentation
+categories, not argument-validation groups.
 
 `help_options::usage` holds `clap::usage::options`:
 

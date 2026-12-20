@@ -8,9 +8,21 @@ struct Args {
     [[=clap::long_arg("output", "a\0b"), =clap::description("Output file.")]]
     int value;
 };
+struct Flattened {
+    [[=clap::flatten]] Args nested;
+};
 // clang-format on
 
 static_assert(clap::short_arg('v').letter == 'v');
+static_assert(clap::help_heading("a\0b").text.view() == std::string_view{"a\0b", 3});
+static_assert(clap::help_heading(std::string_view{"a\0b", 3}).text.view() == std::string_view{"a\0b", 3});
+template <typename... T>
+concept heading_arguments = requires(T... values) { clap::help_heading(values...); };
+static_assert(!heading_arguments<>);
+static_assert(!heading_arguments<int>);
+static_assert(!heading_arguments<std::string_view, std::string_view>);
+static_assert(std::meta::extract<clap::detail::annotation>(std::meta::annotations_of(^^Flattened::nested).front())
+                  .kind == clap::detail::annotation_kind::flatten);
 static_assert(clap::long_arg("output").text.view() == "output");
 static_assert(clap::on_repeat(clap::repeat_policy::error).repetition == clap::repeat_policy::error);
 static_assert(clap::negative_names(true).enabled);

@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <ranges>
 #include <span>
 #include <string>
@@ -23,6 +25,8 @@ namespace clap {
  * Its names, description, fields, bindings, commands, and built-in accessors
  * work during constant evaluation and at runtime. Parser-owned records and
  * their text have static lifetime. Storage layout and construction are internal.
+ * `help_heading()` returns optional verbatim text categorizing the command's
+ * parent-list entry, not its own page.
  */
 using help_schema = detail::schema;
 
@@ -30,6 +34,8 @@ using help_schema = detail::schema;
  * Read one field's resolved names, receiver properties, and documentation.
  *
  * Obtain its aliases with the owning help_schema's `bindings(field)` accessor.
+ * `help_heading()` returns its resolved optional heading, including inherited
+ * flatten defaults. An empty string is distinct from an absent heading.
  */
 using help_field = detail::field_record;
 
@@ -109,10 +115,11 @@ enum class value_separator : std::uint8_t {
 
 /// Configure the Options section independently of Usage and other detail sections.
 struct options {
-    /// Show the heading and list, including enabled built-ins.
+    /// Show all option categories, including enabled built-ins.
     bool show = true;
 
-    /// Verbatim heading followed by a newline; nullopt omits the heading line.
+    /// Standard category's verbatim heading; nullopt omits its heading line.
+    /// Explicit help_heading categories retain their annotated titles.
     detail::optional_text title = "Options:";
 
     /// Separator before a shared long-option label; short names use a space.
@@ -145,7 +152,7 @@ struct help_options {
     /// Zero disables wrapping. Narrow detail lists put descriptions below names.
     std::size_t width = 80;
 
-    /// Show the Arguments heading and positional entries.
+    /// Show all argument categories and positional entries.
     bool show_arguments = true;
 
     /// Show requiredness, repetition, counter, raw-tail, and minimum-count markers.
@@ -169,9 +176,13 @@ struct help_options {
  * The page order is header, usage, description, arguments, options, commands,
  * footer. Empty blocks are omitted. Each nonempty block is terminated with a
  * newline if necessary, with an additional newline between blocks. Other bytes,
- * including embedded nulls and existing newlines, are preserved outside Usage
- * and the Options and Commands lists. Entry hooks return help_item values; each list
+ * including embedded nulls and existing newlines, are preserved in headings and
+ * outside Usage and Options/Commands entry layout. Entry hooks return help_item values; each list
  * aligns descriptions after its longest rendered names and wraps to width.
+ * Detail sections group independently by resolved help_heading: standard first,
+ * then explicit categories in first-appearance order. Options and Commands
+ * align and wrap independently per category. All categories use the concrete
+ * section and entry hooks; usage retains expanded declaration order.
  */
 struct default_help {
     help_options options{};
@@ -248,34 +259,46 @@ struct default_help {
     constexpr std::string arguments_section(this const auto &self, const help_schema &command) {
         if (!self.options.show_arguments)
             return {};
-        std::string text;
-        for (const auto &field : command.fields())
-            if (!field.named()) {
+        auto fields = command.fields() | std::views::filter([](const auto &field) { return !field.named(); });
+        std::string result;
+        for (const auto heading : headings(fields, &help_field::help_heading)) {
+            std::string text;
+            for (const auto &field : fields) {
+                if (field.help_heading() != heading)
+                    continue;
                 const auto item = self.field(command, field);
                 text += "  " + item.names;
                 if (!item.description.empty())
                     text += " " + item.description;
                 text += '\n';
             }
-        return self.section("Arguments:", text);
+            detail::append_block(result, self.section(heading.value_or("Arguments:"), text));
+        }
+        return result;
     }
 
-    /// Format named fields followed by the selected command's enabled built-ins.
+    /// Format named categories; enabled built-ins follow standard-category user fields.
     constexpr std::string options_section(this const auto &self, const help_schema &command) {
         if (!self.options.options.show)
             return {};
-        std::vector<help_item> items;
-        for (const auto &field : command.fields())
-            if (field.named())
-                items.push_back(self.field(command, field));
-        if (!command.help_bindings().empty())
-            items.push_back(self.builtin(command.help_bindings(), "Show help"));
-        if (!command.version_bindings().empty())
-            items.push_back(self.builtin(command.version_bindings(), "Show version"));
-        auto text = self.items(items);
-        if (const auto title = self.options.options.title.view())
-            return self.section(*title, text);
-        return text;
+        auto fields = command.fields() | std::views::filter(&help_field::named);
+        std::string result;
+        for (const auto heading : headings(fields, &help_field::help_heading)) {
+            std::vector<help_item> items;
+            for (const auto &field : fields)
+                if (field.help_heading() == heading)
+                    items.push_back(self.field(command, field));
+            if (!heading) {
+                if (!command.help_bindings().empty())
+                    items.push_back(self.builtin(command.help_bindings(), "Show help"));
+                if (!command.version_bindings().empty())
+                    items.push_back(self.builtin(command.version_bindings(), "Show version"));
+            }
+            const auto text = self.items(items);
+            const auto title = heading ? heading : self.options.options.title.view();
+            detail::append_block(result, title ? self.section(*title, text) : text);
+        }
+        return result;
     }
 
     /// Align rendered name/description pairs and wrap each line to options.width.
@@ -291,15 +314,21 @@ struct default_help {
         return text;
     }
 
-    /// Format child commands and the built-in target-help command when enabled.
+    /// Format child categories; the enabled target-help command follows standard-category children.
     constexpr std::string commands_section(this const auto &self, const help_schema &command) {
-        std::vector<help_item> items;
-        for (const auto &entry : command.commands())
-            items.push_back(self.command_entry(*entry.child));
-        if (command.help_command())
-            items.push_back(
-                {.names = "help [COMMAND...]", .description = "Show help for this command or a subcommand"});
-        return self.section("Commands:", self.items(items));
+        std::string result;
+        for (const auto heading :
+             headings(command.commands(), [](const auto &entry) { return entry.child->help_heading(); })) {
+            std::vector<help_item> items;
+            for (const auto &entry : command.commands())
+                if (entry.child->help_heading() == heading)
+                    items.push_back(self.command_entry(*entry.child));
+            if (!heading && command.help_command())
+                items.push_back(
+                    {.names = "help [COMMAND...]", .description = "Show help for this command or a subcommand"});
+            detail::append_block(result, self.section(heading.value_or("Commands:"), self.items(items)));
+        }
+        return result;
     }
 
     /// Return the configured block after all command sections.
@@ -455,6 +484,16 @@ struct default_help {
     }
 
 private:
+    static constexpr auto headings(auto entries, auto projection) {
+        std::vector<std::optional<std::string_view>> result{std::nullopt};
+        for (const auto &entry : entries) {
+            const auto heading = std::invoke(projection, entry);
+            if (heading && std::ranges::find(result, heading) == result.end())
+                result.push_back(heading);
+        }
+        return result;
+    }
+
     static constexpr std::string name_prefix(std::span<const help_binding> bindings) {
         return std::ranges::any_of(bindings, &help_binding::is_short) ? "" : "    ";
     }

@@ -21,10 +21,10 @@ inline constexpr bool nothrow_conversion = requires(std::string_view text) {
     { scanner<T>::scan(text) } noexcept;
 };
 
-template <typename Args, std::size_t Index>
+template <typename Args, field_record Field>
 inline constexpr bool nothrow_text_assignment = [] consteval {
-    using Receiver = field_receiver<Args, Index>;
-    using T = field_value<Args, Index>;
+    using Receiver = field_receiver<Args, Field>;
+    using T = field_value<Args, Field>;
     if constexpr (receiver_traits<Receiver>::shape == receiver_shape::collection)
         return nothrow_conversion<T> && noexcept(std::declval<Receiver &>().clear()) &&
                noexcept(std::declval<Receiver &>().push_back(std::declval<T &&>()));
@@ -32,18 +32,18 @@ inline constexpr bool nothrow_text_assignment = [] consteval {
         return nothrow_conversion<T> && std::is_nothrow_assignable_v<Receiver &, T &&>;
 }();
 
-template <typename Args, std::size_t Index, binding_record Binding>
+template <typename Args, field_record Field, binding_record Binding>
 inline constexpr bool nothrow_binding = [] consteval {
-    using Receiver = field_receiver<Args, Index>;
-    using T = field_value<Args, Index>;
+    using Receiver = field_receiver<Args, Field>;
+    using T = field_value<Args, Field>;
     if constexpr (Binding.action == binding_action::value)
-        return nothrow_text_assignment<Args, Index>;
+        return nothrow_text_assignment<Args, Field>;
     else if constexpr (Binding.action == binding_action::increment)
         return requires(Receiver &field) {
             { ++field } noexcept;
         };
     else {
-        constexpr auto constant = binding_constant(field_member<Args, Index>(), Binding);
+        constexpr auto constant = binding_constant(field_member<Args, Field>(), Binding);
         if constexpr (std::same_as<T, std::string>)
             return noexcept(std::declval<Receiver &>() = T{[:constant:].view()});
         else
@@ -58,18 +58,18 @@ consteval bool nothrow_schema() {
     template for (constexpr auto index : Schema.indices()) {
         constexpr auto field = Schema.fields()[index];
         if constexpr (field.kind == field_kind::selector) {
-            using Receiver = field_receiver<Args, index>;
+            using Receiver = field_receiver<Args, field>;
             template for (constexpr auto command : Schema.commands()) {
                 using Child = std::variant_alternative_t<command.alternative, Receiver>;
                 if constexpr (!nothrow_schema<Child, *command.child>())
                     return false;
             }
         } else if constexpr (field.kind == field_kind::positional || field.kind == field_kind::remainder) {
-            if constexpr (!nothrow_text_assignment<Args, index>)
+            if constexpr (!nothrow_text_assignment<Args, field>)
                 return false;
         } else {
             template for (constexpr auto binding : Schema.bindings(field)) {
-                if constexpr (!nothrow_binding<Args, index, binding>)
+                if constexpr (!nothrow_binding<Args, field, binding>)
                     return false;
             }
         }
