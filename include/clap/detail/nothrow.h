@@ -17,9 +17,7 @@
 namespace clap::detail {
 
 template <typename T>
-inline constexpr bool nothrow_conversion = requires(std::string_view text) {
-    { scanner<T>::scan(text) } noexcept;
-};
+inline constexpr bool nothrow_conversion = noexcept(scanner<T>::scan(std::string_view{}));
 
 template <typename Args, field_record Field>
 inline constexpr bool nothrow_text_assignment = [] consteval {

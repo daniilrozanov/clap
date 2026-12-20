@@ -24,6 +24,12 @@ struct constructed {
     explicit constructed(std::string_view);
 };
 
+template <typename Text>
+struct by_reference {};
+
+template <typename Extra>
+struct overloaded {};
+
 struct unassignable {
     int data;
     unassignable &operator=(const unassignable &) = delete;
@@ -33,6 +39,18 @@ struct unassignable {
 template <>
 struct clap::scanner<custom_schema::value> {
     static std::expected<custom_schema::value, clap::scan_error> scan(std::string_view) noexcept;
+};
+
+template <typename Text>
+struct clap::scanner<custom_schema::by_reference<Text>> {
+    static std::expected<custom_schema::by_reference<Text>, clap::scan_error> scan(Text &);
+};
+
+template <typename Extra>
+struct clap::scanner<custom_schema::overloaded<Extra>> {
+    using result = std::expected<custom_schema::overloaded<Extra>, clap::scan_error>;
+    static result scan(std::string_view);
+    static result scan(Extra);
 };
 
 template <>
@@ -951,6 +969,13 @@ TEST_CASE("command trees validate unselected alternatives and selectors", "[sche
     CHECK_FALSE(schema_accepts<InvalidTree>());
     CHECK_FALSE(schema_accepts<InitializedSelector>());
     CHECK_FALSE(schema_accepts<OptionalPrefix>());
+}
+
+TEST_CASE("scanners require a by-value signature and an unambiguous call", "[schema][types]") {
+    CHECK_FALSE(schema_accepts<PositionalField<custom_schema::by_reference<std::string_view>>>());
+    CHECK_FALSE(schema_accepts<PositionalField<custom_schema::by_reference<const std::string_view>>>());
+    CHECK_FALSE(schema_accepts<PositionalField<custom_schema::overloaded<std::string_view &&>>>());
+    CHECK(schema_accepts<PositionalField<custom_schema::overloaded<int>>>());
 }
 
 TEST_CASE("supported receiver forms are classified by type rather than range", "[schema][types]") {

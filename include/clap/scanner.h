@@ -13,6 +13,7 @@ namespace clap {
  *   No constructor or stream-extraction fallback is provided.
  * - Provide a public static function with this signature:
  *   `std::expected<T, clap::scan_error> scan(std::string_view text)`.
+ *   The view parameter is by value. Overloads must leave the call with a temporary view unambiguous.
  *   Declare it `noexcept` when all its operations are nonthrowing.
  * - Interpret the complete supplied value.
  *   Return the converted object on success.

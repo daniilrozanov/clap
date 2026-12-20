@@ -225,6 +225,8 @@ These are outside the initial feature set, not authorization to implement them.
 - Parser instantiation and exception-specification inspection require valid
   declarations for every selectable command. Scanner exceptions contribute to
   the parser's exception specification.
+- [ ] Revise the existing custom scanner docs: `scan` must take `std::string_view`
+  by value. Parsing and `noexcept` use the same unambiguous call with a temporary view.
 - This contract does not approve user validators or the earlier `converter<T>`,
   `convert_with`, or `validate` proposals.
 

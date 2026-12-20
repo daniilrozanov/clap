@@ -15,12 +15,23 @@
 namespace custom_noexcept {
 struct scanner_exception {};
 
+struct overloaded {
+    std::string_view text;
+};
+
 template <bool Nothrow>
 struct value {
     int data;
     bool operator==(const value &) const = default;
 };
 } // namespace custom_noexcept
+
+template <>
+struct clap::scanner<custom_noexcept::overloaded> {
+    using result = std::expected<custom_noexcept::overloaded, clap::scan_error>;
+    static result scan(std::string_view &);
+    static result scan(std::string_view text) noexcept { return custom_noexcept::overloaded{text}; }
+};
 
 template <bool Nothrow>
 struct clap::scanner<custom_noexcept::value<Nothrow>> {
@@ -173,6 +184,14 @@ TEMPLATE_TEST_CASE("optional builtin scalar schemas are nothrow parseable", "[pa
         REQUIRE(actual.value);
         CHECK(*actual.value == scalar_value<TestType>());
     });
+}
+
+TEST_CASE("scanner noexcept follows the overload used for a temporary view", "[parse][noexcept]") {
+    struct args {
+        custom_noexcept::overloaded value;
+    };
+    specification<args, true>();
+    success<args>({"app", "text"}, [](const auto &actual) { CHECK(actual.value.text == "text"); });
 }
 
 TEMPLATE_TEST_CASE("named flags with negative names are nothrow parseable", "[parse][noexcept]", bool,

@@ -77,8 +77,9 @@ inline constexpr bool is_count_type = countable_type<T> && !std::same_as<T, bool
                                       !std::same_as<T, signed char> && !std::same_as<T, unsigned char>;
 
 template <typename T>
-inline constexpr bool scalar_type = requires(std::string_view text) {
-    { scanner<T>::scan(text) } -> std::same_as<std::expected<T, scan_error>>;
+inline constexpr bool scalar_type = requires {
+    static_cast<std::expected<T, scan_error> (*)(std::string_view)>(&scanner<T>::scan);
+    { scanner<T>::scan(std::string_view{}) } -> std::same_as<std::expected<T, scan_error>>;
 };
 
 enum class receiver_shape : std::uint8_t {

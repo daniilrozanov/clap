@@ -137,6 +137,8 @@ clap_add_test(compile_noexcept_schema compile/fail_noexcept_schema.cpp COMPILE_O
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
 clap_add_test(compile_noexcept_child compile/fail_noexcept_child.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: unsupported value receiver")
+clap_add_test(compile_scanner_noexcept_child compile/fail_scanner_noexcept_child.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: unsupported value receiver")
 clap_add_test(compile_header_order compile/accept_header_order.cpp COMPILE_ONLY)
 clap_add_test(compile_api compile/accept_api.cpp COMPILE_ONLY)
 clap_add_test(compile_accept_constant compile/accept_constant.cpp COMPILE_ONLY)
