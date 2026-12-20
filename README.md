@@ -274,8 +274,12 @@ struct Args {
 | `app --disable-progress` | false | true | false | true |
 | `app --progress -P --color --no-color` | false | true | false | true |
 
-Flags assign Boolean constants and reject attached values. Inverse-name
-generation is opt-in, globally or per field, and applies to positive long aliases.
+Flags reject attached values. Enable `negative_names` globally or per field to
+give each long flag that assigns `true` a `--no-` alias that assigns `false`.
+On `bool` and `std::optional<bool>`, this includes constants that implicitly
+convert to `true` at compile time: `long_arg("simulate", 2)` generates
+`--no-simulate`. Zero, `false`, runtime-only conversions and short names
+generate no inverse.
 
 ### Counters and constant assignments
 

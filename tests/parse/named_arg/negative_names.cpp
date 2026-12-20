@@ -66,7 +66,8 @@ TEST_CASE("negative generation keeps explicit aliases without guessing actions",
     parse_test::error<ShortOnly, enabled>({"app", "--no-color"}, clap::parse_errc::unknown_option, 1, "no-color");
     struct Constants {
         [[
-            = 7, = clap::long_arg("enable", true), = clap::long_arg("numeric", 1), = clap::long_arg("disable", false)
+            = 7, = clap::long_arg("enable", true), = clap::long_arg("numeric", 1), = clap::long_arg("disable", false),
+            = clap::long_arg("zero", 0)
         ]] std::optional<bool>
             color;
         bool operator==(const Constants &) const = default;
@@ -76,18 +77,59 @@ TEST_CASE("negative generation keeps explicit aliases without guessing actions",
     parse_test::success<Constants, enabled>(Constants{false}, {"app", "--no-enable"});
     parse_test::success<Constants, enabled>(Constants{true}, {"app", "--numeric"});
     parse_test::success<Constants, enabled>(Constants{false}, {"app", "--disable"});
-    parse_test::error<Constants, enabled>({"app", "--no-numeric"}, clap::parse_errc::unknown_option, 1, "no-numeric");
+    parse_test::success<Constants, enabled>(Constants{false}, {"app", "--no-numeric"});
     parse_test::error<Constants, enabled>({"app", "--no-disable"}, clap::parse_errc::unknown_option, 1, "no-disable");
+    parse_test::error<Constants, enabled>({"app", "--no-zero"}, clap::parse_errc::unknown_option, 1, "no-zero");
+    parse_test::error<Constants>({"app", "--no-numeric"}, clap::parse_errc::unknown_option, 1, "no-numeric");
+    const auto text = parse_test::help<Constants, enabled>({"app", "--help"});
+    REQUIRE(text);
+    CHECK(text->contains("--no-numeric"));
+    CHECK_FALSE(text->contains("--no-zero"));
+}
+
+TEST_CASE("inverse names use constant-evaluable Boolean conversions", "[parse][policy]") {
+    struct preset {
+        constexpr operator bool() const noexcept { return true; }
+    };
+    struct runtime {
+        operator bool() const { return true; }
+    };
+    struct implicit_preset {
+        constexpr operator int() const noexcept { return 1; }
+        explicit operator bool() const { return true; }
+    };
+    struct implicit_runtime {
+        operator int() const { return 1; }
+        explicit constexpr operator bool() const noexcept { return true; }
+    };
+    struct flags {
+        [[
+            = clap::long_arg("preset", preset{}), = clap::long_arg("runtime", runtime{}),
+            = clap::long_arg("implicit", implicit_preset{}), = clap::long_arg("dynamic", implicit_runtime{})
+        ]] bool flag = true;
+        bool operator==(const flags &) const = default;
+    };
+    STATIC_REQUIRE_FALSE(noexcept(clap::parse<flags, enabled>(0, nullptr)));
+    parse_test::success<flags, enabled>(flags{false}, {"app", "--no-preset"});
+    parse_test::success<flags, enabled>(flags{true}, {"app", "--no-preset", "--runtime"});
+    parse_test::error<flags, enabled>({"app", "--no-runtime"}, clap::parse_errc::unknown_option, 1, "no-runtime");
+    parse_test::success<flags, enabled>(flags{false}, {"app", "--no-implicit"});
+    parse_test::error<flags, enabled>({"app", "--no-dynamic"}, clap::parse_errc::unknown_option, 1, "no-dynamic");
 }
 
 TEMPLATE_TEST_CASE("generated opposite names share repetition policy", "[parse][policy]", bool, std::optional<bool>) {
     struct Receiver {
-        [[ = clap::long_arg("color"), = clap::long_arg("colour") ]] TestType color{};
+        [[ = clap::long_arg("color"), = clap::long_arg("colour"), = clap::long_arg("force", 2) ]] TestType color{};
         bool operator==(const Receiver &) const = default;
     };
-    SECTION("last wins") { parse_test::success<Receiver, enabled>(Receiver{false}, {"app", "--color", "--no-colour"}); }
+    SECTION("last wins") {
+        parse_test::success<Receiver, enabled>(Receiver{false}, {"app", "--color", "--no-colour"});
+        parse_test::success<Receiver, enabled>(Receiver{false}, {"app", "--colour", "--no-force"});
+    }
     SECTION("rejected across opposite aliases") {
         parse_test::error<Receiver, strict>({"app", "--color", "--no-colour"}, clap::parse_errc::repeated_argument, 2,
                                             "no-colour");
+        parse_test::error<Receiver, strict>({"app", "--color", "--no-force"}, clap::parse_errc::repeated_argument, 2,
+                                            "no-force");
     }
 }

@@ -542,6 +542,10 @@ TEST_CASE("constant compatibility follows copy-initialization", "[schema][consta
     CHECK_FALSE(schema_accepts<literal>());
     CHECK(schema_accepts<view>());
     CHECK_FALSE(schema_accepts<ConstantField<custom_schema::from_view, 7>>());
+    struct explicit_flag {
+        explicit constexpr operator bool() const noexcept { return true; }
+    };
+    CHECK_FALSE(schema_accepts<ConstantField<bool, explicit_flag{}>, clap::settings{.negative_names = true}>());
     CHECK(schema_accepts<ConstantField<unsigned, 0>>());
     CHECK(schema_accepts<ConstantField<unsigned, -1>>());
     CHECK(schema_accepts<ConstantField<int, 1.5>>());
@@ -919,6 +923,10 @@ TEST_CASE("built-in and generated names participate in collision checks", "[sche
     CHECK_FALSE(schema_accepts<Collision>());
     CHECK_FALSE(schema_accepts<SameField>());
     CHECK_FALSE(schema_accepts<Flags, clap::settings{.help_names = {clap::long_arg("no-color")}}>());
+    constexpr clap::settings reserved{.negative_names = true, .help_names = {clap::long_arg("no-constant")}};
+    CHECK_FALSE(schema_accepts<ConstantField<bool, 2>, reserved>());
+    CHECK(schema_accepts<ConstantField<bool, 0>, reserved>());
+    CHECK(schema_accepts<ConstantField<int, 2>, reserved>());
 }
 
 TEST_CASE("digit short aliases retain explicit bindings and collision rules", "[schema][names]") {

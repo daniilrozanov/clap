@@ -496,8 +496,9 @@ inline constexpr detail::repeat_factory on_repeat{};
  * @par Behavior
  * By default, the field follows @ref clap::settings::negative_names.
  * This annotation overrides that setting for one field.
- * Each long name that assigns true gains a `no-` alias.
- * The generated alias assigns false.
+ * Each long name that assigns true gains a `no-` alias that assigns false.
+ * An explicit constant gains an inverse only if its implicit conversion to `bool`
+ * yields true at compile time. Runtime-only conversions remain valid.
  * Short names do not gain inverse aliases.
  * Explicit aliases are always retained.
  * Use this annotation at most once on a named `bool` or `std::optional<bool>` field.

@@ -524,16 +524,20 @@ class schema_builder {
         }
     };
 
+    // A bool parameter excludes explicit conversions. Runtime-only conversions fail substitution.
+    template <auto Constant>
+    using assigns_true = std::enable_if_t<[](bool value) { return value; }(Constant)>;
+
     consteval binding_range append_bindings(const field_spec &field) {
         const auto first = bindings.size();
         for (const auto &entry : field.declaration.names)
             bindings.push_back(field.binding(entry));
 
-        // Generate inverse names only for positive explicit long Boolean aliases.
         if (field.negative_names) {
             for (const auto i : std::views::indices(bindings.size()) | std::views::drop(first))
                 if (!bindings[i].is_short &&
-                    binding_constant(field.member, bindings[i]) == std::meta::reflect_constant(true))
+                    std::meta::can_substitute(^^assigns_true, {
+                                                                  binding_constant(field.member, bindings[i])}))
                     bindings.push_back({.is_short = false,
                                         .name = static_text{"no-" + std::string(bindings[i].name.view())},
                                         .action = binding_action::set_false});
