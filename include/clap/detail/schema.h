@@ -20,6 +20,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -282,13 +283,38 @@ private:
             reject("clap: invalid repetition policy", type);
     }
 
-    static consteval void validate_member(std::meta::info member) {
+    static consteval void validate_non_argument(std::meta::info member, std::span<const annotation_entry> entries) {
+        for (const auto &entry : entries) {
+            const auto kind = entry.value.kind;
+            const bool command_metadata =
+                std::meta::is_type(member) && std::meta::is_class_type(member) &&
+                (kind == annotation_kind::description || kind == annotation_kind::help_heading ||
+                 kind == annotation_kind::command_name);
+            if (!command_metadata)
+                reject("clap: annotation is not applicable to a non-argument member", member);
+        }
+    }
+
+    static consteval std::meta::info validate_member(std::meta::info member) {
         if (!std::meta::is_public(member) || std::meta::is_bit_field(member) || !std::meta::has_identifier(member))
             reject("clap: unsupported instance member", member);
         const auto type = std::meta::dealias(std::meta::type_of(member));
         if (std::meta::is_const_type(type) || std::meta::is_volatile_type(type) || std::meta::is_reference_type(type) ||
             std::meta::is_array_type(type))
             reject("clap: unsupported member type", member);
+        return type;
+    }
+
+    static consteval void validate_flatten(std::meta::info member, std::meta::info type,
+                                           std::span<const annotation_entry> entries, settings options) {
+        for (const auto &entry : entries)
+            if (entry.value.kind != annotation_kind::flatten && entry.value.kind != annotation_kind::help_heading)
+                reject("clap: flatten only permits help_heading alongside it", member);
+        validate_command_type(type, options);
+        const auto annotations = read_annotations(type);
+        if (!annotations.empty())
+            validate_named(type, annotation_kind::command_name, annotations,
+                           describe_names(type, annotation_kind::command_name, annotations), false);
     }
 
     static consteval field_declaration read_field(std::meta::info member, std::span<const annotation_entry> entries) {
@@ -419,12 +445,48 @@ private:
         }
     }
 
-    static consteval field_record append_field(std::meta::info member, const std::vector<std::size_t> &path,
-                                               settings options, std::span<const annotation_entry> entries,
-                                               static_text heading, std::vector<binding_record> &bindings,
+    static consteval binding_range validate_and_bind(const member_info &info, const field_declaration &declaration,
+                                                     field_kind kind, repeat_policy repetition, bool negative_names,
+                                                     std::vector<binding_record> &bindings) {
+        const auto first = bindings.size();
+        for (const auto &entry : declaration.names)
+            bindings.push_back(make_binding(entry, info, declaration.count));
+        validate_field(info, declaration, kind, repetition, std::span<const binding_record>{bindings}.subspan(first));
+
+        // Generate inverse names only for positive explicit long Boolean aliases.
+        if (negative_names) {
+            for (const auto i : std::views::indices(bindings.size()) | std::views::drop(first))
+                if (!bindings[i].is_short &&
+                    binding_constant(info.member, bindings[i]) == std::meta::reflect_constant(true))
+                    bindings.push_back({.is_short = false,
+                                        .name = static_text{"no-" + std::string(bindings[i].name.view())},
+                                        .action = binding_action::set_false});
+        }
+        return {.first = first, .count = bindings.size() - first};
+    }
+
+    static consteval bool append_selector(const member_info &info, settings options,
+                                          std::vector<command_record> &commands) {
+        const auto alternatives = std::meta::template_arguments_of(info.type);
+        bool required = true;
+        for (const auto i : std::views::indices(alternatives.size())) {
+            const auto child = std::meta::dealias(alternatives[i]);
+            if (child == ^^std::monostate) {
+                if (i != 0)
+                    reject("clap: monostate must occur once as the first alternative", info.member);
+                required = false;
+                continue;
+            }
+            commands.push_back({.alternative = i, .child = std::define_static_object(schema{child, options, false})});
+        }
+        return required;
+    }
+
+    static consteval field_record append_field(std::meta::info member, std::meta::info type,
+                                               const std::vector<std::size_t> &path, settings options,
+                                               std::span<const annotation_entry> entries, static_text heading,
+                                               std::vector<binding_record> &bindings,
                                                std::vector<command_record> &commands) {
-        validate_member(member);
-        const auto type = std::meta::dealias(std::meta::type_of(member));
         member_info info{
             .member = member,
             .type = type,
@@ -435,46 +497,21 @@ private:
         };
         info.receiver.element = std::meta::dealias(info.receiver.element);
         const auto &receiver = info.receiver;
-        const bool boolean = receiver.element == ^^bool;
         const auto declaration = read_field(member, entries);
         const auto kind = declaration.selector        ? field_kind::selector
                           : declaration.remainder     ? field_kind::remainder
                           : declaration.names.empty() ? field_kind::positional
                           : declaration.count         ? field_kind::counter
                                                       : field_kind::named;
+        const bool flag = kind == field_kind::named && receiver.element == ^^bool;
         const auto repetition = declaration.on_repeat.value_or(options.on_repeat);
-        const auto first = bindings.size();
-        for (const auto &value : declaration.names)
-            bindings.push_back(make_binding(value, info, declaration.count));
-        validate_field(info, declaration, kind, repetition, std::span<const binding_record>{bindings}.subspan(first));
+        const bool negative_names = flag && declaration.negative_names.value_or(options.negative_names);
+        const auto field_bindings = validate_and_bind(info, declaration, kind, repetition, negative_names, bindings);
 
-        // Generate inverse names only for positive explicit long Boolean aliases.
-        if (kind == field_kind::named && boolean && declaration.negative_names.value_or(options.negative_names)) {
-            const auto end = bindings.size();
-            for (const auto i : std::views::indices(end) | std::views::drop(first))
-                if (!bindings[i].is_short && binding_constant(member, bindings[i]) == std::meta::reflect_constant(true))
-                    bindings.push_back({.is_short = false,
-                                        .name = static_text{"no-" + std::string(bindings[i].name.view())},
-                                        .action = binding_action::set_false});
-        }
-
-        bool required = !info.initialized && receiver.shape != receiver_shape::optional &&
-                        receiver.shape != receiver_shape::collection && kind != field_kind::counter &&
-                        !(kind == field_kind::named && boolean);
-        if (kind == field_kind::selector) {
-            const auto alternatives = std::meta::template_arguments_of(type);
-            for (const auto i : std::views::indices(alternatives.size())) {
-                const auto child = std::meta::dealias(alternatives[i]);
-                if (child == ^^std::monostate) {
-                    if (i != 0)
-                        reject("clap: monostate must occur once as the first alternative", member);
-                    required = false;
-                } else {
-                    commands.push_back(
-                        {.alternative = i, .child = std::define_static_object(schema{child, options, false})});
-                }
-            }
-        }
+        const bool required =
+            kind == field_kind::selector
+                ? append_selector(info, options, commands)
+                : receiver.shape == receiver_shape::scalar && !info.initialized && kind != field_kind::counter && !flag;
 
         static_text label;
         if (declaration.value_name) {
@@ -506,39 +543,42 @@ private:
                 .description = declaration.description,
                 .heading = heading,
                 .value_name = label,
-                .bindings = {.first = first, .count = bindings.size() - first},
+                .bindings = field_bindings,
                 .choices = choices};
     }
 
-    static consteval std::size_t validate_layout(std::meta::info type, std::span<const field_record> fields) {
+    static consteval auto make_layout(std::meta::info type, std::span<const field_record> fields, bool has_named) {
+        std::vector<std::size_t> positions;
+        positions.reserve(fields.size());
+        std::size_t position = 0;
         std::optional<field_kind> tail;
         std::size_t suffix_size = 0;
         bool optional = false;
-        bool positional = false;
         for (const auto &field : fields) {
-            const auto member = field_member(type, field.path.view());
+            positions.push_back(position);
             if (field.named())
                 continue;
+            const auto reject_field = [&](std::string_view message) consteval {
+                reject(message, field_member(type, field.path.view()));
+            };
             if (tail) {
                 if (*tail != field_kind::positional || field.kind != field_kind::positional || !field.required)
-                    reject("clap: positional argument after a tail or selector", member);
+                    reject_field("clap: positional argument after a tail or selector");
                 ++suffix_size;
             }
             if (optional && field.required)
-                reject("clap: required positional argument after optional", member);
+                reject_field("clap: required positional argument after optional");
             if (field.kind == field_kind::selector && optional)
-                reject("clap: selector requires a required single positional prefix", member);
-            if (field.kind == field_kind::remainder && !positional &&
-                std::ranges::any_of(fields, [](const auto &candidate) { return candidate.named(); }))
-                reject("clap: named fields are unreachable after immediate remainder", member);
-            // Built-ins may be unreachable too; unlike user fields this is allowed.
+                reject_field("clap: selector requires a required single positional prefix");
+            if (field.kind == field_kind::remainder && position == 0 && has_named)
+                reject_field("clap: named fields are unreachable after immediate remainder");
             if (field.multiple() || field.kind == field_kind::selector)
                 tail = field.kind;
             else if (!field.required)
                 optional = true;
-            positional = true;
+            ++position;
         }
-        return suffix_size;
+        return std::pair{static_range<std::size_t>{positions}, suffix_size};
     }
 
     static consteval void validate_bindings(std::span<const binding_record> bindings, std::meta::info where) {
@@ -599,37 +639,23 @@ private:
         for (auto member : std::meta::members_of(type, std::meta::access_context::unchecked())) {
             const auto entries = read_annotations(member);
             validate_annotations(member, entries);
-            if (std::meta::is_nonstatic_data_member(member)) {
-                const auto heading = resolve_heading(entries, inherited);
-                path.push_back(index++);
-                if (std::ranges::any_of(
-                        entries, [](const auto &entry) { return entry.value.kind == annotation_kind::flatten; })) {
-                    validate_member(member);
-                    for (const auto &entry : entries)
-                        if (entry.value.kind != annotation_kind::flatten &&
-                            entry.value.kind != annotation_kind::help_heading)
-                            reject("clap: flatten only permits help_heading alongside it", member);
-                    const auto nested = std::meta::dealias(std::meta::type_of(member));
-                    validate_command_type(nested, options);
-                    const auto annotations = read_annotations(nested);
-                    if (!annotations.empty())
-                        validate_named(nested, annotation_kind::command_name, annotations,
-                                       describe_names(nested, annotation_kind::command_name, annotations), false);
-                    append_members(nested, options, path, fields, bindings, commands, heading);
-                } else {
-                    fields.push_back(append_field(member, path, options, entries, heading, bindings, commands));
-                }
-                path.pop_back();
-            } else {
-                for (const auto &entry : entries) {
-                    const bool command_metadata = std::meta::is_type(member) && std::meta::is_class_type(member) &&
-                                                  (entry.value.kind == annotation_kind::description ||
-                                                   entry.value.kind == annotation_kind::help_heading ||
-                                                   entry.value.kind == annotation_kind::command_name);
-                    if (!command_metadata)
-                        reject("clap: annotation is not applicable to a non-argument member", member);
-                }
+            if (!std::meta::is_nonstatic_data_member(member)) {
+                validate_non_argument(member, entries);
+                continue;
             }
+
+            const auto member_type = validate_member(member);
+            const auto heading = resolve_heading(entries, inherited);
+            path.push_back(index++);
+            if (std::ranges::any_of(entries,
+                                    [](const auto &entry) { return entry.value.kind == annotation_kind::flatten; })) {
+                validate_flatten(member, member_type, entries, options);
+                append_members(member_type, options, path, fields, bindings, commands, heading);
+            } else {
+                fields.push_back(
+                    append_field(member, member_type, path, options, entries, heading, bindings, commands));
+            }
+            path.pop_back();
         }
     }
 
@@ -644,23 +670,18 @@ private:
         std::vector<command_record> commands;
         std::vector<std::size_t> path;
         append_members(type, options, path, fields, bindings, commands);
-        const auto suffix_size = validate_layout(type, fields);
+        // An immediate remainder may make built-ins unreachable, so check layout before adding them.
+        const auto [positions, suffix_size] = make_layout(type, fields, !bindings.empty());
         const bool help_command = options.help && !commands.empty();
         validate_command_names(commands, help_command, type);
         const auto help = append_builtin(options.help_names, options.help, binding_action::help, bindings);
         const auto version = append_builtin(options.version_names, root && options.version.configured,
                                             binding_action::version, bindings);
         validate_bindings(bindings, type);
-        std::vector<std::size_t> positions(fields.size());
-        std::size_t position = 0;
-        for (const auto i : std::views::indices(fields.size())) {
-            positions[i] = position;
-            position += !fields[i].named();
-        }
         return {.metadata = metadata,
                 .heading = resolve_heading(annotations),
                 .fields = static_range<field_record>{fields},
-                .positions = static_range<std::size_t>{positions},
+                .positions = positions,
                 .suffix_size = suffix_size,
                 .bindings = static_range<binding_record>{bindings},
                 .commands = static_range<command_record>{commands},

@@ -397,6 +397,11 @@ scope_result select_command(Args &args, token_cursor &cursor, token_ref token, b
     return input_error(parse_errc::unknown_command, "Unknown command", token.text, token.argument_index);
 }
 
+template <field_record Field, typename Args>
+bool below_minimum(const Args &args, bool seen) noexcept {
+    return Field.min_items != 0 && (!seen || field_access<Field>(args).size() < Field.min_items);
+}
+
 template <schema Schema, static_text Path, auto Help, typename Args>
 scope_result parse_positional(Args &args, token_cursor &cursor, scope_state<Schema> &state, token_ref token) {
     template for (constexpr auto index : Schema.indices()) {
@@ -405,19 +410,18 @@ scope_result parse_positional(Args &args, token_cursor &cursor, scope_state<Sche
             constexpr auto position = Schema.position(index);
             if (state.position == position) {
                 constexpr auto context = field.identifier.view();
+                auto &seen = state.seen[index];
                 if constexpr (field.multiple() && Schema.suffix_size() != 0) {
-                    if constexpr (field.min_items != 0) {
-                        if (!state.seen[index] || field_access<field>(args).size() < field.min_items)
-                            return assign_text<field>(args, token, context, state.seen[index]);
-                    }
+                    if (below_minimum<field>(args, seen))
+                        return assign_text<field>(args, token, context, seen);
                     constexpr auto delimiter = field.delimiter.view();
                     return state.pending.route(token, delimiter, [&](token_ref value) {
-                        return assign_text<field>(args, value, context, state.seen[index]);
+                        return assign_text<field>(args, value, context, seen);
                     });
                 } else {
                     if constexpr (!field.multiple())
                         ++state.position;
-                    return assign_text<field>(args, token, context, state.seen[index]);
+                    return assign_text<field>(args, token, context, seen);
                 }
             }
         } else if constexpr (field.kind == field_kind::selector) {
@@ -450,7 +454,7 @@ scope_result finish_scope(const Args &args, const scope_state<Schema> &state) {
             if (!state.seen[index])
                 return input_error(code, "Missing required argument", missing_context(Schema, field), std::nullopt);
         } else if constexpr (field.min_items != 0) {
-            if (!state.seen[index] || field_access<field>(args).size() < field.min_items) {
+            if (below_minimum<field>(args, state.seen[index])) {
                 constexpr auto reason = static_text{"Expected at least " + to_decimal(field.min_items) +
                                                     (field.min_items == 1 ? " item" : " items")};
                 return input_error(parse_errc::missing_required_argument, reason.view(), missing_context(Schema, field),
