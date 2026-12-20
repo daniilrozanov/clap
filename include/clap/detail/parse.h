@@ -14,11 +14,9 @@
 #include <clap/settings.h>
 
 #include <array>
-#include <concepts>
 #include <cstddef>
 #include <expected>
 #include <limits>
-#include <meta>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -258,10 +256,7 @@ scope_result apply_binding(Args &args, token_cursor &cursor, token_ref option, s
             ++receiver;
         } else {
             constexpr auto constant = binding_constant(field_member<Args, Field>(), Binding);
-            if constexpr (std::same_as<T, std::string>)
-                receiver = T{[:constant:].view()};
-            else
-                receiver = static_cast<T>([:constant:]);
+            receiver = constant_value<T>([:constant:]);
         }
         seen = true;
         return {};

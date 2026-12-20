@@ -88,6 +88,11 @@ namespace clap {
  *   @ref clap::on_repeat controls repeated occurrences across all aliases.
  * - Alias constants must be implicitly convertible to the unwrapped value type.
  *   Ordinary implicit conversions apply, including narrowing numeric conversions.
+ *   A `char[N]` constant must end in a null byte and is passed as a const array reference.
+ *   Conversion to `std::string` or `std::string_view` stops at the first null byte.
+ *   To preserve embedded nulls, supply an explicitly sized string or view of the
+ *   appropriate type. A `const char*` must point to a null-terminated
+ *   string readable at compile time. Mutable `char*` constants are not supported.
  *   Collections cannot have constant actions.
  *
  * @par Type-derived behavior and requirements

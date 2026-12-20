@@ -5,10 +5,7 @@
 #include <clap/detail/schema.h>
 #include <clap/settings.h>
 
-#include <concepts>
 #include <cstddef>
-#include <meta>
-#include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
@@ -42,10 +39,7 @@ inline constexpr bool nothrow_binding = [] consteval {
         };
     else {
         constexpr auto constant = binding_constant(field_member<Args, Field>(), Binding);
-        if constexpr (std::same_as<T, std::string>)
-            return noexcept(std::declval<Receiver &>() = T{[:constant:].view()});
-        else
-            return noexcept(std::declval<Receiver &>() = static_cast<T>([:constant:]));
+        return noexcept(std::declval<Receiver &>() = constant_value<T>([:constant:]));
     }
 }();
 

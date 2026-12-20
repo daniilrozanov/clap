@@ -14,6 +14,18 @@
 
 namespace custom_noexcept {
 struct scanner_exception {};
+struct conversion_exception {};
+
+template <bool Nothrow>
+struct choice {
+    int selected = 0;
+    choice() = default;
+    choice(long) noexcept(Nothrow) : selected(1) {
+        if constexpr (!Nothrow)
+            throw conversion_exception{};
+    }
+    explicit choice(int) noexcept(!Nothrow) : selected(2) {}
+};
 
 struct overloaded {
     std::string_view text;
@@ -31,6 +43,11 @@ struct clap::scanner<custom_noexcept::overloaded> {
     using result = std::expected<custom_noexcept::overloaded, clap::scan_error>;
     static result scan(std::string_view &);
     static result scan(std::string_view text) noexcept { return custom_noexcept::overloaded{text}; }
+};
+
+template <bool Nothrow>
+struct clap::scanner<custom_noexcept::choice<Nothrow>> {
+    static std::expected<custom_noexcept::choice<Nothrow>, clap::scan_error> scan(std::string_view);
 };
 
 template <bool Nothrow>
@@ -204,6 +221,20 @@ TEMPLATE_TEST_CASE("named flags with negative names are nothrow parseable", "[pa
     success<args, negative_names>({"app", "--color"}, [](const auto &actual) { CHECK(actual.color == true); });
     success<args, negative_names>({"app", "--color", "--no-color"},
                                   [](const auto &actual) { CHECK(actual.color == false); });
+}
+
+TEST_CASE("constant actions use the implicit constructor and its exception specification", "[parse][noexcept]") {
+    struct safe {
+        [[= clap::long_arg("preset", 7)]] custom_noexcept::choice<true> value;
+    };
+    struct throwing {
+        [[= clap::long_arg("preset", 7)]] custom_noexcept::choice<false> value;
+    };
+    specification<safe, true>();
+    specification<throwing, false>();
+    success<safe>({"app", "--preset"}, [](const safe &actual) { CHECK(actual.value.selected == 1); });
+    inspect<throwing>({"app", "--preset"},
+                      [](auto parse) { CHECK_THROWS_AS(parse(), custom_noexcept::conversion_exception); });
 }
 
 TEST_CASE("counter reset increment and constant actions are nothrow parseable", "[parse][noexcept]") {

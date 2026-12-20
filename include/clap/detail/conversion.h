@@ -1,6 +1,7 @@
 #ifndef CLAP_DETAIL_CONVERSION_H
 #define CLAP_DETAIL_CONVERSION_H
 
+#include <clap/annotations.h>
 #include <clap/detail/annotations.h>
 #include <clap/detail/argument.h>
 #include <clap/detail/utils.h>
@@ -21,6 +22,22 @@
 #include <utility>
 
 namespace clap::detail {
+
+// Returning the source uses copy-initialization; a cast could select an explicit constructor.
+template <typename T, typename Source>
+T constant_value(Source &&source) noexcept(std::is_nothrow_convertible_v<Source, T>) {
+    return std::forward<Source>(source);
+}
+
+template <typename T, typename Source>
+T constant_value(const text_constant<Source> &source) noexcept(std::same_as<T, std::string_view> ||
+                                                               (std::same_as<Source, std::string_view> &&
+                                                                std::is_nothrow_convertible_v<Source, T>)) {
+    if constexpr (std::same_as<T, std::string_view> || std::same_as<Source, std::string_view>)
+        return source.text.view();
+    else
+        return std::string(source.text.view());
+}
 
 inline bool decimal_number(std::string_view text) {
     std::size_t i = 0;

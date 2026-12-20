@@ -10,7 +10,6 @@
 
 #include <algorithm>
 #include <array>
-#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <meta>
@@ -482,11 +481,22 @@ class schema_builder {
                     continue;
                 if (receiver.shape == receiver_shape::collection)
                     reject("clap: constants cannot target collections", member);
-                // Constants must be implicitly convertible to the value type, as in copy-initialization.
-                if (!std::meta::extract<bool>(std::meta::substitute(
-                        ^^std::convertible_to, {
-                                                   std::meta::type_of(entry.value.constant), receiver.element})))
+                const auto constant = entry.value.constant;
+                const auto stored = std::meta::type_of(constant);
+                if (stored == ^^char *)
+                    reject("clap: mutable character pointer constant", member);
+                auto source = stored;
+                if (stored == ^^const text_constant<std::string_view>)
+                    source = ^^std::string_view;
+                else if (stored == ^^const text_constant<std::string>)
+                    source = ^^std::string;
+                else if (!std::meta::is_value(constant))
+                    source = std::meta::add_lvalue_reference(stored);
+                if (!std::meta::is_convertible_type(source, receiver.element))
                     reject("clap: incompatible constant", member);
+                if (std::meta::is_array_type(stored) &&
+                    std::meta::extract<const char *>(constant)[std::meta::extent(stored) - 1] != '\0')
+                    reject("clap: character array constant requires a final null terminator", member);
             }
         }
 

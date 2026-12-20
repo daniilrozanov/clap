@@ -6,6 +6,7 @@
 #include <concepts>
 #include <cstddef>
 #include <meta>
+#include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
@@ -76,13 +77,20 @@ struct annotation {
     std::size_t minimum = 0;
 };
 
-// Reflect typed action constants, promoting text while preserving full string-literal lengths.
+// Neither string nor string_view is structural. Keep the source type alongside the promoted bytes.
+template <typename T>
+struct text_constant {
+    static_text text;
+};
+
 template <typename T>
 consteval std::meta::info reflect_action_constant(const T &value) {
     if constexpr (std::is_array_v<T> && std::same_as<std::remove_extent_t<T>, char>)
-        return std::meta::reflect_constant(static_text{std::string_view{value, std::extent_v<T> - 1}});
-    else if constexpr (std::convertible_to<const T &, std::string_view>)
-        return std::meta::reflect_constant(static_text{std::string_view{value}});
+        return std::meta::reflect_constant_array(value);
+    else if constexpr (std::same_as<T, const char *>)
+        return std::meta::reflect_constant(std::define_static_string(std::string_view{value}));
+    else if constexpr (std::same_as<T, std::string> || std::same_as<T, std::string_view>)
+        return std::meta::reflect_constant(text_constant<T>{static_text{value}});
     else
         return std::meta::reflect_constant(value);
 }
@@ -197,6 +205,7 @@ struct min_items_factory {
  * A constant argument overrides these actions for this name.
  * Flags, increments, and constant assignments take no input value.
  * The constant must be implicitly convertible to the field's value type.
+ * See @ref clap::parse for character array lengths and constant storage.
  *
  * @par Names
  * Names are single case-sensitive ASCII letters, digits or punctuation (`0x21`–`0x7E`),
@@ -227,6 +236,7 @@ inline constexpr detail::name_factory<detail::annotation_kind::short_name> short
  * A constant argument overrides these actions for this name.
  * Flags, increments, and constant assignments take no input value.
  * The constant must be implicitly convertible to the field's value type.
+ * See @ref clap::parse for character array lengths and constant storage.
  *
  * @par Names
  * Names are case-sensitive.

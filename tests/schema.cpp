@@ -6,6 +6,7 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <limits>
 #include <set>
 #include <string_view>
@@ -30,6 +31,12 @@ struct by_reference {};
 template <typename Extra>
 struct overloaded {};
 
+struct from_view {
+    from_view() = default;
+    from_view(std::string_view);
+    explicit from_view(int);
+};
+
 struct unassignable {
     int data;
     unassignable &operator=(const unassignable &) = delete;
@@ -51,6 +58,11 @@ struct clap::scanner<custom_schema::overloaded<Extra>> {
     using result = std::expected<custom_schema::overloaded<Extra>, clap::scan_error>;
     static result scan(std::string_view);
     static result scan(Extra);
+};
+
+template <>
+struct clap::scanner<custom_schema::from_view> {
+    static std::expected<custom_schema::from_view, clap::scan_error> scan(std::string_view);
 };
 
 template <>
@@ -521,6 +533,15 @@ TEST_CASE("aliases retain individual actions and optional element types", "[sche
 }
 
 TEST_CASE("constant compatibility follows copy-initialization", "[schema][constant]") {
+    struct literal {
+        [[= clap::long_arg("preset", "-")]] custom_schema::from_view value;
+    };
+    struct view {
+        [[= clap::long_arg("preset", std::string_view{"-"})]] custom_schema::from_view value;
+    };
+    CHECK_FALSE(schema_accepts<literal>());
+    CHECK(schema_accepts<view>());
+    CHECK_FALSE(schema_accepts<ConstantField<custom_schema::from_view, 7>>());
     CHECK(schema_accepts<ConstantField<unsigned, 0>>());
     CHECK(schema_accepts<ConstantField<unsigned, -1>>());
     CHECK(schema_accepts<ConstantField<int, 1.5>>());
@@ -544,6 +565,32 @@ TEST_CASE("constant compatibility follows copy-initialization", "[schema][consta
     CHECK(schema_accepts<ConstantField<unsigned long long, 18446744073709551616.0>>());
     CHECK(schema_accepts<ConstantField<unsigned, -0.5>>());
     CHECK(schema_accepts<ConstantField<float, std::numeric_limits<double>::max()>>());
+}
+
+TEST_CASE("character array constants require a final null terminator", "[schema][constant]") {
+    static constexpr char bytes[]{'a', 'b', 'c'};
+    static char buffer[]{'a', 'b', 'c'};
+    constexpr char *address = buffer;
+    struct mutable_pointer {
+        [[= clap::long_arg("text", address)]] std::string_view text;
+    };
+    struct unsafe {
+        [[= clap::long_arg("path", bytes)]] std::filesystem::path path;
+    };
+    struct unterminated_string {
+        [[= clap::long_arg("text", bytes)]] std::string text;
+    };
+    struct unterminated_view {
+        [[= clap::short_arg('v', bytes)]] std::optional<std::string_view> view;
+    };
+    struct bounded {
+        [[= clap::long_arg("path", std::string_view{bytes, 3})]] std::filesystem::path path;
+    };
+    CHECK_FALSE(schema_accepts<mutable_pointer>());
+    CHECK_FALSE(schema_accepts<unsafe>());
+    CHECK_FALSE(schema_accepts<unterminated_string>());
+    CHECK_FALSE(schema_accepts<unterminated_view>());
+    CHECK(schema_accepts<bounded>());
 }
 
 TEST_CASE("annotation multiplicity and applicability are declaration errors", "[schema]") {
@@ -1202,9 +1249,9 @@ TEST_CASE("string constants and static annotation text preserve their lengths", 
     constexpr bool preserved = [] consteval {
         const clap::detail::schema command{^^Text};
         const auto &field = command.fields()[0];
-        const auto text = std::meta::extract<clap::detail::static_text>(
+        const auto &text = std::meta::extract<const char (&)[4]>(
             clap::detail::binding_constant(^^Text::value, command.bindings(field)[1]));
-        return text.size == 3 && text.view()[1] == '\0' && text.view()[2] == 'b' && field.description.size > 50;
+        return std::string_view{text, 4} == std::string_view{"a\0b", 4} && field.description.size > 50;
     }();
     CHECK(preserved);
 }

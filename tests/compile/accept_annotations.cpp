@@ -41,6 +41,6 @@ static_assert(!minimum_argument<const char *>);
 static_assert([] consteval {
     const auto values = std::meta::annotations_of(^^Args::value);
     const auto name = std::meta::extract<clap::detail::annotation>(values[0]);
-    const auto text = std::meta::extract<clap::detail::static_text>(name.constant);
-    return text.view() == std::string_view{"a\0b", 3};
+    const auto &text = std::meta::extract<const char (&)[4]>(name.constant);
+    return std::string_view{text, 4} == std::string_view{"a\0b", 4};
 }());

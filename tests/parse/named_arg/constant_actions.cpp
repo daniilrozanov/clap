@@ -1,7 +1,24 @@
 #include "../support.hpp"
 #include <catch2/catch_template_test_macros.hpp>
+#include <expected>
+#include <filesystem>
 #include <optional>
 #include <type_traits>
+
+namespace {
+template <typename Source>
+struct destination {
+    std::string_view text;
+    destination() = default;
+    destination(Source source) noexcept : text(source) {}
+};
+} // namespace
+
+template <typename Source>
+struct clap::scanner<destination<Source>> {
+    static std::expected<destination<Source>, clap::scan_error> scan(std::string_view);
+};
+
 namespace {
 struct Args {
     static constexpr int ignored = 0;
@@ -9,7 +26,7 @@ struct Args {
     bool operator==(const Args &) const = default;
 };
 struct Constant {
-    [[= clap::long_arg("preset", "x\0y")]] std::optional<std::string> value;
+    [[= clap::long_arg("preset", std::string{"x\0y", 3})]] std::optional<std::string> value;
 };
 } // namespace
 TEST_CASE("constant and value aliases execute in order", "[parse][constant]") {
@@ -19,6 +36,60 @@ TEST_CASE("constant and value aliases execute in order", "[parse][constant]") {
     parse_test::success(Args{4}, {"app", "--value", "3", "--default"});
     parse_test::success(Args{3}, {"app", "--default", "--value", "3"});
 }
+
+TEST_CASE("path constants and scanned paths share an output field", "[parse][constant]") {
+    struct pack {
+        [[ = clap::long_arg, = clap::long_arg("stdout", "-"),
+           = clap::short_arg('s', std::string_view{"out"}) ]] std::filesystem::path output;
+        bool operator==(const pack &) const = default;
+    };
+    parse_test::success(pack{"-"}, {"app", "--stdout"});
+    parse_test::success(pack{"out"}, {"app", "--output", "-", "-s"});
+    parse_test::success(pack{"file"}, {"app", "--stdout", "--output", "file"});
+}
+
+TEST_CASE("path constants use the source type's effective range", "[parse][constant]") {
+    struct args {
+        [[= clap::short_arg('a', "x\0y")]] std::filesystem::path array;
+        [[= clap::short_arg('v', std::string_view{"x\0y", 3})]] std::filesystem::path view;
+    };
+    STATIC_REQUIRE_FALSE(noexcept(clap::parse<args>(0, nullptr)));
+    parse_test::inspect<args>({"app", "-av"}, [](const args &actual) {
+        CHECK(actual.array.native() == std::filesystem::path{"x"}.native());
+        CHECK(actual.view.native() == std::filesystem::path{std::string_view{"x\0y", 3}}.native());
+    });
+}
+
+TEST_CASE("custom constant constructors receive the declared source without scanning", "[parse][constant]") {
+    constexpr const char *pointer = "ptr";
+    struct args {
+        [[= clap::long_arg("array", "abc")]] destination<const char (&)[4]> array;
+        [[= clap::long_arg("pointer", pointer)]] destination<const char *> ptr;
+        [[= clap::long_arg("view", std::string_view{"x\0y", 3})]] std::optional<destination<std::string_view>> view;
+    };
+    STATIC_REQUIRE(noexcept(clap::parse<args>(0, nullptr)));
+    parse_test::inspect<args>({"app", "--array", "--pointer", "--view"}, [](const args &actual) {
+        CHECK(actual.array.text == "abc");
+        CHECK(actual.ptr.text == "ptr");
+        REQUIRE(actual.view);
+        CHECK(actual.view->text == std::string_view{"x\0y", 3});
+    });
+}
+
+TEST_CASE("view-like typed constants keep their own conversions", "[parse][constant]") {
+    struct preset {
+        constexpr operator std::string_view() const noexcept { return "view"; }
+        operator int() const noexcept { return 7; }
+        operator std::string() const { return "owned"; }
+    };
+    struct args {
+        [[= clap::short_arg('i', preset{})]] int number;
+        [[= clap::short_arg('s', preset{})]] std::string text;
+        bool operator==(const args &) const = default;
+    };
+    parse_test::success(args{7, "owned"}, {"app", "-is"});
+}
+
 TEST_CASE("constant aliases are required zero-value actions", "[parse][constant]") {
     SECTION("absent") {
         parse_test::error<Args>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "value");
@@ -112,9 +183,9 @@ TEMPLATE_TEST_CASE("constant actions support scalar and optional builtin receive
     parse_test::success(OptionalConstant{T{value}}, {"app", "--preset"});
 }
 
-TEST_CASE("constant string views preserve static text and embedded nul", "[parse][constant][string_view]") {
+TEST_CASE("sized constant string views preserve static text and embedded nul", "[parse][constant][string_view]") {
     struct args {
-        [[ = clap::long_arg, = clap::long_arg("preset", "x\0y") ]] std::string_view value;
+        [[ = clap::long_arg, = clap::long_arg("preset", std::string_view{"x\0y", 3}) ]] std::string_view value;
         [[= clap::long_arg("empty", std::string_view{})]] std::optional<std::string_view> empty;
     };
     STATIC_REQUIRE(noexcept(clap::parse<args>(0, nullptr)));
@@ -130,7 +201,20 @@ TEST_CASE("constant string views preserve static text and embedded nul", "[parse
     CHECK(actual.empty->empty());
 }
 
-TEST_CASE("constant text preserves embedded nul in independent optional storage", "[parse][constant]") {
+TEST_CASE("string and view constants follow the source type's length", "[parse][constant]") {
+    struct args {
+        [[= clap::short_arg('a', "x\0y")]] std::string text;
+        [[= clap::short_arg('b', "x\0y")]] std::string_view view;
+        [[= clap::short_arg('c', std::string{"x\0y", 3})]] std::string_view owned_source;
+    };
+    parse_test::inspect<args>({"app", "-abc"}, [](const args &actual) {
+        CHECK(actual.text == "x");
+        CHECK(actual.view == "x");
+        CHECK(actual.owned_source == std::string_view{"x\0y", 3});
+    });
+}
+
+TEST_CASE("sized string constants preserve embedded nul in independent optional storage", "[parse][constant]") {
     const std::string expected{"x\0y", 3};
     parse_test::inspect<Constant>({"app", "--preset"}, [&](const Constant &actual) {
         REQUIRE(actual.value);

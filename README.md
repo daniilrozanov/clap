@@ -349,6 +349,12 @@ replace the inferred name; a bare `enum_name` includes it as an alias. Enum
 constants in `long_arg` are C++ values, independent of these text aliases.
 
 Alias constants must be implicitly convertible to the field's value type.
+For example, `clap::long_arg("stdout", "-")` can assign a `std::filesystem::path`,
+but a `std::string_view` constant cannot implicitly construct a `std::string`.
+Character array constants must end in a null byte. As in ordinary C++, `"x\0y"`
+converts to `"x"` for `std::string`, `std::string_view` and `std::filesystem::path`.
+To keep all three bytes, use `std::string{"x\0y", 3}` for an owned string or
+`std::string_view{"x\0y", 3}` for a view.
 
 ### Numeric, character, and positional Boolean values
 
