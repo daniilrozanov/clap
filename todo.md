@@ -274,6 +274,10 @@ These are outside the initial feature set, not authorization to implement them.
   mixing it with another delimiter annotation is a duplicate annotation error.
   Raw remainder tokens reach their element scanner unchanged regardless of the
   global delimiter.
+- `settings::split_after_separator` defaults to true. When false, the first
+  recognized `--` disables splitting and delimiter-driven suffix routing for
+  subsequent operands, including field overrides. Keep earlier suffix candidates
+  eligible. A `--` consumed by an option or raw remainder is data.
 - Each named occurrence consumes one value token, then splits it. Append pieces
   and repeated occurrences in command-line order, preserving duplicates. The
   first supplied element replaces initializer defaults.

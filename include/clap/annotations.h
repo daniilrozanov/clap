@@ -519,6 +519,8 @@ inline constexpr detail::negative_factory negative_names{};
  * `[[=clap::delimiter("")]]` to keep each token as one element.
  * Without this annotation, the field follows @ref clap::settings::delimiter.
  * An explicit delimiter enables splitting even when globally disabled.
+ * Setting @ref clap::settings::split_after_separator to false suppresses even an explicit
+ * delimiter for positional tokens following the `--` separator.
  *
  * @par Behavior
  * Applies to named and positional `std::vector<T>` fields.

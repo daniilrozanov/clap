@@ -200,15 +200,13 @@ void reset_fields(Args &args) {
 
 // Each specialization converts to the member's exact value type and splices direct access.
 template <field_record Field, typename Args>
-scope_result assign_text(Args &args, token_ref value, std::string_view context,
-                         bool &seen) noexcept(nothrow_text_assignment<Args, Field>) {
+scope_result
+assign_text(Args &args, token_ref value, std::string_view context, bool &seen,
+            std::string_view delimiter = Field.delimiter.view()) noexcept(nothrow_text_assignment<Args, Field>) {
     using T = field_value<Args, Field>;
     auto &receiver = field_access<Field>(args);
-    constexpr auto delimiter = Field.delimiter.view();
     while (true) {
-        auto end = std::string_view::npos;
-        if constexpr (!delimiter.empty())
-            end = value.text.find(delimiter);
+        const auto end = delimiter.empty() ? std::string_view::npos : value.text.find(delimiter);
         auto converted = scanner<T>::scan(value.text.substr(0, end));
         if (!converted)
             return std::unexpected(parse_error{.code = parse_errc::invalid_value,
@@ -383,18 +381,19 @@ scope_result parse_positional(Args &args, token_cursor &cursor, scope_state<Sche
             if (state.position == position) {
                 constexpr auto context = field.identifier.view();
                 auto &seen = state.seen[index];
+                const auto delimiter =
+                    Schema.split_after_separator || cursor.recognize ? field.delimiter.view() : std::string_view{};
+                auto assign = [&](token_ref value) {
+                    return assign_text<field>(args, value, context, seen, delimiter);
+                };
                 if constexpr (field.multiple() && Schema.suffix_size() != 0) {
-                    if (below_minimum<field>(args, seen))
-                        return assign_text<field>(args, token, context, seen);
-                    constexpr auto delimiter = field.delimiter.view();
-                    return state.pending.route(token, delimiter, [&](token_ref value) {
-                        return assign_text<field>(args, value, context, seen);
-                    });
-                } else {
-                    if constexpr (!field.multiple())
-                        ++state.position;
-                    return assign_text<field>(args, token, context, seen);
+                    // Candidates buffered before `--` cannot contain the then-active delimiter.
+                    if (!below_minimum<field>(args, seen))
+                        return state.pending.route(token, delimiter, assign);
                 }
+                if constexpr (!field.multiple())
+                    ++state.position;
+                return assign(token);
             }
         } else if constexpr (field.kind == field_kind::selector) {
             constexpr auto position = Schema.position(index);

@@ -74,6 +74,8 @@ TEST_CASE("required suffixes fill left to right within the selected command", "[
     parse_test::success<Root, clap::settings{.delimiter = clap::no_delim}>(
         Root{Move{"p", {"a", "b", "c", "", "d", ""}, "", 1, "out"}},
         {"app", "move", "p", "a", "b", "c", ";d;", "1", "out"});
+    parse_test::success<Root, clap::settings{.delimiter = clap::no_delim, .split_after_separator = false}>(
+        Root{Move{"p", {"a", "b"}, "", 1, "out;2026"}}, {"app", "move", "p", "a;b", "1", "--", "out;2026"});
     parse_test::error<Root>({"app", "move", "p", "1"}, clap::parse_errc::missing_required_argument, std::nullopt,
                             "second");
     const auto help = parse_test::help<Root>({"app", "move", "--help"});
@@ -114,6 +116,11 @@ TEST_CASE("positional minima count supplied elements before the required suffix"
     parse_test::success(Pair{{"a", "b", "c"}, "out"}, {"app", "a,b,c", "out"});
     parse_test::success(Pair{{"", ""}, "out"}, {"app", ",", "out"});
     parse_test::success(Pair{{"", ""}, "out"}, {"app", "", "", "out"});
+    constexpr clap::settings options{.split_after_separator = false};
+    parse_test::success<Pair, options>(Pair{{"a", "", "b,c"}, "out,2026"}, {"app", "a,", "--", "b,c", "out,2026"});
+    parse_test::success<Pair, options>(Pair{{"a,b", ""}, "out"}, {"app", "--", "a,b", "", "out"});
+    parse_test::error<Pair, options>({"app", "--", "a,b", "out"}, clap::parse_errc::missing_required_argument,
+                                     std::nullopt, "destination");
 }
 
 TEST_CASE("explicit zero minima preserve vector defaults and suffix routing", "[parse][collection][min_items]") {

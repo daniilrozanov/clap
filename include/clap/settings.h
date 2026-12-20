@@ -136,6 +136,17 @@ struct settings {
      * Disabled help reserves no names.
      */
     detail::builtin_names help_names{short_arg('h'), long_arg("help")};
+
+    /**
+     * Continue ordinary positional vector splitting after the `--` separator.
+     *
+     * By default the effective delimiter still applies. Set false to keep each
+     * subsequent token whole, even with an explicit @ref clap::delimiter.
+     * Delimiter text in those tokens no longer forces them or earlier candidates
+     * into the vector ahead of a required suffix. Conversion and @ref clap::min_items still apply.
+     * A `--` consumed as an option value or by @ref clap::remainder is not a separator.
+     */
+    bool split_after_separator = true;
 };
 
 } // namespace clap

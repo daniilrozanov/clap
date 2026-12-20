@@ -47,3 +47,29 @@ TEST_CASE("separator does not switch collection receivers", "[parse][separator]"
     };
     parse_test::success(Collection{{"before", "-qq", "--"}, false}, {"app", "before", "--", "-qq", "--"});
 }
+
+TEST_CASE("only a recognized separator can stop vector splitting", "[parse][separator][delimiter]") {
+    struct Values {
+        [[ = clap::short_arg('i'), = clap::long_arg ]] std::vector<std::string> include;
+        std::vector<std::string> files;
+        bool operator==(const Values &) const = default;
+    };
+    constexpr clap::settings options{.split_after_separator = false};
+    parse_test::success<Values, options>(Values{{"--", "x", "y"}, {"a", "b", "-c,d", "--", "e,f"}},
+                                         {"app", "--include", "--", "-i", "x,y", "a,b", "--", "-c,d", "--", "e,f"});
+    parse_test::success<Values, options>(Values{{"--"}, {"a", "b"}}, {"app", "-i", "--", "a,b"});
+}
+
+TEST_CASE("unsplit operands still go through the element scanner", "[parse][separator][delimiter]") {
+    struct Numbers {
+        std::vector<int> values;
+    };
+    parse_test::argv_input input{"app", "1,2", "--", "-3,-2"};
+    const auto result =
+        clap::parse<Numbers, clap::settings{.split_after_separator = false}>(input.argc(), input.argv());
+    REQUIRE_FALSE(result);
+    CHECK(result.error().code == clap::parse_errc::invalid_value);
+    CHECK(result.error().argument_index == 3);
+    CHECK(result.error().context == "values");
+    CHECK(result.error().cause.has_value());
+}

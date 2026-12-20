@@ -570,6 +570,12 @@ removes this routing restriction.
 This rule applies only within the vector/suffix region, not to required prefixes
 or named option values; existing empty-piece, whitespace, and quoting rules remain.
 
+By default, `--` ends option recognition but leaves splitting enabled. Use
+`clap::settings{.split_after_separator = false}` to keep subsequent operands
+whole, even with a field delimiter override. For example, `app a,b -- "c,d" "out,2026"`
+then supplies sources `{"a","b","c,d"}` and destination `"out,2026"`.
+Only a recognized separator changes splitting; `--` consumed as an option value is data.
+
 In this layout, an option error or help request may take precedence over an
 invalid positional value earlier in the input.
 

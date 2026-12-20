@@ -161,6 +161,9 @@ namespace clap {
  * - **Separator:** outside raw capture and option values, the first `--` is removed.
  *   It disables option and subcommand recognition, including help, for the remaining invocation.
  *   Later `--` tokens are positional data.
+ *   By default, positional vectors still split tokens. With @ref clap::settings::split_after_separator
+ *   set to false, subsequent tokens have no active delimiter, even with a field override.
+ *   The separator itself does not assign or discard pending suffix candidates.
  *   Positional conversion and missing-requirement checks still apply.
  * - **Long option:** while recognition is enabled, `--name` selects an exact long alias.
  *   `--name=value` splits at the first `=`.
@@ -200,7 +203,7 @@ namespace clap {
  *   @ref clap::count controls counter updates.
  *   @ref clap::settings::negative_names controls generated Boolean aliases.
  * - Text assignments invoke @ref clap::scanner for the unwrapped value type.
- *   Ordinary vector tokens are split before scanning; each element is scanned in order.
+ *   Ordinary vectors apply any enabled splitting before scanning each element in order.
  *   Remainders scan each whole token once.
  *   A split-element failure retains the original token index and field or alias context.
  *   Constants and counter updates bypass scanning.

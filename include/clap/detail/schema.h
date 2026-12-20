@@ -161,6 +161,7 @@ public:
     const static_range<binding_record> binding_table;
     const static_range<command_record> children;
     const bool has_help_command;
+    const bool split_after_separator;
     const std::size_t help_begin;
 
 private:
@@ -704,7 +705,8 @@ private:
 consteval schema::schema(const schema_builder &source, named_description metadata, static_text heading)
     : metadata(metadata), heading(heading), field_table(source.fields), positions(source.positions),
       suffix_count(source.suffix_size), binding_table(source.bindings), children(source.commands),
-      has_help_command(source.help_command()), help_begin(source.help_begin) {}
+      has_help_command(source.help_command()), split_after_separator(source.options.split_after_separator),
+      help_begin(source.help_begin) {}
 
 consteval schema::schema(std::meta::info type, settings options) : schema(schema_builder{options}(type)) {}
 
