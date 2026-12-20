@@ -243,10 +243,17 @@ private:
         for (const auto i : std::views::indices(names.size())) {
             if (kind == annotation_kind::command_name && !valid_long_name(names[i].view()))
                 reject("clap: invalid command name", declaration);
-            for (const auto j : std::views::indices(i))
-                if (names[i].view() == names[j].view())
-                    reject("clap: duplicate text alias", declaration);
+            if (has_alias(names.first(i), names[i].view()))
+                reject("clap: duplicate text alias", declaration);
         }
+    }
+
+    static consteval void register_aliases(std::vector<static_text> &seen, std::span<const static_text> names,
+                                           std::string_view duplicate, std::meta::info where) {
+        for (const auto &name : names)
+            if (has_alias(seen, name.view()))
+                reject(duplicate, where);
+        seen.append_range(names);
     }
 
     static consteval void validate_enum(std::meta::info type, std::span<const named_description> choices) {
@@ -260,11 +267,7 @@ private:
             const auto value = enumerators[index];
             const auto &choice = choices[index];
             validate_named(value, annotation_kind::enum_name, read_annotations(value), choice);
-            for (const auto &name : choice.names.view()) {
-                if (std::ranges::any_of(names, [&](const auto &previous) { return previous.view() == name.view(); }))
-                    reject("clap: duplicate enum alias", value);
-                names.push_back(name);
-            }
+            register_aliases(names, choice.names.view(), "clap: duplicate enum alias", value);
         }
     }
 
@@ -556,16 +559,11 @@ private:
 
     static consteval void validate_command_names(std::span<const command_record> commands, bool help_command,
                                                  std::meta::info where) {
-        for (const auto i : std::views::indices(commands.size())) {
-            for (const auto &name : commands[i].child->names()) {
-                if (help_command && name.view() == "help")
-                    reject("clap: duplicate command alias", where);
-                for (const auto j : std::views::indices(i))
-                    for (const auto &previous : commands[j].child->names())
-                        if (name.view() == previous.view())
-                            reject("clap: duplicate command alias", where);
-            }
-        }
+        std::vector<static_text> names;
+        if (help_command)
+            names.push_back(static_text{"help"});
+        for (const auto &command : commands)
+            register_aliases(names, command.child->names(), "clap: duplicate command alias", where);
     }
 
     static consteval binding_range append_builtin(builtin_names names, bool enabled, binding_action action,

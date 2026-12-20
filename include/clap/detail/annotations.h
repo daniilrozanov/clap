@@ -5,6 +5,7 @@
 #include <clap/detail/argument.h>
 #include <clap/detail/utils.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <meta>
 #include <optional>
@@ -61,6 +62,10 @@ struct named_description {
     static_range<static_text> names;
     static_text description;
 };
+
+constexpr bool has_alias(std::span<const static_text> names, std::string_view text) {
+    return std::ranges::contains(names, text, &static_text::view);
+}
 
 // Obtain a declaration's identifier, using the primary template name for specializations.
 consteval std::string_view declaration_identifier(std::meta::info declaration) {

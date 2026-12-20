@@ -188,9 +188,8 @@ struct scanner<T> {
         template for (constexpr auto index : std::views::indices(detail::enum_description<^^T>.count)) {
             constexpr auto enumerator = std::meta::enumerators_of(^^T)[index];
             constexpr auto names = detail::enum_description<^^T>.view()[index].names;
-            for (const auto &name : names.view())
-                if (text == name.view())
-                    return [:enumerator:];
+            if (detail::has_alias(names.view(), text))
+                return [:enumerator:];
         }
         return std::unexpected(scan_error{scan_error::invalid_scanned_value});
     }

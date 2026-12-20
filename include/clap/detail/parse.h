@@ -2,6 +2,7 @@
 #define CLAP_DETAIL_PARSE_H
 
 #include <clap/annotations.h>
+#include <clap/detail/annotations.h>
 #include <clap/detail/argument.h>
 #include <clap/detail/conversion.h>
 #include <clap/detail/help.h>
@@ -19,7 +20,6 @@
 #include <limits>
 #include <meta>
 #include <optional>
-#include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -240,30 +240,23 @@ scope_result assign_text(Args &args, token_ref value, std::string_view context,
     }
 }
 
-template <field_record Field>
-bool repeat_rejected(bool seen) {
-    if constexpr (Field.on_repeat == repeat_policy::error)
-        return seen;
-    return false;
-}
-
 // Consumption belongs to a spelling, not a field. Zero-value names keep scanning short groups.
 template <field_record Field, binding_record Binding, typename Args>
 scope_result apply_binding(Args &args, token_cursor &cursor, token_ref option, std::optional<token_ref> attached,
                            bool &seen) noexcept(nothrow_binding<Args, Field, Binding>) {
     constexpr auto context = Binding.name.view();
-    if constexpr (Binding.action == binding_action::value) {
-        if (!attached && cursor.empty())
-            return input_error(parse_errc::missing_value, "Missing value", context, option.argument_index);
-        if (repeat_rejected<Field>(seen))
-            return input_error(parse_errc::repeated_argument, "Repeated argument", context, option.argument_index);
+    constexpr bool takes_value = Binding.action == binding_action::value;
+    if (takes_value && !attached && cursor.empty())
+        return input_error(parse_errc::missing_value, "Missing value", context, option.argument_index);
+    if (!takes_value && attached)
+        return input_error(parse_errc::unexpected_value, "Unexpected value", context, option.argument_index);
+    if (Field.on_repeat == repeat_policy::error && seen)
+        return input_error(parse_errc::repeated_argument, "Repeated argument", context, option.argument_index);
+
+    if constexpr (takes_value) {
         const auto value = attached ? *attached : cursor.take();
         return assign_text<Field>(args, value, context, seen);
     } else {
-        if (attached)
-            return input_error(parse_errc::unexpected_value, "Unexpected value", context, option.argument_index);
-        if (repeat_rejected<Field>(seen))
-            return input_error(parse_errc::repeated_argument, "Repeated argument", context, option.argument_index);
         using T = field_value<Args, Field>;
         auto &receiver = field_access<Field>(args);
         if constexpr (Binding.action == binding_action::increment) {
@@ -330,39 +323,33 @@ scope_result parse_long(Args &args, token_cursor &cursor, scope_state<Schema> &s
 }
 
 // A matched value-taking spelling consumes the rest of the group, including any '='.
-template <schema Schema, static_text Path, auto Help, typename Args>
-scope_result parse_short(Args &args, token_cursor &cursor, scope_state<Schema> &state, token_ref token) {
-    for (const auto offset : std::views::indices(token.text.size()) | std::views::drop(1)) {
-        if constexpr (!Schema.builtin_bindings().empty())
-            if (const auto request = find_builtin<Schema>(true, token.text.substr(offset, 1));
-                request != binding_action::none)
-                return terminal_request<Schema, Path, Help>(request, token);
-        bool matched = false;
-        template for (constexpr auto index : Schema.indices()) {
-            constexpr auto field = Schema.fields()[index];
-            template for (constexpr auto binding : Schema.bindings(field)) {
-                if constexpr (binding.is_short) {
-                    constexpr auto letter = binding.name.view().front();
-                    if (!matched && token.text[offset] == letter) {
-                        matched = true;
-                        if constexpr (binding.action == binding_action::value) {
-                            const auto suffix = token.text.substr(offset + 1);
-                            const auto attached = suffix.empty()
-                                                      ? std::optional<token_ref>{}
-                                                      : std::optional<token_ref>{{suffix, token.argument_index}};
-                            return apply_binding<field, binding>(args, cursor, token, attached, state.seen[index]);
-                        } else {
-                            auto result =
-                                apply_binding<field, binding>(args, cursor, token, std::nullopt, state.seen[index]);
-                            if (!result || !std::holds_alternative<std::monostate>(*result))
-                                return result;
-                        }
-                    }
-                }
+template <schema Schema, typename Args>
+scope_result consume_short(Args &args, token_cursor &cursor, scope_state<Schema> &state, token_ref token,
+                           std::string_view &group) {
+    template for (constexpr auto index : Schema.indices()) {
+        constexpr auto field = Schema.fields()[index];
+        template for (constexpr auto binding : Schema.bindings(field)) {
+            if (binding.is_short && group.front() == binding.name.view().front()) {
+                group.remove_prefix(1);
+                std::optional<token_ref> attached;
+                if (binding.action == binding_action::value && !group.empty())
+                    attached.emplace(std::exchange(group, {}), token.argument_index);
+                return apply_binding<field, binding>(args, cursor, token, attached, state.seen[index]);
             }
         }
-        if (!matched)
-            return input_error(parse_errc::unknown_option, "Unknown option in", token.text, token.argument_index);
+    }
+    return input_error(parse_errc::unknown_option, "Unknown option in", token.text, token.argument_index);
+}
+
+template <schema Schema, static_text Path, auto Help, typename Args>
+scope_result parse_short(Args &args, token_cursor &cursor, scope_state<Schema> &state, token_ref token) {
+    auto group = token.text.substr(1);
+    while (!group.empty()) {
+        if constexpr (!Schema.builtin_bindings().empty())
+            if (const auto request = find_builtin<Schema>(true, group.substr(0, 1)); request != binding_action::none)
+                return terminal_request<Schema, Path, Help>(request, token);
+        if (auto result = consume_short(args, cursor, state, token, group); !result)
+            return result;
     }
     return {};
 }
@@ -373,11 +360,8 @@ scope_result parse_help_command(token_cursor &cursor, token_ref token) {
         return terminal_request<Schema, Path, Help>(binding_action::help, token);
     const auto target = cursor.take();
     template for (constexpr auto command : Schema.commands()) {
-        static constexpr auto names = command.child->names();
-        for (const auto &name : names) {
-            if (target.text == name.view())
-                return parse_help_command<*command.child, child_path(Path, *command.child), Help>(cursor, target);
-        }
+        if (has_alias(command.child->names(), target.text))
+            return parse_help_command<*command.child, child_path(Path, *command.child), Help>(cursor, target);
     }
     if constexpr (Schema.commands().empty())
         return input_error(parse_errc::unexpected_argument, "Unexpected argument", target.text, target.argument_index);
@@ -398,19 +382,16 @@ scope_result select_command(Args &args, token_cursor &cursor, token_ref token, b
         if (token.text == "help")
             return parse_help_command<Schema, Path, Help>(cursor, token);
     template for (constexpr auto command : Schema.commands()) {
-        constexpr auto index = command.alternative;
-        static constexpr auto names = command.child->names();
-        for (const auto &name : names) {
-            if (token.text == name.view()) {
-                auto &storage = field_access<Schema.fields()[Index]>(args);
-                if (storage.index() != index) {
-                    storage.template emplace<index>();
-                    reset_fields<*command.child>(std::get<index>(storage));
-                }
-                seen = true;
-                return parse_scope<*command.child, child_path(Path, *command.child), Help>(std::get<index>(storage),
-                                                                                           cursor);
+        if (has_alias(command.child->names(), token.text)) {
+            constexpr auto index = command.alternative;
+            auto &storage = field_access<Schema.fields()[Index]>(args);
+            if (storage.index() != index) {
+                storage.template emplace<index>();
+                reset_fields<*command.child>(std::get<index>(storage));
             }
+            seen = true;
+            return parse_scope<*command.child, child_path(Path, *command.child), Help>(std::get<index>(storage),
+                                                                                       cursor);
         }
     }
     return input_error(parse_errc::unknown_command, "Unknown command", token.text, token.argument_index);
