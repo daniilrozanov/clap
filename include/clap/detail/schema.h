@@ -45,6 +45,8 @@ enum class binding_action : std::uint8_t {
 struct binding_range {
     std::size_t first;
     std::size_t count;
+    // One past the last value-taking spelling within this range, or zero if none.
+    std::size_t value_end;
 };
 
 // Associate one option spelling with its action and source annotation for explicit constants.
@@ -72,6 +74,9 @@ struct field_record {
     field_kind kind;
     bool required;
     repeat_policy on_repeat;
+    // A vector's delimiter also prevents matching tokens from reaching its positional suffix.
+    char choice_delimiter = '\0';
+    bool split_before_separator_only = false;
     static_text delimiter;
     std::size_t min_items;
     static_text description;
@@ -557,8 +562,12 @@ class schema_builder {
 
     consteval binding_range append_bindings(const field_spec &field) {
         const auto first = bindings.size();
-        for (const auto &entry : field.declaration.names)
+        std::size_t value_end = 0;
+        for (const auto &entry : field.declaration.names) {
             bindings.push_back(field.binding(entry));
+            if (bindings.back().action == binding_action::value)
+                value_end = bindings.size() - first;
+        }
 
         if (field.negative_names) {
             for (const auto i : std::views::indices(bindings.size()) | std::views::drop(first))
@@ -569,7 +578,7 @@ class schema_builder {
                                         .name = static_text{"no-" + std::string(bindings[i].name.view())},
                                         .action = binding_action::set_false});
         }
-        return {.first = first, .count = bindings.size() - first};
+        return {.first = first, .count = bindings.size() - first, .value_end = value_end};
     }
 
     consteval bool append_selector(const field_spec &field) {
@@ -597,17 +606,24 @@ class schema_builder {
     consteval void make_layout(std::meta::info type) {
         positions.reserve(fields.size());
         std::size_t position = 0;
-        std::optional<field_kind> tail;
+        const field_record *tail = nullptr;
         bool optional = false;
-        for (const auto &field : fields) {
+        for (auto &field : fields) {
             positions.push_back(position);
+            if (field.is_enum) {
+                const auto delimiter = tail && !field.named() ? tail->delimiter.view() : field.delimiter.view();
+                if (!delimiter.empty()) {
+                    field.choice_delimiter = delimiter.front();
+                    field.split_before_separator_only = !field.named() && !options.split_after_separator;
+                }
+            }
             if (field.named())
                 continue;
             const auto reject_field = [&](std::string_view message) consteval {
                 reject(message, field_member(type, field.path.view()));
             };
             if (tail) {
-                if (*tail != field_kind::positional || field.kind != field_kind::positional || !field.required)
+                if (tail->kind != field_kind::positional || field.kind != field_kind::positional || !field.required)
                     reject_field("clap: positional argument after a tail or selector");
                 ++suffix_size;
             }
@@ -618,7 +634,7 @@ class schema_builder {
             if (field.kind == field_kind::remainder && position == 0 && !bindings.empty())
                 reject_field("clap: named fields are unreachable after immediate remainder");
             if (field.multiple() || field.kind == field_kind::selector)
-                tail = field.kind;
+                tail = &field;
             else if (!field.required)
                 optional = true;
             ++position;

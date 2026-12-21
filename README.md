@@ -839,10 +839,28 @@ very narrow widths use reduced indentation.
 Option aliases share a value label after the last value-taking spelling.
 Long-only entries reserve the short-alias column.
 
+`Choices:` lists enum aliases for positional arguments and for options with at
+least one value-taking spelling. Constant-only options such as `--pdf` and
+`--html` have no choices list. Empty and space-containing aliases appear in
+quotes, with spaces shown as `\x20` so they survive line wrapping. For example,
+`""`, `"\x20"` and `"AAC\x20LC"` denote the empty string, one space and
+`AAC LC`. A literal backslash is doubled. Aliases containing a null byte cannot
+be passed through `argv` and are omitted.
+
+Ordinary enum vectors show how each token is handled, for example
+`(split on ",")` or `(one per token)`. An alias such as `ac3,eac3` is omitted
+when the field splits on commas, but remains a choice when splitting is
+disabled or uses a different delimiter. The same rule applies to required
+positional arguments following a vector, since a token containing the vector's
+delimiter goes to the vector. With `split_after_separator = false`,
+positional aliases containing the delimiter are marked `(after -- only)`.
+Other aliases of the same enumerator are still listed. These display rules
+leave the schema's alias list intact.
+
 Set `show_arguments = false` to omit all argument categories.
-Set `show_properties = false` to omit generated markers such as `(optional)`
-and `(repeatable)`, keeping descriptions and enum choices. Both default
-to `true`. These settings affect presentation only.
+Set `show_properties = false` to omit generated markers such as `(optional)`,
+`(repeatable)` and `(split on ",")`, keeping descriptions and enum choices.
+Both default to `true`. These settings affect presentation only.
 
 Use `help_heading` on argument fields to categorize their detail entries, or on
 command types to categorize their entries in the parent's command list:

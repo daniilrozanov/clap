@@ -155,7 +155,7 @@ struct help_options {
     /// Show all argument categories and positional entries.
     bool show_arguments = true;
 
-    /// Show requiredness, repetition, counter, raw-tail, and minimum-count markers.
+    /// Show requiredness, repetition, counter, raw-tail, minimum-count and enum vector splitting markers.
     /// Descriptions and enum choices are independent of this setting.
     bool show_properties = true;
 };
@@ -371,13 +371,11 @@ struct default_help {
         if (field.named()) {
             const auto bindings = command.bindings(field);
             item.names = name_prefix(bindings);
-            const auto last_value =
-                std::ranges::find_last(bindings, detail::binding_action::value, &help_binding::action).begin();
             for (const auto i : std::views::indices(bindings.size())) {
                 if (i)
                     item.names += ", ";
                 item.names += self.option_spelling(bindings[i], field);
-                if (bindings.begin() + i == last_value) {
+                if (i + 1 == field.bindings.value_end) {
                     item.names += !bindings[i].is_short && self.options.options.long_value_separator ==
                                                                clap::options::value_separator::equals
                                       ? '='
@@ -445,7 +443,11 @@ struct default_help {
         return (binding.is_short ? "-" : "--") + std::string(binding.name.view());
     }
 
-    /// Format receiver properties, the field description, and annotated enum choices.
+    /// Format receiver properties, the field description, and enum choices for textual input.
+    /// Omit aliases containing a null byte or a delimiter that always splits or reroutes the token.
+    /// Mark positional aliases that require splitting to be disabled by `--`.
+    /// Quote empty aliases and aliases containing ASCII whitespace, double quotes or backslashes.
+    /// Show spaces as `\x20` so wrapping preserves them.
     constexpr std::string field_details(const help_field &field) const {
         std::string text;
         if (options.show_properties) {
@@ -454,6 +456,13 @@ struct default_help {
                 text += " (counter)";
             if (field.multiple())
                 text += field.kind == detail::field_kind::remainder ? " (raw tail)" : " (repeatable)";
+            if (field.is_enum && field.multiple() && field.kind != detail::field_kind::remainder) {
+                if (!field.choice_delimiter)
+                    text += " (one per token)";
+                else
+                    text += " (split on " + quoted(field.delimiter.view()) +
+                            (field.split_before_separator_only ? " before --)" : ")");
+            }
             if (field.min_items != 0)
                 text +=
                     " (minimum " + detail::to_decimal(field.min_items) + (field.min_items == 1 ? " item)" : " items)");
@@ -463,14 +472,26 @@ struct default_help {
                 text += "  ";
             text += field.description.view();
         }
-        if (field.is_enum) {
+        if (field.is_enum && (!field.named() || field.bindings.value_end != 0)) {
             if (!text.empty())
                 text += '\n';
             text += "    Choices:";
             for (const auto &choice : field.choices.view()) {
-                for (const auto &name : choice.names.view())
-                    text += " " + std::string(name.view());
-                if (!choice.description.view().empty())
+                const auto before = text.size();
+                for (const auto &name : choice.names.view()) {
+                    const auto alias = name.view();
+                    const bool split = field.choice_delimiter && alias.contains(field.choice_delimiter);
+                    if (alias.contains('\0') || (split && !field.split_before_separator_only))
+                        continue;
+                    text += ' ';
+                    if (alias.empty() || alias.contains(' ') || alias.find_first_of(escapes) != std::string_view::npos)
+                        text += quoted(alias);
+                    else
+                        text += alias;
+                    if (split)
+                        text += " (after -- only)";
+                }
+                if (text.size() != before && !choice.description.view().empty())
                     text += " (" + std::string(choice.description.view()) + ")";
             }
         }
@@ -504,6 +525,23 @@ struct default_help {
     }
 
 private:
+    static constexpr std::string_view escapes = "\t\n\r\f\v\"\\";
+
+    static constexpr std::string quoted(std::string_view value) {
+        std::string text = "\"";
+        for (const char c : value) {
+            if (c == ' ') {
+                text += "\\x20";
+            } else if (const auto pos = escapes.find(c); pos != std::string_view::npos) {
+                text += '\\';
+                text += "tnrfv\"\\"[pos];
+            } else {
+                text += c;
+            }
+        }
+        return text + '"';
+    }
+
     static constexpr std::span<const help_binding> visible_help_bindings(const help_schema &command) {
         const auto fields = command.fields();
         if (!fields.empty() && fields.front().kind == detail::field_kind::remainder)

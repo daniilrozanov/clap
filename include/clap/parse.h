@@ -249,7 +249,10 @@ namespace clap {
  *   Flattened fields supply scoped inherited headings with nested and leaf overrides.
  *   Inheritance stops at command boundaries; command type headings categorize only their parent-list entries.
  *   It includes aliases, positional order, requiredness, vector minima, value placeholders, repeatability,
- *   enum choices, subcommands, and descriptions.
+ *   textual enum choices, subcommands, and descriptions. Constant-only options have no choices list.
+ *   Enum choices omit aliases containing null bytes or a vector delimiter that always splits input
+ *   or routes it away from a positional suffix.
+ *   Positional aliases usable only after `--` with splitting disabled are marked as such.
  *   Field and section customization is available through @ref clap::default_help.
  *   The layout does not adapt to terminal width.
  * - Help rendering allocations occur only at compile time and do not affect the parser's `noexcept` specification.

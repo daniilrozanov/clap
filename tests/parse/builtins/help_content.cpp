@@ -1,4 +1,5 @@
 #include "../support.hpp"
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -188,6 +189,20 @@ TEST_CASE("help describes enum choices and labels only value-taking aliases", "[
     CHECK(text->contains("Choices: json application/json (JSON\n"
                          "                               document) text plain (Plain document)"));
     CHECK(text->find("--json FORMAT") == std::string_view::npos);
+    struct flags {
+        [[
+            = clap::long_arg("json", Format::Json), = clap::long_arg("text", Format::Text),
+            = clap::description("Set format")
+        ]] std::optional<Format>
+            format;
+    };
+    const auto actions = parse_test::help<flags>({"app", "--help"});
+    REQUIRE(actions);
+    CHECK(actions->contains("--json, --text  (optional)  Set format"));
+    CHECK_FALSE(actions->contains("Choices:"));
+    constexpr clap::help_schema schema{^^flags};
+    CHECK(schema.fields().front().is_enum);
+    CHECK(schema.fields().front().choices.view().size() == 2);
     enum class Empty : unsigned {
     };
     struct EmptyArgs {
@@ -196,6 +211,98 @@ TEST_CASE("help describes enum choices and labels only value-taking aliases", "[
     const auto empty = parse_test::help<EmptyArgs>({"app", "--help"});
     REQUIRE(empty);
     CHECK(empty->contains("    Choices:\n"));
+}
+
+TEST_CASE("enum help distinguishes empty and spaced aliases and omits embedded nulls", "[parse][help][enum]") {
+    enum class mode : std::uint8_t {
+        automatic[[ = clap::enum_name(""), = clap::enum_name(" "), = clap::description("Automatic") ]],
+        manual[[ = clap::enum_name("by hand"), = clap::enum_name(" padded "), = clap::enum_name("not\0possible") ]],
+        literal[[= clap::enum_name("\\x20")]],
+        hidden[[ = clap::enum_name("x\0y"), = clap::description("Unreachable") ]]
+    };
+    struct args {
+        mode input;
+    };
+    const auto text = parse_test::help<args>({"app", "--help"});
+    REQUIRE(text);
+    CHECK(text->contains(R"(Choices: "" "\x20" (Automatic) "by\x20hand" "\x20padded\x20" "\\x20")"
+                         "\n"));
+    CHECK_FALSE(text->contains('\0'));
+    CHECK_FALSE(text->contains("Unreachable"));
+    parse_test::inspect<args>({"app", ""}, [](const auto &result) { CHECK(result.input == mode::automatic); });
+    parse_test::inspect<args>({"app", " "}, [](const auto &result) { CHECK(result.input == mode::automatic); });
+}
+
+TEST_CASE("wrapped enum option choices preserve spaces at line breaks", "[parse][help][enum]") {
+    enum class mode : std::uint8_t {
+        spaced[[= clap::enum_name("abcde f g")]],
+        joined[[= clap::enum_name("abcdef g")]]
+    };
+    struct args {
+        [[ = clap::short_arg('m'), = clap::value_name("M") ]] mode input;
+    };
+    constexpr clap::help_schema schema{^^args,
+                                       {
+                                           .help = false}};
+    constexpr clap::default_help narrow{.options = {.width = 14, .show_properties = false}};
+    const auto text = narrow.options_section(schema);
+    CHECK(text.contains("\"abcde\n        \\x20f"));
+    CHECK(text.contains("\"abcde\n        f\\x20g"));
+}
+
+TEST_CASE("enum help follows each vector's effective delimiter", "[parse][help][enum][delimiter]") {
+    enum class codec : std::uint8_t {
+        a,
+        b,
+        pair[[ = clap::enum_name("a,b"), = clap::enum_name("a;b"), = clap::description("Pair") ]]
+    };
+    struct args {
+        [[= clap::long_arg]] std::vector<codec> audio;
+        [[ = clap::long_arg, = clap::no_delim ]] std::vector<codec> alternate;
+        [[= clap::delimiter(";")]] std::vector<codec> preview;
+    };
+    constexpr clap::default_help help{.options = {.width = 0}};
+    const auto text = parse_test::help<args, clap::settings{}, help>({"app", "--help"});
+    REQUIRE(text);
+    CHECK(text->contains("(split on \",\")"));
+    CHECK(text->contains("(one per token)"));
+    CHECK(text->contains("Choices: a b a;b (Pair)\n"));
+    CHECK(text->contains("Choices: a b a,b a;b (Pair)\n"));
+    CHECK(text->contains("(split on \";\")\n    Choices: a b a,b (Pair)\n"));
+    parse_test::inspect<args>({"app", "--audio=a,b", "--alternate=a,b", "a,b"}, [](const auto &result) {
+        CHECK(result.audio == std::vector{codec::a, codec::b});
+        CHECK(result.alternate == std::vector{codec::pair});
+        CHECK(result.preview == std::vector{codec::pair});
+    });
+    constexpr clap::default_help plain{.options = {.show_properties = false}};
+    constexpr clap::help_schema schema{^^args};
+    CHECK(plain.field_details(schema.fields().front()) == "    Choices: a b a;b (Pair)");
+
+    constexpr clap::settings whole{.split_after_separator = false};
+    const auto separated = parse_test::help<args, whole, help>({"app", "--help"});
+    REQUIRE(separated);
+    CHECK(separated->contains("Choices: a b a;b (Pair)\n"));
+    CHECK(separated->contains("(split on \";\" before --)\n    Choices: a b a,b a;b (after -- only) (Pair)\n"));
+    parse_test::inspect<args, whole>({"app", "a;b", "--", "a;b"}, [](const auto &result) {
+        CHECK(result.preview == std::vector{codec::a, codec::b, codec::pair});
+    });
+
+    struct copy {
+        [[= clap::delimiter(";")]] std::vector<std::string> sources;
+        [[= clap::long_arg]] std::optional<codec> audio;
+        codec destination;
+    };
+    const auto suffix = parse_test::help<copy, clap::settings{}, help>({"app", "--help"});
+    REQUIRE(suffix);
+    CHECK(suffix->contains("DESTINATION (required)\n    Choices: a b a,b (Pair)\n"));
+    CHECK(suffix->contains("Choices: a b a,b a;b (Pair)\n"));
+    const auto after = parse_test::help<copy, whole, help>({"app", "--help"});
+    REQUIRE(after);
+    CHECK(after->contains("DESTINATION (required)\n    Choices: a b a,b a;b (after -- only) (Pair)\n"));
+    parse_test::inspect<copy, whole>({"app", "--", "a;b"}, [](const auto &result) {
+        CHECK(result.sources.empty());
+        CHECK(result.destination == codec::pair);
+    });
 }
 
 TEST_CASE("help formatter configuration selects independent static text", "[parse][help]") {
