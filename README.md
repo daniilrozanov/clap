@@ -823,8 +823,9 @@ Each category in Options and Commands aligns descriptions after its longest rend
 `width` limits each Usage and list-entry line in bytes, including indentation and spacing;
 it defaults to 80, and 0 disables wrapping. Narrow layouts stack names and
 descriptions.
-Usage wraps between rendered entries, with continuation lines aligned after
-`Usage: <path> `. Oversized entries split to fit; very narrow widths use reduced indentation.
+Usage wraps between rendered entries. Continuations align after `Usage: ` and
+the command names preceding the first argument. Oversized entries split to fit;
+very narrow widths use reduced indentation.
 
 `help_options::options` holds `clap::options::options`:
 
@@ -898,8 +899,15 @@ These are ordinary `usage::options` constants that can be copied and modified;
 other fields retain their defaults. The three modes and four name selections
 can be combined freely.
 
-Usage puts named options before positional fields, preserving positional
-declaration order. When reachable, the help option follows declared options, while
+Usage puts named options before positional fields within each command, preserving
+positional declaration order. Generated child Usage includes each ancestor's
+required options and positional arguments before the selected child's canonical
+name. For example, `05_commands work add --help` shows
+`Usage: commands WORKSPACE add [-h] TITLE [PRIORITY]`. Optional options and
+detail sections describe only the target command. Formatter hooks still receive
+the names-only path (`commands add`).
+
+When reachable, the help option follows declared options, while
 the short cluster precedes individually displayed options. Required alternatives
 use parentheses, such as `(-o FILE | --output FILE)`; value labels appear only on
 value-taking bindings. Named collections repeat the whole optional occurrence,
@@ -944,7 +952,8 @@ A complete replacement supplies a const callable taking `const clap::help_schema
 and `std::string_view` and returning `std::string`. The parser evaluates it at
 compile time and stores the result with static lifetime. The default formatter
 can also be called directly at runtime with an existing schema and path, producing
-an owned string.
+an owned string. Passing a child's canonical path renders the same Usage as the
+parser. A custom path replaces the entire prefix before the target's arguments.
 
 ### Programmatic input and diagnostics
 

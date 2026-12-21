@@ -240,7 +240,9 @@ namespace clap {
  *   @ref clap::help_schema and its canonical `std::string_view` path.
  *   The returned owned `std::string` is promoted to static lifetime.
  * - The @ref clap::default_help policy contains Usage and categorized Arguments, Options, and Commands
- *   detail sections as applicable. Resolved @ref clap::help_heading metadata groups each kind independently:
+ *   detail sections as applicable. Child Usage shows each ancestor's required options and positional
+ *   prefix before the selected child's canonical name. Detail sections describe only the target.
+ *   Resolved @ref clap::help_heading metadata groups each kind independently:
  *   the standard category first, then explicit categories in first-appearance order.
  *   Entries retain expanded declaration order, or variant-alternative order for commands, within each category.
  *   Headings are verbatim; grouping does not change Usage order.

@@ -207,12 +207,35 @@ struct default_help {
         return std::string(options.header.view());
     }
 
-    /// Format Usage with named options before positional fields and the canonical command path.
-    /// Wrap between rendered entries, aligning continuations after "Usage: <path> ".
+    /// Format Usage with named options before positional fields in each command.
+    /// Generated child help shows required ancestor options and positionals before
+    /// each selected command name. Only the target shows optional entries.
+    /// Supplying a different path directly replaces the entire invocation prefix.
+    /// Wrap between rendered entries, aligning continuations after the initial
+    /// "Usage: " and command names before the first argument.
     /// If that prefix leaves no room, use up to two spaces of continuation indentation.
     /// Oversized entries wrap at whitespace or split to fit options.width.
     constexpr std::string usage(this const auto &self, const help_schema &command, std::string_view path) {
         std::vector<std::string> entries;
+        if (command.parent && path == command.path.view()) {
+            const auto append_path = [&](this const auto &visit, const help_schema &child) -> void {
+                if (const auto *parent = child.parent) {
+                    visit(*parent);
+                    for (const auto &field : parent->fields())
+                        if (field.named() && field.required)
+                            entries.push_back(self.field_usage(*parent, field));
+                    for (const auto &field : parent->fields())
+                        if (field.kind == detail::field_kind::positional)
+                            entries.push_back(self.field_usage(*parent, field));
+                }
+                if (entries.empty())
+                    path = child.path.view();
+                else
+                    entries.emplace_back(child.names().front().view());
+            };
+            append_path(command);
+        }
+        const auto local = entries.size();
         std::string flags;
         bool summarized = false;
         const auto append = [&](std::span<const help_binding> bindings, bool required, auto render) {
@@ -239,10 +262,10 @@ struct default_help {
             append(bindings, false, [&] { return self.builtin_usage(bindings); });
 
         if (summarized && !self.options.usage.placeholder.view().empty())
-            entries.insert(entries.begin(), std::string(self.options.usage.placeholder.view()));
+            entries.insert(entries.begin() + local, std::string(self.options.usage.placeholder.view()));
         if (!flags.empty()) {
             std::ranges::sort(flags);
-            entries.insert(entries.begin(), "[-" + flags + "]");
+            entries.insert(entries.begin() + local, "[-" + flags + "]");
         }
         for (const auto &field : command.fields())
             if (!field.named())

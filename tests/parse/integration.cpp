@@ -175,7 +175,7 @@ TEST_CASE("flattened selectors preserve enclosing command scope and canonical he
     REQUIRE(selected);
     REQUIRE(requested);
     CHECK(*selected == *requested);
-    CHECK(selected->starts_with("Usage: args run "));
+    CHECK(selected->starts_with("Usage: args PREFIX run "));
     parse_test::error<args>({"app", "8", "r", "--parent"}, clap::parse_errc::unknown_option, 3, "parent");
     parse_test::error<args>({"app", "8", "r", "9"}, clap::parse_errc::unexpected_argument, 3, "9");
 }

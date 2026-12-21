@@ -1,7 +1,6 @@
 #ifndef CLAP_DETAIL_HELP_H
 #define CLAP_DETAIL_HELP_H
 
-#include <clap/detail/schema.h>
 #include <clap/detail/utils.h>
 
 #include <algorithm>
@@ -31,10 +30,6 @@ struct optional_text {
         return std::nullopt;
     }
 };
-
-consteval static_text child_path(static_text parent, const schema &child) {
-    return static_text{std::string(parent.view()) + " " + std::string(child.names().front().view())};
-}
 
 constexpr void append_block(std::string &text, std::string_view block) {
     if (block.empty())

@@ -5,7 +5,6 @@
 #include <clap/detail/annotations.h>
 #include <clap/detail/argument.h>
 #include <clap/detail/conversion.h>
-#include <clap/detail/help.h>
 #include <clap/detail/input.h>
 #include <clap/detail/nothrow.h>
 #include <clap/detail/schema.h>
@@ -261,10 +260,10 @@ scope_result apply_binding(Args &args, token_cursor &cursor, token_ref option, s
     }
 }
 
-template <schema Schema, static_text Path, auto Help>
-inline constexpr help_request generated_help{static_text{Help(Schema, Path.view())}.view()};
+template <schema Schema, auto Help>
+inline constexpr help_request generated_help{static_text{Help(Schema, Schema.path.view())}.view()};
 
-template <schema Schema, static_text Path, auto Help, typename Args>
+template <schema Schema, auto Help, typename Args>
 scope_result parse_long(Args &args, token_cursor &cursor, scope_state<Schema> &state, token_ref token) {
     const auto equal = token.text.find('=');
     const auto name = token.text.substr(2, equal == std::string_view::npos ? equal : equal - 2);
@@ -275,7 +274,7 @@ scope_result parse_long(Args &args, token_cursor &cursor, scope_state<Schema> &s
         if (!binding.is_short && name == binding.name.view()) {
             if (attached)
                 return input_error(parse_errc::unexpected_value, "Unexpected value", token.text, token.argument_index);
-            return generated_help<Schema, Path, Help>;
+            return generated_help<Schema, Help>;
         }
     }
     template for (constexpr auto index : Schema.indices()) {
@@ -310,13 +309,13 @@ scope_result consume_short(Args &args, token_cursor &cursor, scope_state<Schema>
     return input_error(parse_errc::unknown_option, "Unknown option in", token.text, token.argument_index);
 }
 
-template <schema Schema, static_text Path, auto Help, typename Args>
+template <schema Schema, auto Help, typename Args>
 scope_result parse_short(Args &args, token_cursor &cursor, scope_state<Schema> &state, token_ref token) {
     auto group = token.text.substr(1);
     while (!group.empty()) {
         template for (constexpr auto binding : Schema.help_bindings()) {
             if (binding.is_short && group.front() == binding.name.view().front())
-                return generated_help<Schema, Path, Help>;
+                return generated_help<Schema, Help>;
         }
         if (auto result = consume_short(args, cursor, state, token, group); !result)
             return result;
@@ -324,14 +323,14 @@ scope_result parse_short(Args &args, token_cursor &cursor, scope_state<Schema> &
     return {};
 }
 
-template <schema Schema, static_text Path, auto Help>
+template <schema Schema, auto Help>
 scope_result parse_help_command(token_cursor &cursor) {
     if (cursor.empty())
-        return generated_help<Schema, Path, Help>;
+        return generated_help<Schema, Help>;
     const auto target = cursor.take();
     template for (constexpr auto command : Schema.commands()) {
         if (has_alias(command.child->names(), target.text))
-            return parse_help_command<*command.child, child_path(Path, *command.child), Help>(cursor);
+            return parse_help_command<*command.child, Help>(cursor);
     }
     if constexpr (Schema.commands().empty())
         return input_error(parse_errc::unexpected_argument, "Unexpected argument", target.text, target.argument_index);
@@ -339,18 +338,18 @@ scope_result parse_help_command(token_cursor &cursor) {
         return input_error(parse_errc::unknown_command, "Unknown command", target.text, target.argument_index);
 }
 
-template <schema Schema, static_text Path, auto Help, typename Args>
+template <schema Schema, auto Help, typename Args>
 scope_result parse_scope(Args &args, token_cursor &cursor);
 
 // Recursion shares the cursor but never the parent's option namespace or occurrence state.
-template <schema Schema, std::size_t Index, static_text Path, auto Help, typename Args>
+template <schema Schema, std::size_t Index, auto Help, typename Args>
 scope_result select_command(Args &args, token_cursor &cursor, token_ref token, bool &seen) {
     if (!cursor.recognize)
         return input_error(parse_errc::unexpected_argument, "Command recognition disabled", token.text,
                            token.argument_index);
     if constexpr (Schema.help_command())
         if (token.text == "help")
-            return parse_help_command<Schema, Path, Help>(cursor);
+            return parse_help_command<Schema, Help>(cursor);
     template for (constexpr auto command : Schema.commands()) {
         if (has_alias(command.child->names(), token.text)) {
             constexpr auto index = command.alternative;
@@ -360,8 +359,7 @@ scope_result select_command(Args &args, token_cursor &cursor, token_ref token, b
                 reset_fields<*command.child>(std::get<index>(storage));
             }
             seen = true;
-            return parse_scope<*command.child, child_path(Path, *command.child), Help>(std::get<index>(storage),
-                                                                                       cursor);
+            return parse_scope<*command.child, Help>(std::get<index>(storage), cursor);
         }
     }
     return input_error(parse_errc::unknown_command, "Unknown command", token.text, token.argument_index);
@@ -372,7 +370,7 @@ bool below_minimum(const Args &args, bool seen) noexcept {
     return Field.min_items != 0 && (!seen || field_access<Field>(args).size() < Field.min_items);
 }
 
-template <schema Schema, static_text Path, auto Help, typename Args>
+template <schema Schema, auto Help, typename Args>
 scope_result parse_positional(Args &args, token_cursor &cursor, scope_state<Schema> &state, token_ref token) {
     template for (constexpr auto index : Schema.indices()) {
         constexpr auto field = Schema.fields()[index];
@@ -399,7 +397,7 @@ scope_result parse_positional(Args &args, token_cursor &cursor, scope_state<Sche
             constexpr auto position = Schema.position(index);
             if (state.position == position) {
                 ++state.position;
-                return select_command<Schema, index, Path, Help>(args, cursor, token, state.seen[index]);
+                return select_command<Schema, index, Help>(args, cursor, token, state.seen[index]);
             }
         }
     }
@@ -436,7 +434,7 @@ scope_result finish_scope(const Args &args, const scope_state<Schema> &state) {
     return {};
 }
 
-template <schema Schema, static_text Path, auto Help, typename Args>
+template <schema Schema, auto Help, typename Args>
 scope_result parse_scope(Args &args, token_cursor &cursor) {
     scope_state<Schema> state;
     while (!cursor.empty()) {
@@ -462,11 +460,11 @@ scope_result parse_scope(Args &args, token_cursor &cursor) {
         auto result = [&]() -> scope_result {
             if (cursor.recognize) {
                 if (token.text.starts_with("--"))
-                    return parse_long<Schema, Path, Help>(args, cursor, state, token);
+                    return parse_long<Schema, Help>(args, cursor, state, token);
                 if (token.text.size() > 1 && token.text.front() == '-')
-                    return parse_short<Schema, Path, Help>(args, cursor, state, token);
+                    return parse_short<Schema, Help>(args, cursor, state, token);
             }
-            return parse_positional<Schema, Path, Help>(args, cursor, state, token);
+            return parse_positional<Schema, Help>(args, cursor, state, token);
         }();
         if (!result || *result)
             return result;
@@ -475,8 +473,7 @@ scope_result parse_scope(Args &args, token_cursor &cursor) {
         if (!state.pending.empty()) {
             ++state.position; // Leave the vector and use ordinary scalar dispatch for the suffix.
             do {
-                if (auto result = parse_positional<Schema, Path, Help>(args, cursor, state, state.pending.pop());
-                    !result)
+                if (auto result = parse_positional<Schema, Help>(args, cursor, state, state.pending.pop()); !result)
                     return result;
             } while (!state.pending.empty());
         }
@@ -488,8 +485,7 @@ template <typename Args, settings Options, auto Help>
 parse_result<Args> parse_input(token_cursor cursor) noexcept(nothrow_parse_input<Args, Options>()) {
     Args args{};
     reset_fields<command_schema<Args, Options>>(args);
-    auto result =
-        parse_scope<command_schema<Args, Options>, command_schema<Args, Options>.names().front(), Help>(args, cursor);
+    auto result = parse_scope<command_schema<Args, Options>, Help>(args, cursor);
     if (!result)
         return std::unexpected(std::move(result.error()));
     if (*result)

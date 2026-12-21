@@ -140,6 +140,7 @@ TEST_CASE("help commands obey positional routing and earlier input errors", "[pa
     REQUIRE(target);
     REQUIRE(target_option);
     CHECK(*target == *target_option);
+    CHECK(target->starts_with("Usage: prefix PROJECT remove [-h]\n"));
     struct Root {
         [[= clap::subcommand]] std::variant<Prefix> command;
     };
@@ -153,6 +154,7 @@ TEST_CASE("help commands obey positional routing and earlier input errors", "[pa
     REQUIRE(nested_target);
     REQUIRE(nested_option);
     CHECK(*nested_target == *nested_option);
+    CHECK(nested_target->starts_with("Usage: root prefix PROJECT remove [-h]\n"));
     parse_test::error<Prefix>({"app", "help"}, clap::parse_errc::missing_command, std::nullopt, "command");
     parse_test::inspect<Prefix>({"app", "help", "rm"}, [](const Prefix &args) { CHECK(args.project == "help"); });
     parse_test::error<Prefix>({"app", "project", "--", "help"}, clap::parse_errc::unexpected_argument, 3, "help");
@@ -195,12 +197,55 @@ TEST_CASE("help commands bypass ancestor requirements without constructing a chi
     auto leaf = parse_test::help<Root>({"app", "branch", "help", "leaf"});
     REQUIRE(leaf);
     CHECK(*nested == *leaf);
-    CHECK(leaf->find("Usage: root branch leaf ") != std::string_view::npos);
-    CHECK(leaf->find("REQUIRED") != std::string_view::npos);
+    CHECK(leaf->starts_with("Usage: root --required REQUIRED branch --required REQUIRED leaf "));
+    CHECK(leaf->contains("\n  REQUIRED (required)\n"));
     auto sibling = parse_test::help<Root>({"app", "help", "leaf"});
     REQUIRE(sibling);
-    CHECK(sibling->find("Usage: root leaf ") != std::string_view::npos);
+    CHECK(sibling->starts_with("Usage: root --required REQUIRED leaf "));
     CHECK(initialized == 0);
+}
+
+TEST_CASE("child usage keeps required options and positional prefixes in their own scopes", "[parse][command][help]") {
+    struct[[ = clap::command_name("send"), = clap::command_name("tx") ]] Send {
+        [[ = clap::long_arg("profile"), = clap::short_arg('p') ]] bool measure;
+        std::string_view destination;
+    };
+    struct[[ = clap::command_name("channel"), = clap::command_name("ch") ]] Channel {
+        unsigned zone;
+        [[= clap::subcommand]] std::variant<std::monostate, Send> action;
+        [[ = clap::long_arg("profile"), = clap::short_arg('p'), = clap::value_name("BANDWIDTH") ]] unsigned rate;
+    };
+    struct Relay {
+        std::string_view workspace;
+        [[= clap::long_arg]] bool trace;
+        [[ = clap::long_arg("profile"), = clap::short_arg('p'),
+           = clap::value_name("CREDENTIAL") ]] std::string_view key;
+        [[= clap::subcommand]] std::variant<Channel> command;
+    };
+    auto target = parse_test::help<Relay>({"app", "lab", "help", "ch", "tx"});
+    auto selected = parse_test::help<Relay>({"app", "lab", "channel", "7", "send", "--help"});
+    REQUIRE(target);
+    REQUIRE(selected);
+    CHECK(*target == *selected);
+    CHECK(target->starts_with("Usage: relay --profile CREDENTIAL WORKSPACE channel --profile BANDWIDTH ZONE\n"
+                              "             send [--profile] [-h] DESTINATION\n"));
+    constexpr clap::help_schema root{^^Relay};
+    const auto &send = *root.commands().front().child->commands().front().child;
+    CHECK(clap::default_help{}(send, "relay channel send") == *target);
+    CHECK(clap::default_help{}.usage(send, "custom path") == "Usage: custom path [--profile] [-h] DESTINATION\n");
+
+    constexpr clap::default_help compact{.options = {.usage = clap::usage::compact, .width = 0}};
+    auto short_names = parse_test::help<Relay, {}, compact>({"app", "lab", "help", "ch", "tx"});
+    REQUIRE(short_names);
+    CHECK(short_names->starts_with(
+        "Usage: relay -p CREDENTIAL WORKSPACE channel -p BANDWIDTH ZONE send [-hp] DESTINATION\n"));
+
+    constexpr clap::default_help summary{
+        .options = {.usage = {.mode = clap::usage::mode::summary, .names = clap::usage::names::all}, .width = 0}};
+    auto choices = parse_test::help<Relay, {}, summary>({"app", "lab", "help", "ch", "tx"});
+    REQUIRE(choices);
+    CHECK(choices->starts_with("Usage: relay (--profile CREDENTIAL | -p CREDENTIAL) WORKSPACE channel "
+                               "(--profile BANDWIDTH | -p BANDWIDTH) ZONE send [OPTIONS] DESTINATION\n"));
 }
 
 TEST_CASE("help targets reject unknown aliases and excess arguments in input order", "[parse][command][help]") {
@@ -266,6 +311,7 @@ TEST_CASE("custom help steps follow selected schemas through aliases and target 
         [[= clap::long_arg("value")]] int value = 1;
     };
     struct[[ = clap::command_name("branch"), = clap::command_name("b") ]] Branch {
+        [[= clap::long_arg]] int port;
         [[= clap::subcommand]] std::variant<std::monostate, Leaf> command;
     };
     struct[[= clap::command_name("tool")]] Root {
@@ -273,6 +319,12 @@ TEST_CASE("custom help steps follow selected schemas through aliases and target 
         [[= clap::subcommand]] std::variant<std::monostate, Branch> command;
     };
     struct custom_help : clap::default_help {
+        constexpr std::string field_usage(const clap::help_schema &command, const clap::help_field &field) const {
+            auto text = clap::default_help::field_usage(command, field);
+            if (field.identifier.view() == "port")
+                return std::string(command.names().front().view()) + ":" + text;
+            return text;
+        }
         constexpr clap::help_item field(const clap::help_schema &command, const clap::help_field &field) const {
             auto item = clap::default_help::field(command, field);
             item.description += "\nField: " + std::string(field.identifier.view());
@@ -311,7 +363,7 @@ TEST_CASE("custom help steps follow selected schemas through aliases and target 
     REQUIRE(relative);
     CHECK(*nested == *target);
     CHECK(*nested == *relative);
-    CHECK(nested->starts_with("Usage: tool branch leaf "));
+    CHECK(nested->starts_with("Usage: tool branch branch:--port PORT leaf [--value VALUE] [-H]\n"));
     CHECK(nested->contains("--value VALUE  (optional)\n"
                            "                     Field: value\n"));
     CHECK(nested->contains("-H, --assist"));

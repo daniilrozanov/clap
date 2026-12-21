@@ -163,10 +163,36 @@ public:
     const bool has_help_command;
     const bool split_after_separator;
     const std::size_t help_begin;
+    const schema *const parent = nullptr;
+    const static_text path = names().front();
 
 private:
     friend class schema_builder;
     consteval schema(const schema_builder &source, named_description metadata, static_text heading);
+
+    consteval schema(const schema &source, const schema *parent, static_text path,
+                     static_range<command_record> children)
+        : metadata(source.metadata), heading(source.heading), field_table(source.field_table),
+          positions(source.positions), suffix_count(source.suffix_count), binding_table(source.binding_table),
+          children(children), has_help_command(source.has_help_command),
+          split_after_separator(source.split_after_separator), help_begin(source.help_begin), parent(parent),
+          path(path) {}
+
+    consteval schema with_parent(const schema *owner) const {
+        const auto canonical =
+            owner ? static_text{std::string(owner->path.view()) + " " + std::string(names().front().view())} : path;
+        const schema node{*this, owner, canonical, children};
+        if (commands().empty())
+            return node;
+        // Promote the parent's complete metadata before linking its children, avoiding cyclic static objects.
+        const auto *parent = std::define_static_object(node);
+        std::vector<command_record> linked;
+        for (auto command : commands()) {
+            command.child = std::define_static_object(command.child->with_parent(parent));
+            linked.push_back(command);
+        }
+        return schema{*this, owner, canonical, static_range<command_record>{linked}};
+    }
 };
 
 class schema_builder {
@@ -557,7 +583,7 @@ class schema_builder {
                 required = false;
                 continue;
             }
-            commands.push_back({.alternative = i, .child = std::define_static_object(schema{child, options})});
+            commands.push_back({.alternative = i, .child = std::define_static_object(schema_builder{options}(child))});
         }
         return required;
     }
@@ -708,7 +734,8 @@ consteval schema::schema(const schema_builder &source, named_description metadat
       has_help_command(source.help_command()), split_after_separator(source.options.split_after_separator),
       help_begin(source.help_begin) {}
 
-consteval schema::schema(std::meta::info type, settings options) : schema(schema_builder{options}(type)) {}
+consteval schema::schema(std::meta::info type, settings options)
+    : schema(schema_builder{options}(type).with_parent(nullptr)) {}
 
 template <typename Args, settings Options>
 inline constexpr schema command_schema{^^Args, Options};
