@@ -406,10 +406,8 @@ scope_result parse_positional(Args &args, token_cursor &cursor, scope_state<Sche
 
 consteval std::string_view missing_context(const schema &command, const field_record &field) {
     std::string text{field.identifier.view()};
-    if (const auto bindings = command.bindings(field); !bindings.empty()) {
-        const auto &binding = bindings.front();
-        text += std::string{" ("} + (binding.is_short ? "-" : "--") + std::string(binding.name.view()) + ")";
-    }
+    if (const auto bindings = command.bindings(field); !bindings.empty())
+        text += " (" + option_spelling(bindings.front()) + ")";
     return static_text{text}.view();
 }
 

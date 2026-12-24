@@ -433,14 +433,14 @@ struct default_help {
         for (const auto i : std::views::indices(selected.size())) {
             if (i)
                 text += " | ";
-            text += (selected[i].is_short ? "-" : "--") + std::string(selected[i].name.view());
+            text += detail::option_spelling(selected[i]);
         }
         return text + "]";
     }
 
     /// Format one option name; field and field_usage place its value label.
     constexpr std::string option_spelling(const help_binding &binding, const help_field &) const {
-        return (binding.is_short ? "-" : "--") + std::string(binding.name.view());
+        return detail::option_spelling(binding);
     }
 
     /// Format receiver properties, the field description, and enum choices for textual input.
@@ -505,7 +505,7 @@ struct default_help {
         for (const auto i : std::views::indices(bindings.size())) {
             if (i)
                 item.names += ", ";
-            item.names += (bindings[i].is_short ? "-" : "--") + std::string(bindings[i].name.view());
+            item.names += detail::option_spelling(bindings[i]);
         }
         item.description = description;
         return item;

@@ -50,13 +50,13 @@ clap_add_test(parse_long_lookup parse/long_arg/lookup.cpp)
 clap_add_test(compile_long_arg_empty_name compile/fail_long_arg_empty_name.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name")
 clap_add_test(compile_long_arg_leading_hyphen compile/fail_long_arg_leading_hyphen.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name")
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name \"-name\" on Args.value (explicit long_arg): omit leading dashes")
 clap_add_test(compile_long_arg_leading_underscore compile/fail_long_arg_leading_underscore.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name")
 clap_add_test(compile_long_arg_leading_dot compile/fail_long_arg_leading_dot.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name")
 clap_add_test(compile_long_arg_space_in_name compile/fail_long_arg_space_in_name.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name")
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name \"two words\" on Args.value (explicit long_arg): use only ASCII letters, digits, '-', '_' or '.'")
 clap_add_test(compile_long_arg_equals_in_name compile/fail_long_arg_equals_in_name.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name")
 clap_add_test(compile_long_arg_slash_in_name compile/fail_long_arg_slash_in_name.cpp COMPILE_ONLY
@@ -66,10 +66,10 @@ clap_add_test(compile_long_arg_unicode_name compile/fail_long_arg_unicode_name.c
 clap_add_test(parse_short_options parse/short_arg/options.cpp)
 clap_add_test(parse_short_groups parse/short_arg/groups.cpp)
 clap_add_test(compile_short_arg_inferred_underscore compile/fail_short_arg_inferred_underscore.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: invalid short name")
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid short name \"_\" on Args._value (inferred short_arg): expected an ASCII letter or digit")
 clap_add_test(compile_short_arg_digit_name compile/accept_short_arg_digit_name.cpp COMPILE_ONLY)
 clap_add_test(compile_short_arg_hyphen compile/fail_short_arg_hyphen.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: invalid short name")
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid short name \"-\" on args.flag (explicit short_arg): expected visible ASCII except '-'")
 clap_add_test(compile_short_arg_non_ascii_name compile/fail_short_arg_non_ascii_name.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: invalid short name")
 clap_add_test(parse_mixed_flags parse/routing/mixed_flags.cpp)
@@ -78,13 +78,13 @@ clap_add_test(parse_presence_named parse/named_arg/presence.cpp)
 clap_add_test(parse_positional_optional parse/positional/optional.cpp)
 clap_add_test(parse_positional_collection parse/positional/collection.cpp)
 clap_add_test(compile_min_items_named compile/fail_min_items_named.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: min_items requires an ordinary positional vector")
+    EXPECT_FAILURE DIAGNOSTIC "clap: min_items requires an ordinary positional vector on Invalid.values")
 clap_add_test(compile_min_items_negative compile/fail_min_items_negative.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: min_items requires a nonnegative size")
+    EXPECT_FAILURE DIAGNOSTIC "clap: min_items requires a nonnegative size on Invalid.values")
 clap_add_test(compile_min_items_duplicate compile/fail_min_items_duplicate.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate singleton annotation")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate singleton annotation min_items on Invalid.values")
 clap_add_test(compile_min_items_factory compile/fail_min_items_factory.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: annotation factory must be called")
+    EXPECT_FAILURE DIAGNOSTIC "clap: annotation factory must be called: min_items on Invalid.values")
 clap_add_test(compile_min_items_noninteger compile/fail_min_items_noninteger.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "no match for call")
 clap_add_test(compile_positional_collection_before_scalar compile/accept_positional_collection_before_scalar.cpp COMPILE_ONLY)
@@ -97,37 +97,37 @@ clap_add_test(compile_positional_collection_suffix_optional compile/fail_positio
 clap_add_test(compile_positional_collection_before_default compile/fail_positional_collection_before_default.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
 clap_add_test(compile_positional_collection_suffix_optional_prefix compile/fail_positional_collection_suffix_optional_prefix.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: required positional argument after optional")
+    EXPECT_FAILURE DIAGNOSTIC "clap: required positional argument after optional: args.tail follows args.prefix")
 clap_add_test(compile_positional_collection_suffix_default_prefix compile/fail_positional_collection_suffix_default_prefix.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: required positional argument after optional")
 clap_add_test(compile_positional_collection_suffix_second_collection compile/fail_positional_collection_suffix_second_collection.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
+    EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector: args.more follows args.values")
 clap_add_test(compile_positional_collection_suffix_selector compile/fail_positional_collection_suffix_selector.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
 clap_add_test(compile_positional_collection_suffix_remainder compile/fail_positional_collection_suffix_remainder.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
 clap_add_test(compile_positional_selector_before_collection compile/fail_positional_selector_before_collection.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
+    EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector: args.values follows args.command")
 clap_add_test(compile_positional_remainder_before_scalar compile/fail_positional_remainder_before_scalar.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
+    EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector: args.tail follows args.rest")
 clap_add_test(parse_collections_named parse/named_arg/collections.cpp)
 clap_add_test(compile_delimiter compile/fail_delimiter.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: delimiter requires an ordinary vector")
+    EXPECT_FAILURE DIAGNOSTIC "clap: delimiter requires an ordinary vector on Invalid.value")
 clap_add_test(compile_delimiter_setting compile/fail_delimiter_setting.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: delimiter must be empty or one byte")
+    EXPECT_FAILURE DIAGNOSTIC "clap: delimiter must be empty or one byte on settings::delimiter")
 clap_add_test(compile_delimiter_child compile/fail_delimiter_child.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: delimiter must be empty or one byte")
+    EXPECT_FAILURE DIAGNOSTIC "clap: delimiter must be empty or one byte on Child.values")
 clap_add_test(compile_named_arg_boolean_collection compile/fail_named_arg_boolean_collection.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: named vector<bool> is not supported")
+    EXPECT_FAILURE DIAGNOSTIC "clap: named vector<bool> is not supported on Args.values")
 clap_add_test(parse_conversion_enum parse/conversion/enum.cpp)
 clap_add_test(compile_enum_flags_name compile/fail_enum_flags_name.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name")
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name \"application/json\" on args.output (generated from format::json by enum_flags)")
 clap_add_test(compile_enum_flags_collision compile/fail_enum_flags_collision.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name --pdf: child.output (generated from format::pdf by enum_flags) conflicts with child.output (explicit long_arg)")
 clap_add_test(compile_enum_flags_label compile/fail_enum_flags_label.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: value_name requires input consumption")
+    EXPECT_FAILURE DIAGNOSTIC "clap: value_name requires input consumption on args.output")
 clap_add_test(compile_enum_flags_receiver compile/fail_enum_flags_receiver.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: enum_flags requires a nonempty enum")
+    EXPECT_FAILURE DIAGNOSTIC "clap: enum_flags requires a nonempty enum on args.output")
 clap_add_test(parse_constant_actions parse/named_arg/constant_actions.cpp)
 clap_add_test(parse_counters parse/named_arg/counters.cpp)
 clap_add_test(parse_repeat_policy parse/named_arg/repeat_policy.cpp)
@@ -146,7 +146,7 @@ clap_add_test(parse_commands_help parse/commands/help.cpp)
 clap_add_test(compile_help_command_collision compile/fail_help_command_collision.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate command alias")
 clap_add_test(compile_help_command_alias compile/fail_help_command_alias.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate command alias")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate command alias \"help\": built-in help conflicts with Run")
 clap_add_test(parse_commands_modes parse/commands/modes.cpp)
 clap_add_test(parse_commands_settings parse/commands/settings.cpp)
 clap_add_test(parse_integration parse/integration.cpp)
@@ -161,38 +161,38 @@ clap_add_test(parse_noexcept_commands parse/noexcept/commands.cpp)
 clap_add_test(compile_header compile/accept_header.cpp COMPILE_ONLY)
 clap_add_test(compile_annotations compile/accept_annotations.cpp COMPILE_ONLY)
 clap_add_test(compile_help_heading_factory compile/fail_help_heading_factory.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: annotation factory must be called")
+    EXPECT_FAILURE DIAGNOSTIC "clap: annotation factory must be called: help_heading on args.value")
 clap_add_test(compile_help_heading_noexcept compile/fail_help_heading_noexcept.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: annotation is not applicable to this declaration")
 clap_add_test(compile_flatten_noexcept_child compile/fail_flatten_noexcept_child.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: unsupported value receiver")
 clap_add_test(compile_flatten_collision compile/fail_flatten_collision.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name --no-color: args.nested.color (generated from --color by negative_names) conflicts with args.other (explicit long_arg)")
 clap_add_test(compile_settings compile/accept_settings.cpp COMPILE_ONLY)
 clap_add_test(compile_argument compile/accept_argument.cpp COMPILE_ONLY)
 clap_add_test(compile_nothrow compile/accept_nothrow.cpp COMPILE_ONLY)
 clap_add_test(compile_noexcept_schema compile/fail_noexcept_schema.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name --same: Bad.first (explicit long_arg) conflicts with Bad.second (explicit long_arg)")
 clap_add_test(compile_noexcept_child compile/fail_noexcept_child.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: unsupported value receiver")
 clap_add_test(compile_scanner_noexcept_child compile/fail_scanner_noexcept_child.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: unsupported value receiver")
+    EXPECT_FAILURE DIAGNOSTIC "clap: unsupported value receiver value on bad.input: missing or invalid clap::scanner<value>")
 clap_add_test(compile_header_order compile/accept_header_order.cpp COMPILE_ONLY)
 clap_add_test(compile_api compile/accept_api.cpp COMPILE_ONLY)
 clap_add_test(compile_accept_constant compile/accept_constant.cpp COMPILE_ONLY)
 clap_add_test(compile_accept_constant_2 compile/accept_constant_2.cpp COMPILE_ONLY)
 clap_add_test(compile_fail_constant_view compile/fail_constant_view.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: incompatible constant")
+    EXPECT_FAILURE DIAGNOSTIC "clap: incompatible constant for \"-s\" on args.output: std::string_view is not implicitly convertible to std::string")
 clap_add_test(compile_fail_counter compile/fail_counter.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: invalid counter")
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid counter on Bad.value: count requires an integral type other than bool or a character type")
 clap_add_test(compile_fail_duplicate compile/fail_duplicate.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name --value: Bad.value (inferred long_arg) conflicts with Bad.value (explicit long_arg)")
 clap_add_test(compile_fail_duplicate_2 compile/fail_duplicate_2.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name --no-colour: Bad.color (generated from --colour by negative_names) conflicts with Bad.disable_color (explicit long_arg)")
 clap_add_test(compile_fail_duplicate_3 compile/fail_duplicate_3.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
 clap_add_test(compile_fail_duplicate_4 compile/fail_duplicate_4.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name --output-file: Bad.outputFile (inferred long_arg) conflicts with Bad.output_file (inferred long_arg)")
 clap_add_test(compile_fail_duplicate_5 compile/fail_duplicate_5.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
 clap_add_test(compile_fail_duplicate_6 compile/fail_duplicate_6.cpp COMPILE_ONLY
@@ -208,41 +208,41 @@ clap_add_test(compile_fail_duplicate_10 compile/fail_duplicate_10.cpp COMPILE_ON
 clap_add_test(compile_fail_duplicate_11 compile/fail_duplicate_11.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
 clap_add_test(compile_fail_builtin_collision compile/fail_builtin_collision.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name --help: Bad.help (inferred long_arg) conflicts with built-in help (settings::help_names[1])")
 clap_add_test(compile_fail_builtin_collision_2 compile/fail_builtin_collision_2.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name -V: Bad.Verbosity (inferred short_arg) conflicts with built-in help (settings::help_names[0])")
 clap_add_test(compile_fail_builtin_action compile/fail_builtin_action.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: built-in names require explicit names without actions")
+    EXPECT_FAILURE DIAGNOSTIC "clap: built-in names require explicit names without actions in settings::help_names")
 clap_add_test(compile_fail_builtin_implicit compile/fail_builtin_implicit.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: built-in names require explicit names without actions")
+    EXPECT_FAILURE DIAGNOSTIC "clap: built-in names require explicit names without actions in settings::help_names")
 clap_add_test(compile_fail_builtin_empty compile/fail_builtin_empty.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: enabled built-in requires names")
+    EXPECT_FAILURE DIAGNOSTIC "clap: enabled built-in requires names in settings::help_names")
 clap_add_test(compile_fail_singleton compile/fail_singleton.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate singleton annotation")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate singleton annotation description on Bad.value")
 clap_add_test(compile_fail_annotation_factory compile/fail_annotation_factory.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: annotation factory must be called")
+    EXPECT_FAILURE DIAGNOSTIC "clap: annotation factory must be called: description on Bad.value")
 clap_add_test(compile_fail_policy compile/fail_policy.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: repetition override is not applicable")
+    EXPECT_FAILURE DIAGNOSTIC "clap: repetition override is not applicable on Bad.value")
 clap_add_test(compile_fail_member compile/fail_member.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: unsupported member type")
+    EXPECT_FAILURE DIAGNOSTIC "clap: unsupported member type on Bad.value (const int): const-qualified field")
 clap_add_test(compile_fail_positional compile/fail_positional.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: required positional argument after optional")
+    EXPECT_FAILURE DIAGNOSTIC "clap: required positional argument after optional: Bad.second follows Bad.first")
 clap_add_test(compile_fail_unselected_child compile/fail_unselected_child.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: unsupported value receiver")
 clap_add_test(compile_fail_unselected_child_2 compile/fail_unselected_child_2.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: unsupported value receiver")
 clap_add_test(compile_fail_selector compile/fail_selector.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: selector requires a variant without an initializer")
+    EXPECT_FAILURE DIAGNOSTIC "clap: selector requires a variant without an initializer on Bad.command")
 clap_add_test(compile_fail_selector_2 compile/fail_selector_2.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: monostate must occur once as the first alternative")
+    EXPECT_FAILURE DIAGNOSTIC "clap: monostate must occur once as the first alternative on Bad.command: found at index 1")
 clap_add_test(compile_fail_enum compile/fail_enum.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate enum alias")
 clap_add_test(compile_fail_command_name compile/fail_command_name.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: invalid command name")
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid command name \"not/a/command\" on Bad")
 clap_add_test(compile_fail_command_duplicate_1 compile/fail_command_duplicate_1.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate command alias")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate command alias \"remove\": Run (alternative 1) conflicts with Remove (alternative 2)")
 clap_add_test(compile_fail_remainder compile/fail_remainder.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: named fields are unreachable after immediate remainder")
+    EXPECT_FAILURE DIAGNOSTIC "clap: named fields are unreachable after immediate remainder: Bad.tail conflicts with Bad.verbose")
 
 clap_add_test(compile_fail_counter_alias_1 compile/fail_counter_alias_1.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
@@ -261,61 +261,61 @@ clap_add_test(compile_fail_command_duplicate_2 compile/fail_command_duplicate_2.
 clap_add_test(compile_fail_command_duplicate_3 compile/fail_command_duplicate_3.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate text alias")
 clap_add_test(compile_fail_command_duplicate_4 compile/fail_command_duplicate_4.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate text alias")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate text alias \"run\" on Run")
 clap_add_test(compile_fail_command_duplicate_5 compile/fail_command_duplicate_5.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate command alias")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate command alias \"run\": Run (alternative 0) conflicts with Run (alternative 1)")
 clap_add_test(compile_fail_command_duplicate_6 compile/fail_command_duplicate_6.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate command alias")
 clap_add_test(compile_fail_command_duplicate_7 compile/fail_command_duplicate_7.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate command alias")
 clap_add_test(compile_fail_builtin_duplicate_1 compile/fail_builtin_duplicate_1.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name -H: built-in help (settings::help_names[0]) conflicts with built-in help (settings::help_names[1])")
 clap_add_test(compile_fail_builtin_duplicate_2 compile/fail_builtin_duplicate_2.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
 clap_add_test(compile_fail_builtin_collision_5 compile/fail_builtin_collision_5.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name -D: Args.verbosity (explicit short_arg) conflicts with built-in help (settings::help_names[0])")
 clap_add_test(compile_fail_builtin_collision_6 compile/fail_builtin_collision_6.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
 clap_add_test(compile_fail_builtin_collision_7 compile/fail_builtin_collision_7.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
 clap_add_test(compile_fail_enum_2 compile/fail_enum_2.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate text alias")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate text alias \"text\" on Choice::First")
 clap_add_test(compile_fail_enum_3 compile/fail_enum_3.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate text alias")
 clap_add_test(compile_fail_enum_4 compile/fail_enum_4.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate enum alias")
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate enum alias \"same\": Choice::First conflicts with Choice::Second")
 clap_add_test(compile_fail_enum_5 compile/fail_enum_5.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate enum alias")
 clap_add_test(compile_fail_enum_6 compile/fail_enum_6.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: duplicate enum alias")
 clap_add_test(compile_fail_member_2 compile/fail_member_2.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: unsupported member type")
+    EXPECT_FAILURE DIAGNOSTIC "clap: unsupported member type on Bad.value (int&): reference")
 clap_add_test(compile_fail_member_3 compile/fail_member_3.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: unsupported member type")
+    EXPECT_FAILURE DIAGNOSTIC "clap: unsupported member type on Bad.value (volatile int): volatile-qualified field")
 clap_add_test(compile_fail_member_4 compile/fail_member_4.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: unsupported instance member")
+    EXPECT_FAILURE DIAGNOSTIC "clap: unsupported instance member on Bad.value (unsigned int): bit-field")
 clap_add_test(compile_fail_member_5 compile/fail_member_5.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: unsupported member type")
+    EXPECT_FAILURE DIAGNOSTIC "clap: unsupported member type on Bad.value (int [2]): C array")
 clap_add_test(compile_fail_selector_3 compile/fail_selector_3.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
 clap_add_test(compile_fail_selector_4 compile/fail_selector_4.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: monostate must occur once as the first alternative")
 clap_add_test(compile_fail_selector_5 compile/fail_selector_5.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: selector requires a required single positional prefix")
+    EXPECT_FAILURE DIAGNOSTIC "clap: selector requires a required single positional prefix: Bad.command follows Bad.prefix")
 clap_add_test(compile_fail_counter_2 compile/fail_counter_2.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: invalid counter")
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid counter on Bad.verbosity: count requires a scalar field")
 clap_add_test(compile_fail_counter_3 compile/fail_counter_3.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: invalid counter")
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid counter on Bad.verbosity: count requires a scalar field")
 clap_add_test(compile_fail_counter_4 compile/fail_counter_4.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: invalid counter")
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid counter on Bad.verbosity: count requires short_arg or long_arg")
 clap_add_test(compile_fail_counter_5 compile/fail_counter_5.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: invalid counter")
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid counter on Bad.verbosity: count requires an integral type other than bool or a character type")
 clap_add_test(compile_fail_policy_2 compile/fail_policy_2.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: repetition override is not applicable")
 clap_add_test(compile_fail_policy_3 compile/fail_policy_3.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: repetition override is not applicable")
 clap_add_test(compile_fail_remainder_2 compile/fail_remainder_2.cpp COMPILE_ONLY
-    EXPECT_FAILURE DIAGNOSTIC "clap: remainder requires vector")
+    EXPECT_FAILURE DIAGNOSTIC "clap: remainder requires vector on Bad.tail")
 clap_add_test(compile_fail_remainder_3 compile/fail_remainder_3.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: positional argument after a tail or selector")
 clap_add_test(compile_action_namespaces_1 compile/accept_action_namespaces_1.cpp COMPILE_ONLY)

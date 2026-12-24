@@ -1,6 +1,7 @@
 #ifndef CLAP_DETAIL_ARGUMENT_H
 #define CLAP_DETAIL_ARGUMENT_H
 
+#include <clap/detail/utils.h>
 #include <clap/scan_error.h>
 #include <clap/scanner.h>
 
@@ -129,13 +130,21 @@ inline constexpr receiver_info receiver = {
 };
 
 template <typename T>
-inline constexpr bool receiver_supported =
-    receiver_traits<typename receiver_traits<T>::element>::shape == receiver_shape::scalar &&
-    scalar_type<typename receiver_traits<T>::element> &&
-    (receiver_traits<T>::shape == receiver_shape::collection
-         ? std::is_move_constructible_v<typename receiver_traits<T>::element>
-         : std::is_assignable_v<std::add_lvalue_reference_t<T>,
-                                std::add_rvalue_reference_t<typename receiver_traits<T>::element>>);
+inline constexpr auto receiver_error = [] consteval -> static_text {
+    using element = typename receiver_traits<T>::element;
+    if constexpr (receiver_traits<T>::shape == receiver_shape::variant)
+        return static_text{"variant requires subcommand"};
+    else if constexpr (receiver_traits<element>::shape != receiver_shape::scalar)
+        return static_text{"nested wrappers are not supported"};
+    else if constexpr (!scalar_type<element>)
+        return static_text{"missing or invalid " + std::string(std::meta::display_string_of(^^scanner<element>))};
+    else if constexpr (receiver_traits<T>::shape == receiver_shape::collection) {
+        if constexpr (!std::is_move_constructible_v<element>)
+            return static_text{"vector element must be move constructible"};
+    } else if constexpr (!std::is_assignable_v<T &, element &&>)
+        return static_text{"cannot assign the scanned value"};
+    return {};
+}();
 
 } // namespace detail
 

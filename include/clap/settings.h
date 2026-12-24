@@ -20,15 +20,14 @@ struct builtin_name {
 
     // Reject inferred names where help requires explicit spellings.
     template <annotation_kind Kind>
-    consteval builtin_name(name_factory<Kind>) : is_short(Kind == annotation_kind::short_name) {
-        reject("clap: built-in names require explicit names without actions", ^^builtin_name);
-    }
+    consteval builtin_name(name_factory<Kind>) : builtin_name(annotation{.kind = Kind, .inferred = true}) {}
 
     // Convert explicit option annotations into structural built-in names, rejecting actions.
     consteval builtin_name(annotation value) : is_short(value.kind == annotation_kind::short_name) {
         if ((value.kind != annotation_kind::short_name && value.kind != annotation_kind::long_name) || value.inferred ||
             value.constant != std::meta::info{})
-            reject("clap: built-in names require explicit names without actions", ^^builtin_name);
+            reject("clap: built-in names require explicit names without actions in settings::help_names",
+                   ^^builtin_name);
         short_name = value.letter;
         long_name = value.text;
     }

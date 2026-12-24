@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <limits>
 #include <set>
+#include <string>
 #include <string_view>
 
 #include "test_checks.hpp"
@@ -71,6 +72,15 @@ struct clap::scanner<custom_schema::unassignable> {
 };
 
 namespace {
+
+consteval bool rejects_with(std::meta::info type, std::string_view message, clap::settings options = {}) {
+    try {
+        static_cast<void>(clap::detail::schema{type, options});
+    } catch (const std::meta::exception &error) {
+        return std::string_view(error.what()).contains(message);
+    }
+    return false;
+}
 
 TEST_CASE("help headings resolve scoped flatten defaults and command boundaries", "[schema][help][flatten]") {
     struct[[= clap::help_heading("Child category")]] child {
@@ -153,8 +163,8 @@ TEST_CASE("help heading applicability and singleton validation", "[schema][help]
     CHECK_FALSE(accepts(^^bare));
     CHECK_FALSE(accepts(^^method));
     CHECK_FALSE(accepts(^^heading_static));
-    CHECK_FALSE(accepts(^^enum_field));
-    CHECK_FALSE(accepts(^^enum_type_field));
+    CHECK(rejects_with(^^enum_field, "annotation is not applicable to this declaration on enumerator::value"));
+    CHECK(rejects_with(^^enum_type_field, "annotation is not applicable to an enum type on enum_type"));
     CHECK(accepts(^^nested));
     CHECK(accepts(^^remainder));
     CHECK(accepts(^^counter));
@@ -423,11 +433,11 @@ TEST_CASE("flatten annotations enforce singleton and declaration applicability",
     };
     struct[[= clap::command_name("bad/name")]] bad_metadata {};
     CHECK_FALSE(schema_accepts<duplicate>());
-    CHECK_FALSE(schema_accepts<described>());
+    CHECK(rejects_with(^^described, "flatten only permits help_heading alongside it on described.value"));
     CHECK_FALSE(schema_accepts<named>());
     CHECK_FALSE(schema_accepts<positional>());
     CHECK_FALSE(schema_accepts<selector>());
-    CHECK_FALSE(schema_accepts<method>());
+    CHECK(rejects_with(^^method, "annotation is not applicable to a non-argument member on method::value"));
     CHECK_FALSE(schema_accepts<type>());
     CHECK_FALSE(schema_accepts<flattened_field<bad_metadata>>());
     CHECK(schema_accepts<foreign>());
@@ -457,7 +467,8 @@ TEST_CASE("flatten checks names and layout across aggregate boundaries", "[schem
         [[= clap::short_arg('c')]] bool other;
     };
     CHECK_FALSE(schema_accepts<direct_collision>());
-    CHECK_FALSE(schema_accepts<bundles_collision>());
+    CHECK(rejects_with(^^bundles_collision, "--color: bundles_collision.first.color (inferred long_arg) conflicts with "
+                                            "bundles_collision.second.inner.color (inferred long_arg)"));
     CHECK_FALSE(schema_accepts<generated_collision, clap::settings{.negative_names = true}>());
     CHECK_FALSE(schema_accepts<short_collision>());
     CHECK_FALSE(schema_accepts<nested, clap::settings{.help_names = {clap::long_arg("color")}}>());
@@ -499,12 +510,13 @@ TEST_CASE("flatten checks names and layout across aggregate boundaries", "[schem
         int first;
         [[= clap::flatten]] raw_fragment bundle;
     };
-    CHECK_FALSE(schema_accepts<optional_first>());
+    CHECK(rejects_with(^^optional_first, "optional_first.bundle.value follows optional_first.first"));
     CHECK_FALSE(schema_accepts<two_vectors>());
     CHECK_FALSE(schema_accepts<optional_suffix>());
-    CHECK_FALSE(schema_accepts<after_selector>());
+    CHECK(rejects_with(^^after_selector, "after_selector.last follows after_selector.bundle.command"));
     CHECK_FALSE(schema_accepts<optional_prefix>());
-    CHECK_FALSE(schema_accepts<flattened_field<raw_fragment>>());
+    CHECK(rejects_with(^^flattened_field<raw_fragment>,
+                       "flattened_field.value.tail conflicts with flattened_field.value.verbose"));
     CHECK(schema_accepts<prefixed>());
 }
 
@@ -585,8 +597,15 @@ TEST_CASE("flattened enum flags share the command's long names with other fields
         [[= clap::flatten]] bundle options;
         [[= clap::long_arg]] bool status;
     };
+    struct mixed {
+        [[ = clap::enum_flags, = clap::long_arg ]] std::optional<mode> status;
+    };
     CHECK(schema_accepts<args>());
-    CHECK_FALSE(schema_accepts<inferred_collision>());
+    CHECK(rejects_with(^^inferred_collision,
+                       "--status: inferred_collision.options.selection (generated from mode::status by enum_flags) "
+                       "conflicts with inferred_collision.status (inferred long_arg)"));
+    CHECK(rejects_with(^^mixed, "--status: mixed.status (generated from mode::status by enum_flags) conflicts with "
+                                "mixed.status (inferred long_arg)"));
     CHECK_FALSE(schema_accepts<args, clap::settings{.negative_names = true}>());
     CHECK_FALSE(schema_accepts<args, clap::settings{.help_names = {clap::long_arg("status")}}>());
     CHECK(schema_accepts<args, clap::settings{.help = false, .help_names = {clap::long_arg("status")}}>());
@@ -616,8 +635,15 @@ TEST_CASE("constant compatibility follows copy-initialization", "[schema][consta
     CHECK(schema_accepts<ConstantField<bool, false>>());
     CHECK(schema_accepts<ConstantField<bool, 0>>());
     CHECK(schema_accepts<ConstantField<Format, Format::Json>>());
-    CHECK_FALSE(schema_accepts<ConstantField<Format, 1>>());
-    CHECK_FALSE(schema_accepts<ConstantField<std::vector<int>, 1>>());
+    CHECK(rejects_with(^^ConstantField<Format, 1>,
+                       R"(clap: incompatible constant for "--constant" on ConstantField.value: int)"));
+    struct text_constant {
+        [[ = clap::long_arg, = clap::short_arg('f', "fast") ]] std::optional<int> speed;
+    };
+    CHECK(rejects_with(^^text_constant, R"(clap: incompatible constant for "-f" on text_constant.speed: )"
+                                        "text is not implicitly convertible to int"));
+    CHECK(rejects_with(^^ConstantField<std::vector<int>, 1>,
+                       "constants cannot target collections on ConstantField.value"));
     CHECK(schema_accepts<ConstantField<signed char, -128>>());
     CHECK(schema_accepts<ConstantField<signed char, -129>>());
     CHECK(schema_accepts<ConstantField<unsigned char, 255>>());
@@ -650,8 +676,8 @@ TEST_CASE("character array constants require a final null terminator", "[schema]
     struct bounded {
         [[= clap::long_arg("path", std::string_view{bytes, 3})]] std::filesystem::path path;
     };
-    CHECK_FALSE(schema_accepts<mutable_pointer>());
-    CHECK_FALSE(schema_accepts<unsafe>());
+    CHECK(rejects_with(^^mutable_pointer, "mutable character pointer constant on mutable_pointer.text"));
+    CHECK(rejects_with(^^unsafe, "character array constant requires a final null terminator on unsafe.path"));
     CHECK_FALSE(schema_accepts<unterminated_string>());
     CHECK_FALSE(schema_accepts<unterminated_view>());
     CHECK(schema_accepts<bounded>());
@@ -670,15 +696,19 @@ TEST_CASE("annotation multiplicity and applicability are declaration errors", "[
         [[=clap::long_arg("fast", 3), =clap::value_name("SPEED")]] unsigned value;
     };
     struct WrongTarget { [[=clap::command_name("value")]] int value; };
+    struct MixedRoles { [[=clap::count, =clap::remainder]] std::vector<int> tail; };
+    struct NamedTail { [[=clap::long_arg, =clap::remainder]] std::vector<int> tail; };
     struct Unsupported { const char *value; };
     struct Nested { std::optional<std::vector<int>> value; };
     // clang-format on
     CHECK_FALSE(schema_accepts<Duplicate>());
     CHECK_FALSE(schema_accepts<WrongRepeat>());
-    CHECK_FALSE(schema_accepts<WrongNegative>());
-    CHECK_FALSE(schema_accepts<WrongLabel>());
+    CHECK(rejects_with(^^WrongNegative, "negative names override requires a Boolean flag on WrongNegative.value"));
+    CHECK(rejects_with(^^WrongLabel, "value_name requires input consumption on WrongLabel.value"));
     CHECK_FALSE(schema_accepts<ConstantLabel>());
-    CHECK_FALSE(schema_accepts<WrongTarget>());
+    CHECK(rejects_with(^^WrongTarget, "annotation is not applicable to a field on WrongTarget.value"));
+    CHECK(rejects_with(^^MixedRoles, "incompatible field roles on MixedRoles.tail"));
+    CHECK(rejects_with(^^NamedTail, "names are not applicable to selector or remainder on NamedTail.tail"));
     CHECK_FALSE(schema_accepts<Unsupported>());
     CHECK_FALSE(schema_accepts<Nested>());
 }
@@ -970,6 +1000,17 @@ TEST_CASE("all singleton annotations reject repetition on their valid targets", 
 }
 
 TEST_CASE("built-in and generated names participate in collision checks", "[schema][names]") {
+    struct Basic {
+        [[ = 17, = clap::description("Readable"), = clap::short_arg, = clap::long_arg ]] bool human_readable;
+    };
+    CHECK(rejects_with(^^Basic, "-h: Basic.human_readable (inferred short_arg) conflicts with built-in help "
+                                "(settings::help_names[0])"));
+    CHECK(rejects_with(^^Basic,
+                       "-H: built-in help (settings::help_names[0]) conflicts with built-in help "
+                       "(settings::help_names[1])",
+                       {
+                           .help = false, .help_names = {clap::short_arg('H'), clap::short_arg('H')}}));
+
     // clang-format off
     struct Help { [[=clap::long_arg]] bool help; };
     struct Collision {
@@ -1029,6 +1070,9 @@ TEST_CASE("short names accept visible ASCII except hyphen", "[schema][names]") {
 
 TEST_CASE("invalid short names are rejected on fields and help", "[schema][names]") {
     struct empty {};
+    CHECK(rejects_with(^^empty, R"(invalid short name "\x80" on built-in help (settings::help_names[0]))",
+                       {
+                           .help = false, .help_names = {clap::short_arg('\x80')}}));
     static constexpr std::array names{'\0', '\t', '\n', '\x1f', ' ', '-', '\x7f', '\x80', '\xff'};
     template for (constexpr char name : names) {
         INFO("short name byte: " << static_cast<unsigned>(static_cast<unsigned char>(name)));
@@ -1109,8 +1153,11 @@ TEST_CASE("supported receiver forms are classified by type rather than range", "
     CHECK(schema_accepts<NamedField<custom_schema::value>>());
     CHECK(schema_accepts<NamedField<std::optional<custom_schema::value>>>());
     CHECK(schema_accepts<NamedField<std::vector<custom_schema::value>>>());
-    CHECK_FALSE(schema_accepts<NamedField<custom_schema::constructed>>());
-    CHECK_FALSE(schema_accepts<NamedField<custom_schema::unassignable>>());
+    CHECK(rejects_with(^^NamedField<custom_schema::constructed>,
+                       "unsupported value receiver custom_schema::constructed on NamedField.value: "
+                       "missing or invalid clap::scanner<custom_schema::constructed>"));
+    CHECK(rejects_with(^^NamedField<custom_schema::unassignable>,
+                       "on NamedField.value: cannot assign the scanned value"));
     CHECK_FALSE(schema_accepts<NamedField<std::optional<custom_schema::unassignable>>>());
     CHECK(schema_accepts<NamedField<std::vector<custom_schema::unassignable>>>());
     constexpr auto shape = clap::detail::schema{^^NamedField<custom_schema::value>}.fields()[0].shape;
@@ -1155,9 +1202,11 @@ TEST_CASE("supported receiver forms are classified by type rather than range", "
     CHECK_FALSE(schema_accepts<PositionalField<std::set<int>>>());
     CHECK_FALSE(schema_accepts<PositionalField<std::array<int, 2>>>());
     CHECK_FALSE(schema_accepts<PositionalField<std::optional<std::optional<int>>>>());
-    CHECK_FALSE(schema_accepts<PositionalField<std::vector<std::optional<int>>>>());
+    CHECK(
+        rejects_with(^^PositionalField<std::vector<std::optional<int>>>, "on PositionalField.value: nested wrappers"));
     CHECK_FALSE(schema_accepts<PositionalField<std::vector<std::vector<int>>>>());
-    CHECK_FALSE(schema_accepts<PositionalField<std::variant<int, double>>>());
+    CHECK(rejects_with(^^PositionalField<std::variant<int, double>>,
+                       "on PositionalField.value: variant requires subcommand"));
 }
 
 TEST_CASE("string view metadata preserves scalar optional and collection roles", "[schema][metadata][string_view]") {
@@ -1183,6 +1232,9 @@ TEST_CASE("string view metadata preserves scalar optional and collection roles",
 TEST_CASE("structures reject unsupported members without ignoring them", "[schema][structures]") {
     struct Constructed {
         Constructed() {}
+    };
+    struct Uninitialized {
+        int &value;
     };
     struct Base {};
     struct Derived : Base {
@@ -1217,7 +1269,9 @@ TEST_CASE("structures reject unsupported members without ignoring them", "[schem
     struct Array {
         int value[2];
     };
-    CHECK_FALSE(schema_accepts<Constructed>());
+    CHECK(rejects_with(^^Constructed, "command must be an aggregate without bases or unions on Constructed"));
+    CHECK(
+        rejects_with(^^Uninitialized, "command requires value initialization and move construction on Uninitialized"));
     CHECK_FALSE(schema_accepts<Derived>());
     CHECK_FALSE(schema_accepts<Union>());
     CHECK_FALSE(schema_accepts<Anonymous>());
@@ -1313,7 +1367,7 @@ TEST_CASE("string constants and static annotation text preserve their lengths", 
     struct InvalidName { [[=clap::long_arg("good\0bad")]] int value; };
     // clang-format on
     CHECK(schema_accepts<Text>());
-    CHECK_FALSE(schema_accepts<InvalidName>());
+    CHECK(rejects_with(^^InvalidName, R"(invalid long name "good\x00bad" on InvalidName.value)"));
     constexpr bool preserved = [] consteval {
         const clap::detail::schema command{^^Text};
         const auto &field = command.fields()[0];
@@ -1529,6 +1583,7 @@ TEST_CASE("command and enumerator aliases replace inference unless requested", "
         [[=clap::subcommand]] std::variant<Remove, Other> command;
     };
     struct [[=clap::command_name("")]] EmptyName {};
+    struct {} unnamed;
     enum class DuplicateText {
         A [[=clap::enum_name("same")]],
         B [[=clap::enum_name("same")]]
@@ -1547,6 +1602,8 @@ TEST_CASE("command and enumerator aliases replace inference unless requested", "
     CHECK(names);
     CHECK_FALSE(schema_accepts<DuplicateCommands>());
     CHECK_FALSE(schema_accepts<EmptyName>());
+    CHECK(rejects_with(^^decltype(unnamed), std::string("name cannot be inferred; provide an explicit name on ") +
+                                                std::meta::display_string_of(^^decltype(unnamed))));
     CHECK_FALSE(schema_accepts<EnumField>());
 }
 
@@ -1625,5 +1682,11 @@ TEST_CASE("settings validate help names and repetition policy", "[schema][settin
     CHECK_FALSE(schema_accepts<Empty, clap::settings{.help = false,
                                                      .help_names = {clap::short_arg('1'), clap::short_arg('1')}}>());
     CHECK_FALSE(schema_accepts<Empty, clap::settings{.help_names = {clap::long_arg("bad/name")}}>());
-    CHECK_FALSE(schema_accepts<Empty, clap::settings{.on_repeat = static_cast<clap::repeat_policy>(42)}>());
+    CHECK(rejects_with(^^Empty, "invalid repetition policy on settings::on_repeat",
+                       {
+                           .on_repeat = static_cast<clap::repeat_policy>(42)}));
+    struct Invalid {
+        [[ = clap::long_arg, = clap::on_repeat(static_cast<clap::repeat_policy>(42)) ]] int number;
+    };
+    CHECK(rejects_with(^^Invalid, "invalid repetition policy on Invalid.number"));
 }

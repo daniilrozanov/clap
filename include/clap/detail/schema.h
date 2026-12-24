@@ -49,7 +49,7 @@ struct binding_range {
     std::size_t value_end;
 };
 
-// Constants refer to an annotation on the member or an enumerator of its value type.
+// Declared spellings refer to an annotation on the member or an enumerator of its value type.
 struct binding_record {
     bool is_short;
     static_text name;
@@ -57,6 +57,10 @@ struct binding_record {
     bool from_enumerator = false;
     std::size_t source_ordinal = 0;
 };
+
+constexpr std::string option_spelling(const binding_record &binding) {
+    return (binding.is_short ? "-" : "--") + std::string(binding.name.view());
+}
 
 consteval receiver_info receiver_of(std::meta::info type) {
     return std::meta::extract<receiver_info>(std::meta::substitute(^^receiver, {
@@ -100,10 +104,15 @@ struct field_record {
     }
 };
 
-consteval std::meta::info field_member(std::meta::info type, std::span<const std::size_t> path) {
+consteval std::meta::info field_member(std::meta::info type, std::span<const std::size_t> path,
+                                       std::string *qualified_name = nullptr) {
     std::meta::info member;
     for (const auto index : path) {
         member = std::meta::nonstatic_data_members_of(type, std::meta::access_context::unchecked())[index];
+        if (qualified_name) {
+            *qualified_name += '.';
+            *qualified_name += std::meta::identifier_of(member);
+        }
         type = std::meta::type_of(member);
     }
     return member;
@@ -228,9 +237,9 @@ class schema_builder {
 
         consteval field_kind role(std::meta::info member) const {
             if ((selector && remainder) || ((selector || remainder) && count))
-                reject("clap: incompatible field roles", member);
+                reject_on("clap: incompatible field roles", member);
             if (!names.empty() && (selector || remainder))
-                reject("clap: names are not applicable to selector or remainder", member);
+                reject_on("clap: names are not applicable to selector or remainder", member);
             if (selector)
                 return field_kind::selector;
             if (remainder)
@@ -250,18 +259,57 @@ class schema_builder {
         }
     };
 
+    static consteval std::string declaration_name(std::meta::info declaration) {
+        if (std::meta::is_type(declaration)) {
+            if (const auto name = declaration_identifier(declaration); !name.empty())
+                return std::string(name);
+        } else if (std::meta::has_identifier(declaration)) {
+            const auto separator = std::meta::is_nonstatic_data_member(declaration) ? "." : "::";
+            return declaration_name(std::meta::parent_of(declaration)) + separator +
+                   std::meta::identifier_of(declaration);
+        }
+        return std::string(std::meta::display_string_of(declaration));
+    }
+
+    static consteval void reject_on(std::string_view message, std::meta::info declaration,
+                                    std::string_view reason = {}) {
+        reject({message, " on ", declaration_name(declaration), reason.empty() ? "" : ": ", reason}, declaration);
+    }
+
+    static consteval std::string quoted_name(std::string_view name) {
+        constexpr std::string_view hex = "0123456789ABCDEF";
+        std::string text = "\"";
+        for (const unsigned char c : name) {
+            if (c < ' ' || c > '~') {
+                text += "\\x";
+                text += hex[c >> 4];
+                text += hex[c & 15];
+            } else {
+                if (c == '"' || c == '\\')
+                    text += '\\';
+                text += c;
+            }
+        }
+        return text + '"';
+    }
+
     // Reject known factories used without their required arguments and repeated singleton markers.
     static consteval void validate_annotations(std::meta::info declaration, std::span<const annotation_entry> entries) {
         std::array<unsigned, static_cast<std::size_t>(annotation_kind::size)> counts{};
         for (const auto &entry : entries) {
             const auto kind = entry.value.kind;
             if (kind == annotation_kind::size)
-                reject("clap: annotation factory must be called",
+                reject({"clap: annotation factory must be called: ", entry.value.text.view(), " on ",
+                        declaration_name(declaration)},
                        std::meta::annotations_of(declaration)[entry.ordinal]);
             const bool repeatable = kind == annotation_kind::short_name || kind == annotation_kind::long_name ||
                                     kind == annotation_kind::command_name || kind == annotation_kind::enum_name;
-            if (++counts[static_cast<std::size_t>(kind)] > 1 && !repeatable)
-                reject("clap: duplicate singleton annotation", declaration);
+            const auto index = static_cast<std::size_t>(kind);
+            if (++counts[index] > 1 && !repeatable) {
+                const auto annotation = std::meta::enumerators_of(^^annotation_kind)[index];
+                reject_on("clap: duplicate singleton annotation " + std::string(std::meta::identifier_of(annotation)),
+                          declaration);
+            }
         }
     }
 
@@ -275,7 +323,7 @@ class schema_builder {
             const auto &value = entry.value;
             if (value.kind != annotation_kind::description && value.kind != kind &&
                 !(kind == annotation_kind::command_name && value.kind == annotation_kind::help_heading))
-                reject("clap: annotation is not applicable to this declaration", declaration);
+                reject_on("clap: annotation is not applicable to this declaration", declaration);
             if (value.kind == kind) {
                 explicit_name = true;
                 inferred = inferred || value.inferred;
@@ -284,46 +332,54 @@ class schema_builder {
         if (!explicit_name && !infer_default)
             return;
         if ((!explicit_name || inferred) && declaration_identifier(declaration).empty())
-            reject("clap: name cannot be inferred; provide an explicit name", declaration);
+            reject_on("clap: name cannot be inferred; provide an explicit name", declaration);
         const auto names = metadata.names.view();
         for (const auto i : std::views::indices(names.size())) {
-            if (kind == annotation_kind::command_name && !valid_long_name(names[i].view()))
-                reject("clap: invalid command name", declaration);
-            if (has_alias(names.first(i), names[i].view()))
-                reject("clap: duplicate text alias", declaration);
+            const auto name = names[i].view();
+            if (kind == annotation_kind::command_name && !valid_long_name(name))
+                reject_on("clap: invalid command name " + quoted_name(name), declaration);
+            if (has_alias(names.first(i), name))
+                reject_on("clap: duplicate text alias " + quoted_name(name), declaration);
         }
     }
 
-    static consteval void register_aliases(std::vector<static_text> &seen, std::span<const static_text> names,
-                                           std::string_view duplicate, std::meta::info where) {
+    static consteval std::optional<std::string_view> register_aliases(std::vector<static_text> &seen,
+                                                                      std::span<const static_text> names) {
         for (const auto &name : names)
             if (has_alias(seen, name.view()))
-                reject(duplicate, where);
+                return name.view();
         seen.append_range(names);
+        return std::nullopt;
     }
 
     static consteval void validate_enum(std::meta::info type, std::span<const named_description> choices) {
         const auto entries = read_annotations(type);
         validate_annotations(type, entries);
         if (!entries.empty())
-            reject("clap: annotation is not applicable to an enum type", type);
+            reject_on("clap: annotation is not applicable to an enum type", type);
         std::vector<static_text> names;
         const auto enumerators = std::meta::enumerators_of(type);
         for (const auto index : std::views::indices(choices.size())) {
             const auto value = enumerators[index];
             const auto &choice = choices[index];
             validate_named(value, annotation_kind::enum_name, read_annotations(value), choice);
-            register_aliases(names, choice.names.view(), "clap: duplicate enum alias", value);
+            if (const auto duplicate = register_aliases(names, choice.names.view())) {
+                const auto previous = std::ranges::find_if(
+                    std::views::indices(index), [&](auto i) { return has_alias(choices[i].names.view(), *duplicate); });
+                reject({"clap: duplicate enum alias ", quoted_name(*duplicate), ": ",
+                        declaration_name(enumerators[*previous]), " conflicts with ", declaration_name(value)},
+                       value);
+            }
         }
     }
 
     static consteval void validate_command_type(std::meta::info type) {
         if (!std::meta::is_class_type(type) || std::meta::is_union_type(type) || !std::meta::is_aggregate_type(type) ||
             !std::meta::bases_of(type, std::meta::access_context::unchecked()).empty())
-            reject("clap: command must be an aggregate without bases or unions", type);
+            reject_on("clap: command must be an aggregate without bases or unions", type);
         if (!std::meta::extract<bool>(std::meta::substitute(^^argument_type_valid, {
                                                                                        type})))
-            reject("clap: command requires value initialization and move construction", type);
+            reject_on("clap: command requires value initialization and move construction", type);
     }
 
     static consteval void validate_non_argument(std::meta::info member, std::span<const annotation_entry> entries) {
@@ -334,17 +390,32 @@ class schema_builder {
                 (kind == annotation_kind::description || kind == annotation_kind::help_heading ||
                  kind == annotation_kind::command_name);
             if (!command_metadata)
-                reject("clap: annotation is not applicable to a non-argument member", member);
+                reject_on("clap: annotation is not applicable to a non-argument member", member);
         }
     }
 
     static consteval std::meta::info validate_member(std::meta::info member) {
-        if (!std::meta::is_public(member) || std::meta::is_bit_field(member) || !std::meta::has_identifier(member))
-            reject("clap: unsupported instance member", member);
         const auto type = std::meta::dealias(std::meta::type_of(member));
-        if (std::meta::is_const_type(type) || std::meta::is_volatile_type(type) || std::meta::is_reference_type(type) ||
-            std::meta::is_array_type(type))
-            reject("clap: unsupported member type", member);
+        const auto reject_member = [&](std::string_view message, std::string_view reason) consteval {
+            reject({message, " on ", declaration_name(member), " (", std::meta::display_string_of(type), "): ", reason},
+                   member);
+        };
+        constexpr std::string_view unsupported_member = "clap: unsupported instance member";
+        if (!std::meta::is_public(member))
+            reject_member(unsupported_member, "non-public field");
+        if (std::meta::is_bit_field(member))
+            reject_member(unsupported_member, "bit-field");
+        if (!std::meta::has_identifier(member))
+            reject_member(unsupported_member, "unnamed field");
+        constexpr std::string_view unsupported_type = "clap: unsupported member type";
+        if (std::meta::is_const_type(type))
+            reject_member(unsupported_type, "const-qualified field");
+        if (std::meta::is_volatile_type(type))
+            reject_member(unsupported_type, "volatile-qualified field");
+        if (std::meta::is_reference_type(type))
+            reject_member(unsupported_type, "reference");
+        if (std::meta::is_array_type(type))
+            reject_member(unsupported_type, "C array");
         return type;
     }
 
@@ -352,7 +423,7 @@ class schema_builder {
                                            std::span<const annotation_entry> entries) {
         for (const auto &entry : entries)
             if (entry.value.kind != annotation_kind::flatten && entry.value.kind != annotation_kind::help_heading)
-                reject("clap: flatten only permits help_heading alongside it", member);
+                reject_on("clap: flatten only permits help_heading alongside it", member);
         validate_command_type(type);
         const auto annotations = read_annotations(type);
         if (!annotations.empty())
@@ -399,11 +470,11 @@ class schema_builder {
                 break;
             case annotation_kind::min_items:
                 if (!value.enabled)
-                    reject("clap: min_items requires a nonnegative size", member);
+                    reject_on("clap: min_items requires a nonnegative size", member);
                 result.min_items = value.minimum;
                 break;
             default:
-                reject("clap: annotation is not applicable to a field", member);
+                reject_on("clap: annotation is not applicable to a field", member);
             }
         }
         if (result.on_repeat)
@@ -411,14 +482,20 @@ class schema_builder {
         return result;
     }
 
+    static consteval void reject_policy(std::string_view message, std::meta::info where, std::string_view setting) {
+        if (std::meta::is_type(where))
+            reject({message, " on settings::", setting}, where);
+        reject_on(message, where);
+    }
+
     static consteval void validate_repetition(repeat_policy repetition, std::meta::info where) {
         if (repetition != repeat_policy::last_wins && repetition != repeat_policy::error)
-            reject("clap: invalid repetition policy", where);
+            reject_policy("clap: invalid repetition policy", where, "on_repeat");
     }
 
     static consteval void validate_delimiter(static_text delimiter, std::meta::info where) {
         if (delimiter.size > 1)
-            reject("clap: delimiter must be empty or one byte", where);
+            reject_policy("clap: delimiter must be empty or one byte", where, "delimiter");
     }
 
     // Group reflected member facts used during field construction and validation.
@@ -452,14 +529,14 @@ class schema_builder {
             const bool single_option = kind == field_kind::named && receiver.shape != receiver_shape::collection;
             const bool ordinary_vector = receiver.shape == receiver_shape::collection && kind != field_kind::remainder;
             if (declaration.on_repeat && !single_option)
-                reject("clap: repetition override is not applicable", member);
+                reject_on("clap: repetition override is not applicable", member);
             if (declaration.negative_names && !flag)
-                reject("clap: negative names override requires a Boolean flag", member);
+                reject_on("clap: negative names override requires a Boolean flag", member);
             if (declaration.delimiter && !ordinary_vector)
-                reject("clap: delimiter requires an ordinary vector", member);
+                reject_on("clap: delimiter requires an ordinary vector", member);
             if (declaration.min_items &&
                 (kind != field_kind::positional || receiver.shape != receiver_shape::collection))
-                reject("clap: min_items requires an ordinary positional vector", member);
+                reject_on("clap: min_items requires an ordinary positional vector", member);
             on_repeat = single_option ? declaration.on_repeat.value_or(options.on_repeat) : repeat_policy::last_wins;
             negative_names = flag && declaration.negative_names.value_or(options.negative_names);
             delimiter = ordinary_vector ? declaration.delimiter.value_or(options.delimiter.value) : static_text{};
@@ -480,33 +557,49 @@ class schema_builder {
             if (short_name) {
                 const auto letter = value.inferred ? std::meta::identifier_of(member).front() : value.letter;
                 if (value.inferred && !is_letter(letter) && !is_digit(letter))
-                    reject("clap: invalid short name", member);
+                    reject({"clap: invalid short name ", quoted_name({&letter, 1}), " on ", declaration_name(member),
+                            " (inferred short_arg): expected an ASCII letter or digit"},
+                           member);
                 name = static_text{std::string(1, letter)};
             } else {
                 name = value.inferred ? static_text{to_kebab_case(std::meta::identifier_of(member))} : value.text;
             }
-            const auto operation = action(value);
-            return {.is_short = short_name,
-                    .name = name,
-                    .action = operation,
-                    .source_ordinal = operation == binding_action::constant ? entry.ordinal : 0};
+            return {.is_short = short_name, .name = name, .action = action(value), .source_ordinal = entry.ordinal};
         }
 
         consteval void validate_receiver() const {
             if (kind == field_kind::selector) {
                 if (receiver.shape != receiver_shape::variant || initialized)
-                    reject("clap: selector requires a variant without an initializer", member);
-            } else if (!std::meta::extract<bool>(std::meta::substitute(^^receiver_supported, {
-                                                                                                 type}))) {
-                reject("clap: unsupported value receiver", member);
+                    reject_on("clap: selector requires a variant without an initializer", member);
+            } else if (const auto error = std::meta::extract<static_text>(std::meta::substitute(^^receiver_error,
+                                                                                                {
+                                                                                                    type}));
+                       error.data) {
+                reject_on("clap: unsupported value receiver " + std::string(std::meta::display_string_of(type)), member,
+                          error.view());
             }
             if (kind == field_kind::remainder && receiver.shape != receiver_shape::collection)
-                reject("clap: remainder requires vector", member);
+                reject_on("clap: remainder requires vector", member);
             if (flag && receiver.shape == receiver_shape::collection)
-                reject("clap: named vector<bool> is not supported", member);
-            if (declaration.count &&
-                (kind != field_kind::counter || receiver.shape != receiver_shape::scalar || !receiver.countable))
-                reject("clap: invalid counter", member);
+                reject_on("clap: named vector<bool> is not supported", member);
+            if (declaration.count) {
+                if (kind != field_kind::counter)
+                    reject_on("clap: invalid counter", member, "count requires short_arg or long_arg");
+                if (receiver.shape != receiver_shape::scalar)
+                    reject_on("clap: invalid counter", member, "count requires a scalar field");
+                if (!receiver.countable)
+                    reject_on("clap: invalid counter", member,
+                              "count requires an integral type other than bool or a character type");
+            }
+        }
+
+        static consteval std::string_view constant_type_name(std::meta::info type) {
+            const auto canonical = std::meta::dealias(type);
+            if (canonical == std::meta::dealias(^^std::string_view))
+                return "std::string_view";
+            if (canonical == std::meta::dealias(^^std::string))
+                return "std::string";
+            return std::meta::display_string_of(type);
         }
 
         consteval void validate_actions() const {
@@ -514,21 +607,21 @@ class schema_builder {
                 std::ranges::none_of(declaration.names, [this](const auto &name) consteval {
                     return action(name.value) == binding_action::value;
                 }))
-                reject("clap: value_name requires input consumption", member);
+                reject_on("clap: value_name requires input consumption", member);
             for (const auto &entry : declaration.names) {
                 if (action(entry.value) != binding_action::constant)
                     continue;
                 if (receiver.shape == receiver_shape::collection)
-                    reject("clap: constants cannot target collections", member);
+                    reject_on("clap: constants cannot target collections", member);
                 if (entry.value.kind == annotation_kind::enum_flags) {
                     if (choices.count == 0)
-                        reject("clap: enum_flags requires a nonempty enum", member);
+                        reject_on("clap: enum_flags requires a nonempty enum", member);
                     continue;
                 }
                 const auto constant = entry.value.constant;
                 const auto stored = std::meta::type_of(constant);
                 if (stored == ^^char *)
-                    reject("clap: mutable character pointer constant", member);
+                    reject_on("clap: mutable character pointer constant", member);
                 auto source = stored;
                 if (stored == ^^const text_constant<std::string_view>)
                     source = ^^std::string_view;
@@ -536,11 +629,15 @@ class schema_builder {
                     source = ^^std::string;
                 else if (!std::meta::is_value(constant))
                     source = std::meta::add_lvalue_reference(stored);
-                if (!std::meta::is_convertible_type(source, receiver.element))
-                    reject("clap: incompatible constant", member);
+                if (!std::meta::is_convertible_type(source, receiver.element)) {
+                    const auto from = std::meta::is_array_type(stored) ? "text" : constant_type_name(source);
+                    reject_on("clap: incompatible constant for " + quoted_name(option_spelling(binding(entry))), member,
+                              std::string(from) + " is not implicitly convertible to " +
+                                  constant_type_name(receiver.element));
+                }
                 if (std::meta::is_array_type(stored) &&
                     std::meta::extract<const char *>(constant)[std::meta::extent(stored) - 1] != '\0')
-                    reject("clap: character array constant requires a final null terminator", member);
+                    reject_on("clap: character array constant requires a final null terminator", member);
             }
         }
 
@@ -572,6 +669,8 @@ class schema_builder {
     template <auto Constant>
     using assigns_true = std::enable_if_t<[](bool value) { return value; }(Constant)>;
 
+    static constexpr std::string_view negative_prefix = "no-";
+
     consteval binding_range append_bindings(const field_spec &field) {
         const auto first = bindings.size();
         std::size_t value_end = 0;
@@ -597,7 +696,7 @@ class schema_builder {
                     std::meta::can_substitute(^^assigns_true, {
                                                                   binding_constant(field.member, bindings[i])}))
                     bindings.push_back({.is_short = false,
-                                        .name = static_text{"no-" + std::string(bindings[i].name.view())},
+                                        .name = static_text{negative_prefix + std::string(bindings[i].name.view())},
                                         .action = binding_action::set_false});
         }
         return {.first = first, .count = bindings.size() - first, .value_end = value_end};
@@ -610,7 +709,8 @@ class schema_builder {
             const auto child = std::meta::dealias(alternatives[i]);
             if (child == ^^std::monostate) {
                 if (i != 0)
-                    reject("clap: monostate must occur once as the first alternative", field.member);
+                    reject_on("clap: monostate must occur once as the first alternative", field.member,
+                              "found at index " + to_decimal(i));
                 required = false;
                 continue;
             }
@@ -629,7 +729,7 @@ class schema_builder {
         positions.reserve(fields.size());
         std::size_t position = 0;
         const field_record *tail = nullptr;
-        bool optional = false;
+        const field_record *optional = nullptr;
         for (auto &field : fields) {
             positions.push_back(position);
             if (field.is_enum) {
@@ -641,41 +741,76 @@ class schema_builder {
             }
             if (field.named())
                 continue;
-            const auto reject_field = [&](std::string_view message) consteval {
-                reject(message, field_member(type, field.path.view()));
+            const auto reject_conflict = [&](std::string_view message, const field_record &other,
+                                             std::string_view relation = " follows ") consteval {
+                auto name = declaration_name(type);
+                auto other_name = name;
+                const auto member = field_member(type, field.path.view(), &name);
+                field_member(type, other.path.view(), &other_name);
+                reject({message, ": ", name, relation, other_name}, member);
             };
             if (tail) {
                 if (tail->kind != field_kind::positional || field.kind != field_kind::positional || !field.required)
-                    reject_field("clap: positional argument after a tail or selector");
+                    reject_conflict("clap: positional argument after a tail or selector", *tail);
                 ++suffix_size;
             }
             if (optional && field.required)
-                reject_field("clap: required positional argument after optional");
+                reject_conflict("clap: required positional argument after optional", *optional);
             if (field.kind == field_kind::selector && optional)
-                reject_field("clap: selector requires a required single positional prefix");
+                reject_conflict("clap: selector requires a required single positional prefix", *optional);
             if (field.kind == field_kind::remainder && position == 0 && !bindings.empty())
-                reject_field("clap: named fields are unreachable after immediate remainder");
+                reject_conflict("clap: named fields are unreachable after immediate remainder",
+                                *std::ranges::find_if(fields, &field_record::named), " conflicts with ");
             if (field.multiple() || field.kind == field_kind::selector)
                 tail = &field;
             else if (!field.required)
-                optional = true;
+                optional = &field;
             ++position;
         }
     }
 
-    static consteval void validate_bindings(std::span<const binding_record> bindings, std::meta::info where) {
-        for (const auto i : std::views::indices(bindings.size())) {
-            const auto &binding = bindings[i];
+    consteval std::string binding_origin(std::meta::info type, std::size_t index) const {
+        const auto &binding = bindings[index];
+        if (binding.action == binding_action::help)
+            return "built-in help (settings::help_names[" + to_decimal(index - help_begin) + "])";
+
+        const auto field = std::ranges::find_if(
+            fields, [index](const field_record &field) { return index < field.bindings.first + field.bindings.count; });
+        auto origin = declaration_name(type);
+        const auto member = field_member(type, field->path.view(), &origin);
+        if (binding.action == binding_action::set_false)
+            return origin + " (generated from --" + binding.name.view().substr(negative_prefix.size()) +
+                   " by negative_names)";
+        if (binding.from_enumerator)
+            return origin + " (generated from " + declaration_name(binding_constant(member, binding)) +
+                   " by enum_flags)";
+
+        const bool inferred = read_annotation(std::meta::annotations_of(member)[binding.source_ordinal])->inferred;
+        return origin + (inferred ? " (inferred " : " (explicit ") + (binding.is_short ? "short_arg)" : "long_arg)");
+    }
+
+    consteval void validate_bindings(std::meta::info where, std::size_t first = 0) const {
+        const auto names = std::span{bindings}.subspan(first);
+        for (const auto i : std::views::indices(names.size())) {
+            const auto &binding = names[i];
             const auto name = binding.name.view();
             if (binding.is_short) {
                 if (name.size() != 1 || name.front() < '!' || name.front() > '~' || name.front() == '-')
-                    reject("clap: invalid short name", where);
+                    reject({"clap: invalid short name ", quoted_name(name), " on ", binding_origin(where, first + i),
+                            ": expected visible ASCII except '-'"},
+                           where);
             } else if (!valid_long_name(name)) {
-                reject("clap: invalid long name", where);
+                reject({"clap: invalid long name ", quoted_name(name), " on ", binding_origin(where, first + i),
+                        name.starts_with('-')
+                            ? ": omit leading dashes"
+                            : ": use only ASCII letters, digits, '-', '_' or '.', starting with a letter or digit"},
+                       where);
             }
             for (const auto j : std::views::indices(i))
-                if (binding.is_short == bindings[j].is_short && name == bindings[j].name.view())
-                    reject("clap: duplicate option name", where);
+                if (binding.is_short == names[j].is_short && name == names[j].name.view())
+                    reject({"clap: duplicate option name ", option_spelling(binding), ": ",
+                            binding_origin(where, first + j), " conflicts with ", binding_origin(where, first + i)},
+                           where);
         }
     }
 
@@ -685,14 +820,32 @@ class schema_builder {
         std::vector<static_text> names;
         if (help_command())
             names.push_back(static_text{"help"});
-        for (const auto &command : commands)
-            register_aliases(names, command.child->names(), "clap: duplicate command alias", where);
+        for (const auto &command : commands) {
+            const auto duplicate = register_aliases(names, command.child->names());
+            if (!duplicate)
+                continue;
+            const auto selector = std::ranges::find(fields, field_kind::selector, &field_record::kind);
+            const auto member = field_member(where, selector->path.view());
+            const auto alternatives = std::meta::template_arguments_of(std::meta::dealias(std::meta::type_of(member)));
+            const auto origin = [&](const command_record &entry) consteval {
+                return declaration_name(alternatives[entry.alternative]) + " (alternative " +
+                       to_decimal(entry.alternative) + ")";
+            };
+            const auto previous = help_command() && *duplicate == "help"
+                                      ? "built-in help"
+                                      : origin(*std::ranges::find_if(commands, [&](const auto &entry) {
+                                            return has_alias(entry.child->names(), *duplicate);
+                                        }));
+            reject({"clap: duplicate command alias ", quoted_name(*duplicate), ": ", previous, " conflicts with ",
+                    origin(command)},
+                   where);
+        }
     }
 
     consteval void append_help() {
         const auto names = options.help_names;
         if (options.help && !names.size)
-            reject("clap: enabled built-in requires names", ^^settings);
+            reject("clap: enabled built-in requires names in settings::help_names", ^^settings);
         help_begin = bindings.size();
         for (const auto i : std::views::indices(names.size)) {
             const auto &name = names.data[i];
@@ -701,7 +854,7 @@ class schema_builder {
                                 .action = binding_action::help});
         }
         if (!options.help) {
-            validate_bindings(std::span{bindings}.subspan(help_begin), ^^settings);
+            validate_bindings(^^settings, help_begin);
             bindings.resize(help_begin);
         }
     }
@@ -751,7 +904,7 @@ class schema_builder {
         make_layout(type);
         validate_command_names(type);
         append_help();
-        validate_bindings(bindings, type);
+        validate_bindings(type);
         return schema{*this, metadata, resolve_heading(annotations)};
     }
 

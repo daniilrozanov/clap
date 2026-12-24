@@ -36,14 +36,11 @@ consteval std::optional<annotation> read_annotation(std::meta::info reflected) {
         return annotation{.kind = annotation_kind::command_name, .inferred = true};
     if (type == std::meta::remove_cvref(^^decltype(enum_name)))
         return annotation{.kind = annotation_kind::enum_name, .inferred = true};
-    if (type == std::meta::remove_cvref(^^decltype(description)) ||
-        type == std::meta::remove_cvref(^^decltype(help_heading)) ||
-        type == std::meta::remove_cvref(^^decltype(value_name)) ||
-        type == std::meta::remove_cvref(^^decltype(on_repeat)) ||
-        type == std::meta::remove_cvref(^^decltype(negative_names)) ||
-        type == std::meta::remove_cvref(^^decltype(delimiter)) ||
-        type == std::meta::remove_cvref(^^decltype(min_items)))
-        return annotation{.kind = annotation_kind::size};
+    constexpr std::meta::info factories[]{^^description,    ^^help_heading, ^^value_name, ^^on_repeat,
+                                          ^^negative_names, ^^delimiter,    ^^min_items};
+    for (const auto factory : factories)
+        if (type == std::meta::remove_cvref(std::meta::type_of(factory)))
+            return annotation{.kind = annotation_kind::size, .text = static_text{std::meta::identifier_of(factory)}};
     return std::nullopt;
 }
 
