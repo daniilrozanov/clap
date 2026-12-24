@@ -49,20 +49,28 @@ struct binding_range {
     std::size_t value_end;
 };
 
-// Associate one option spelling with its action and source annotation for explicit constants.
+// Constants refer to an annotation on the member or an enumerator of its value type.
 struct binding_record {
     bool is_short;
     static_text name;
     binding_action action;
-    std::size_t annotation_ordinal = 0;
+    bool from_enumerator = false;
+    std::size_t source_ordinal = 0;
 };
+
+consteval receiver_info receiver_of(std::meta::info type) {
+    return std::meta::extract<receiver_info>(std::meta::substitute(^^receiver, {
+                                                                                   type}));
+}
 
 consteval std::meta::info binding_constant(std::meta::info member, const binding_record &binding) {
     if (binding.action == binding_action::set_true)
         return std::meta::reflect_constant(true);
     if (binding.action == binding_action::set_false)
         return std::meta::reflect_constant(false);
-    return std::meta::extract<annotation>(std::meta::annotations_of(member)[binding.annotation_ordinal]).constant;
+    if (binding.from_enumerator)
+        return std::meta::enumerators_of(receiver_of(std::meta::type_of(member)).element)[binding.source_ordinal];
+    return std::meta::extract<annotation>(std::meta::annotations_of(member)[binding.source_ordinal]).constant;
 }
 
 // Describe a field's resolved receiver, CLI behavior, bindings, and help metadata.
@@ -359,6 +367,7 @@ class schema_builder {
             switch (value.kind) {
             case annotation_kind::short_name:
             case annotation_kind::long_name:
+            case annotation_kind::enum_flags:
                 result.names.push_back(entry);
                 break;
             case annotation_kind::count:
@@ -417,9 +426,7 @@ class schema_builder {
         std::meta::info member;
         std::meta::info type;
         field_annotations declaration;
-        receiver_info receiver =
-            std::meta::extract<receiver_info>(std::meta::substitute(^^detail::receiver, {
-                                                                                            type}));
+        receiver_info receiver = receiver_of(type);
         bool initialized = std::meta::has_default_member_initializer(member);
         field_kind kind = declaration.role(member);
         bool flag = kind == field_kind::named && receiver.element == ^^bool;
@@ -434,11 +441,11 @@ class schema_builder {
             : member(member), type(type), declaration(read_field(member, entries)) {
             validate_receiver();
             resolve_policies(options);
-            validate_actions();
             if (is_enum) {
                 choices = enum_choices(receiver.element);
                 validate_enum(receiver.element, choices.view());
             }
+            validate_actions();
         }
 
         consteval void resolve_policies(const settings &options) {
@@ -459,7 +466,7 @@ class schema_builder {
         }
 
         consteval binding_action action(const annotation &name) const {
-            if (name.constant != std::meta::info{})
+            if (name.kind == annotation_kind::enum_flags || name.constant != std::meta::info{})
                 return binding_action::constant;
             if (flag)
                 return binding_action::set_true;
@@ -482,7 +489,7 @@ class schema_builder {
             return {.is_short = short_name,
                     .name = name,
                     .action = operation,
-                    .annotation_ordinal = operation == binding_action::constant ? entry.ordinal : 0};
+                    .source_ordinal = operation == binding_action::constant ? entry.ordinal : 0};
         }
 
         consteval void validate_receiver() const {
@@ -513,6 +520,11 @@ class schema_builder {
                     continue;
                 if (receiver.shape == receiver_shape::collection)
                     reject("clap: constants cannot target collections", member);
+                if (entry.value.kind == annotation_kind::enum_flags) {
+                    if (choices.count == 0)
+                        reject("clap: enum_flags requires a nonempty enum", member);
+                    continue;
+                }
                 const auto constant = entry.value.constant;
                 const auto stored = std::meta::type_of(constant);
                 if (stored == ^^char *)
@@ -564,9 +576,19 @@ class schema_builder {
         const auto first = bindings.size();
         std::size_t value_end = 0;
         for (const auto &entry : field.declaration.names) {
-            bindings.push_back(field.binding(entry));
-            if (bindings.back().action == binding_action::value)
-                value_end = bindings.size() - first;
+            if (entry.value.kind != annotation_kind::enum_flags) {
+                bindings.push_back(field.binding(entry));
+                if (bindings.back().action == binding_action::value)
+                    value_end = bindings.size() - first;
+                continue;
+            }
+            const auto choices = field.choices.view();
+            for (const auto i : std::views::indices(choices.size()))
+                bindings.push_back({.is_short = false,
+                                    .name = choices[i].names.view().front(),
+                                    .action = binding_action::constant,
+                                    .from_enumerator = true,
+                                    .source_ordinal = i});
         }
 
         if (field.negative_names) {

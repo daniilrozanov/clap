@@ -532,6 +532,66 @@ TEST_CASE("aliases retain individual actions and optional element types", "[sche
     CHECK(labels);
 }
 
+TEST_CASE("enum_flags requires one marker and a nonempty single enum receiver", "[schema][enum]") {
+    enum class empty : std::uint8_t {
+    };
+    struct no_choices {
+        [[= clap::enum_flags]] empty output;
+    };
+    struct collection {
+        [[= clap::enum_flags]] std::vector<Format> outputs;
+    };
+    struct duplicate {
+        [[ = clap::enum_flags, = clap::enum_flags ]] Format output;
+    };
+    struct counter {
+        [[ = clap::enum_flags, = clap::count ]] Format output;
+    };
+    struct inverse {
+        [[ = clap::enum_flags, = clap::negative_names(true) ]] Format output;
+    };
+    CHECK_FALSE(schema_accepts<no_choices>());
+    CHECK_FALSE(schema_accepts<collection>());
+    CHECK_FALSE(schema_accepts<duplicate>());
+    CHECK_FALSE(schema_accepts<counter>());
+    CHECK_FALSE(schema_accepts<inverse>());
+}
+
+TEST_CASE("an empty text alias is valid for scanning but cannot name an enum flag", "[schema][enum]") {
+    enum class mode : std::uint8_t {
+        automatic[[= clap::enum_name("")]]
+    };
+    struct flags {
+        [[= clap::enum_flags]] mode selection;
+    };
+    CHECK(schema_accepts<NamedField<mode>>());
+    CHECK_FALSE(schema_accepts<flags>());
+}
+
+TEST_CASE("flattened enum flags share the command's long names with other fields and builtins",
+          "[schema][enum][flatten]") {
+    enum class mode : std::uint8_t {
+        no_cache,
+        status
+    };
+    struct bundle {
+        [[= clap::enum_flags]] mode selection;
+    };
+    struct args {
+        [[= clap::flatten]] bundle options;
+        [[= clap::long_arg]] bool cache;
+    };
+    struct inferred_collision {
+        [[= clap::flatten]] bundle options;
+        [[= clap::long_arg]] bool status;
+    };
+    CHECK(schema_accepts<args>());
+    CHECK_FALSE(schema_accepts<inferred_collision>());
+    CHECK_FALSE(schema_accepts<args, clap::settings{.negative_names = true}>());
+    CHECK_FALSE(schema_accepts<args, clap::settings{.help_names = {clap::long_arg("status")}}>());
+    CHECK(schema_accepts<args, clap::settings{.help = false, .help_names = {clap::long_arg("status")}}>());
+}
+
 TEST_CASE("constant compatibility follows copy-initialization", "[schema][constant]") {
     struct literal {
         [[= clap::long_arg("preset", "-")]] custom_schema::from_view value;

@@ -1,7 +1,9 @@
 #include "../support.hpp"
 #include <catch2/catch_template_test_macros.hpp>
+#include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <limits>
 #include <optional>
 #include <type_traits>
 
@@ -128,6 +130,80 @@ TEST_CASE("constant-only fields still require an occurrence", "[parse][constant]
     };
     parse_test::success(Only{4}, {"app", "--preset"});
     parse_test::error<Only>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "preset");
+}
+
+TEST_CASE("enum_flags alone requires a selection and leaves the next token positional", "[parse][constant][enum]") {
+    enum class format : std::uint8_t {
+        plain_text,
+        html,
+        epub
+    };
+    struct args {
+        [[= clap::enum_flags]] format output;
+        unsigned book;
+        bool operator==(const args &) const = default;
+    };
+    parse_test::success(args{format::plain_text, 7}, {"press", "--plain-text", "7"});
+    parse_test::success(args{format::epub, 7}, {"press", "7", "--html", "--epub"});
+    parse_test::error<args>({"press", "7"}, clap::parse_errc::missing_required_argument, std::nullopt, "output");
+    parse_test::error<args>({"press", "--output", "html", "7"}, clap::parse_errc::unknown_option, 1, "--output");
+    parse_test::error<args>({"press", "--html=epub", "7"}, clap::parse_errc::unexpected_value, 1, "html");
+}
+
+TEST_CASE("enum_flags binds each enumerator even when values coincide", "[parse][constant][enum]") {
+    enum class mode : std::uint64_t {
+        low,
+        high = std::numeric_limits<std::uint64_t>::max(),
+        maximum = high
+    };
+    struct args {
+        [[= clap::enum_flags]] std::optional<mode> selection;
+        bool operator==(const args &) const = default;
+    };
+    parse_test::success(args{}, {"app"});
+    parse_test::success(args{mode::high}, {"app", "--high"});
+    parse_test::success(args{mode::maximum}, {"app", "--maximum"});
+    parse_test::error<args, clap::settings{.on_repeat = clap::repeat_policy::error}>(
+        {"app", "--high", "--maximum"}, clap::parse_errc::repeated_argument, 2, "maximum");
+}
+
+TEST_CASE("enum_flags uses only the first alias while value options scan every alias", "[parse][constant][enum]") {
+    enum class format : std::uint8_t {
+        text,
+        json[[ = clap::enum_name, = clap::enum_name("application/json") ]],
+        html[[ = clap::enum_name("web"), = clap::enum_name("page") ]]
+    };
+    struct args {
+        [[
+            = clap::short_arg('f'), = clap::long_arg, = clap::enum_flags, = clap::long_arg("document", format::html),
+            = clap::on_repeat(clap::repeat_policy::error)
+        ]] format output = format::text;
+        bool operator==(const args &) const = default;
+    };
+    parse_test::success(args{format::text}, {"app"});
+    parse_test::success(args{format::json}, {"app", "--json"});
+    parse_test::success(args{format::html}, {"app", "--web"});
+    parse_test::success(args{format::html}, {"app", "--document"});
+    parse_test::success(args{format::json}, {"app", "--output", "application/json"});
+    parse_test::success(args{format::html}, {"app", "-fpage"});
+    parse_test::error<args>({"app", "--html"}, clap::parse_errc::unknown_option, 1, "--html");
+    parse_test::error<args>({"app", "--page"}, clap::parse_errc::unknown_option, 1, "--page");
+    parse_test::error<args>({"app", "--document", "--web"}, clap::parse_errc::repeated_argument, 2, "web");
+    parse_test::error<args>({"app", "--web", "--output=bad"}, clap::parse_errc::repeated_argument, 2, "output");
+}
+
+TEST_CASE("a generated flag and a value-taking long option can each replace the other", "[parse][constant][enum]") {
+    enum class format : std::uint8_t {
+        pdf,
+        html
+    };
+    struct args {
+        [[ = clap::enum_flags, = clap::long_arg ]] format output;
+        bool operator==(const args &) const = default;
+    };
+    parse_test::success(args{format::html}, {"app", "--output=pdf", "--html"});
+    parse_test::success(args{format::pdf}, {"app", "--html", "--output", "pdf"});
+    parse_test::error<args>({"app", "--output", "--html"}, clap::parse_errc::invalid_value, 2, "output");
 }
 
 TEST_CASE("typed constants engage optional storage without text conversion", "[parse][constant]") {

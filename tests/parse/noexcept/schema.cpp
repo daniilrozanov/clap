@@ -3,6 +3,7 @@
 #include "../support.hpp"
 #include <catch2/catch_template_test_macros.hpp>
 
+#include <cstdint>
 #include <initializer_list>
 #include <optional>
 #include <string>
@@ -31,6 +32,10 @@ struct overloaded {
     std::string_view text;
 };
 
+enum class format : std::uint8_t {
+    pdf
+};
+
 template <bool Nothrow>
 struct value {
     int data;
@@ -48,6 +53,13 @@ struct clap::scanner<custom_noexcept::overloaded> {
 template <bool Nothrow>
 struct clap::scanner<custom_noexcept::choice<Nothrow>> {
     static std::expected<custom_noexcept::choice<Nothrow>, clap::scan_error> scan(std::string_view);
+};
+
+template <>
+struct clap::scanner<custom_noexcept::format> {
+    static std::expected<custom_noexcept::format, clap::scan_error> scan(std::string_view) {
+        throw custom_noexcept::scanner_exception{};
+    }
 };
 
 template <bool Nothrow>
@@ -260,6 +272,21 @@ TEMPLATE_TEST_CASE("numeric and enum constant-only schemas are nothrow parseable
         REQUIRE(actual.optional);
         CHECK(*actual.optional == scalar_value<TestType>());
     });
+}
+
+TEST_CASE("only value-taking aliases of enum flags depend on the scanner", "[parse][noexcept][enum]") {
+    using custom_noexcept::format;
+    struct flags {
+        [[= clap::enum_flags]] format output;
+    };
+    struct mixed {
+        [[ = clap::enum_flags, = clap::short_arg('f') ]] format output;
+    };
+    specification<flags, true>();
+    specification<mixed, false>();
+    success<mixed>({"app", "--pdf"}, [](const auto &actual) { CHECK(actual.output == format::pdf); });
+    inspect<mixed>({"app", "-fpdf"},
+                   [](auto parse) { REQUIRE_THROWS_AS(parse(), custom_noexcept::scanner_exception); });
 }
 
 TEST_CASE("nothrow default member initializers retain a nothrow specification", "[parse][noexcept]") {

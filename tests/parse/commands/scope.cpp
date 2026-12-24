@@ -1,4 +1,5 @@
 #include "../support.hpp"
+#include <cstdint>
 #include <variant>
 namespace {
 struct Child {
@@ -14,6 +15,27 @@ struct Args {
 TEST_CASE("command selection switches option namespace", "[parse][command]") {
     parse_test::success(Args{true, Child{false}}, {"app", "--verbose", "child"});
     parse_test::success(Args{false, Child{true}}, {"app", "child", "--verbose"});
+}
+
+TEST_CASE("a flattened enum selection and a child selection can reuse the same flags", "[parse][command][enum]") {
+    enum class mode : std::uint8_t {
+        fast,
+        safe
+    };
+    struct options {
+        [[= clap::enum_flags]] mode selection;
+    };
+    struct root {
+        [[= clap::flatten]] options parent;
+        [[= clap::subcommand]] std::variant<options> command;
+    };
+    constexpr clap::settings strict{.on_repeat = clap::repeat_policy::error};
+    parse_test::inspect<root, strict>({"app", "--fast", "options", "--safe"}, [](const auto &actual) {
+        CHECK(actual.parent.selection == mode::fast);
+        CHECK(std::get<options>(actual.command).selection == mode::safe);
+    });
+    parse_test::error<root>({"app", "options", "--fast"}, clap::parse_errc::missing_required_argument, std::nullopt,
+                            "selection");
 }
 
 TEST_CASE("command scope has no parent or future-child fallback", "[parse][command]") {

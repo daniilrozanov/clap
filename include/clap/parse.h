@@ -53,7 +53,7 @@ namespace clap {
  *   Names and value labels are inferred from leaf identifiers without prefixes.
  * - A field is positional by default.
  *   @ref clap::description, @ref clap::value_name, and @ref clap::help_heading do not change this role.
- *   @ref clap::short_arg and @ref clap::long_arg make it named.
+ *   @ref clap::short_arg, @ref clap::long_arg, and @ref clap::enum_flags make it named.
  * - @ref clap::count modifies a named field.
  *   @ref clap::subcommand and @ref clap::remainder select special positional roles.
  *   These three role annotations are mutually exclusive.
@@ -78,7 +78,7 @@ namespace clap {
  *   Abbreviations are not inferred.
  * - Short names and long names occupy separate namespaces within each command.
  *   Each spelling must be unique even among aliases of one field.
- *   Collision checks include inferred names, generated negative names, and enabled help names.
+ *   Collision checks include inferred and generated names and enabled help names.
  *   Parent and child commands may reuse option names.
  * - Command aliases follow @ref clap::command_name and are unique within one selector.
  *   An enabled built-in `help` subcommand reserves its name in that selector.

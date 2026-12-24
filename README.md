@@ -354,6 +354,10 @@ long name: `VeryVerbose` becomes `very-verbose`. Explicit `enum_name` annotation
 replace the inferred name; a bare `enum_name` includes it as an alias. Enum
 constants in `long_arg` are C++ values, independent of these text aliases.
 
+`[[=clap::enum_flags]] Format format;` generates `--text`, `--json`, and
+`--yaml` using each enumerator's first alias, which must be a valid long name.
+Add `=clap::long_arg` to also accept `--format VALUE`.
+
 Alias constants must be implicitly convertible to the field's value type.
 For example, `clap::long_arg("stdout", "-")` can assign a `std::filesystem::path`,
 but a `std::string_view` constant cannot implicitly construct a `std::string`.

@@ -120,6 +120,14 @@ clap_add_test(compile_delimiter_child compile/fail_delimiter_child.cpp COMPILE_O
 clap_add_test(compile_named_arg_boolean_collection compile/fail_named_arg_boolean_collection.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: named vector<bool> is not supported")
 clap_add_test(parse_conversion_enum parse/conversion/enum.cpp)
+clap_add_test(compile_enum_flags_name compile/fail_enum_flags_name.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: invalid long name")
+clap_add_test(compile_enum_flags_collision compile/fail_enum_flags_collision.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: duplicate option name")
+clap_add_test(compile_enum_flags_label compile/fail_enum_flags_label.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: value_name requires input consumption")
+clap_add_test(compile_enum_flags_receiver compile/fail_enum_flags_receiver.cpp COMPILE_ONLY
+    EXPECT_FAILURE DIAGNOSTIC "clap: enum_flags requires a nonempty enum")
 clap_add_test(parse_constant_actions parse/named_arg/constant_actions.cpp)
 clap_add_test(parse_counters parse/named_arg/counters.cpp)
 clap_add_test(parse_repeat_policy parse/named_arg/repeat_policy.cpp)

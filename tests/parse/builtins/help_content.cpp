@@ -305,6 +305,32 @@ TEST_CASE("enum help follows each vector's effective delimiter", "[parse][help][
     });
 }
 
+TEST_CASE("enum flags expand in place in help and only consuming aliases get a label", "[parse][help][enum]") {
+    enum class format : std::uint8_t {
+        pdf,
+        html[[= clap::enum_name("web")]]
+    };
+    struct args {
+        [[
+            = clap::long_arg, = clap::enum_flags, = clap::short_arg('p', format::pdf),
+            = clap::value_name("FORMAT")
+        ]] format output;
+    };
+    constexpr clap::default_help detailed{.options = {.usage = clap::usage::detailed}};
+    const auto text = parse_test::help<args, clap::settings{}, detailed>({"app", "--help"});
+    REQUIRE(text);
+    CHECK(text->contains("(--output FORMAT | --pdf | --web | -p)"));
+    CHECK(text->contains("--output FORMAT, --pdf, --web, -p"));
+    CHECK(text->contains("Choices: pdf web"));
+    struct flags {
+        [[= clap::enum_flags]] format output;
+    };
+    const auto flags_only = parse_test::help<flags>({"app", "--help"});
+    REQUIRE(flags_only);
+    CHECK(flags_only->contains("--pdf, --web"));
+    CHECK_FALSE(flags_only->contains("Choices:"));
+}
+
 TEST_CASE("help formatter configuration selects independent static text", "[parse][help]") {
     constexpr clap::default_help first{
         .options = {.header = {"First manual"},
