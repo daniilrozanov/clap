@@ -32,7 +32,9 @@ with the [Doxygen Awesome](https://github.com/jothepro/doxygen-awesome-css) side
 - Customize help text blocks, fields, sections, or the complete formatter using
   the parser's resolved metadata.
 
-Option values consume the next token even if it resembles an option or `--`.
+If an option requires a value and none is attached, it consumes the next token,
+even `--help` or `--`. Use `-- -1.25` to pass `-1.25` as a positional argument
+instead of a short option group.
 Unknown names are errors. Long-name abbreviations are not inferred.
 
 Restrictions:
