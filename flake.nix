@@ -69,6 +69,7 @@
             shellHook = ''
               export CC="${pkgs.gcc}/bin/gcc"
               export CXX="${pkgs.gcc}/bin/g++"
+              export CTEST_PARALLEL_LEVEL="''${CTEST_PARALLEL_LEVEL-4}"
               echo "clap dev shell: $($CXX --version | head -n1)"
             '';
           };

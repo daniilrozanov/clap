@@ -12,6 +12,9 @@ direnv allow .
 
 ### Development build
 
+New Debug builds default to `-Og -g`. To update an existing build, add
+`-DCMAKE_CXX_FLAGS_DEBUG="-Og -g"` to the configure command.
+
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCLAP_BUILD_TESTS=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
@@ -51,6 +54,9 @@ Open `build/guide/docs/html/index.html`. After editing a chapter or header,
 rerun the build command. `CLAP_BUILD_DOCS` defaults to `OFF`.
 
 ## Testing
+
+The development shell defaults to four parallel CTest jobs. Override this with
+`CTEST_PARALLEL_LEVEL` or pass `-j` with a job count to `ctest`.
 
 ```sh
 ctest --test-dir build --output-on-failure

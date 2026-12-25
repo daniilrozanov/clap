@@ -13,11 +13,15 @@ function(clap_add_test name source)
         if(ARG_EXPECT_FAILURE AND NOT ARG_DIAGNOSTIC)
             message(FATAL_ERROR "Expected compile failures need a diagnostic substring")
         endif()
+        if(NOT CMAKE_DISABLE_PRECOMPILE_HEADERS)
+            set(pch_dir "${CMAKE_CURRENT_BINARY_DIR}/compile/pch/$<CONFIG>")
+        endif()
         add_test(NAME "${name}"
             COMMAND "${CMAKE_COMMAND}"
                 "-DCLAP_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
                 "-DCLAP_BINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/compile/${name}"
                 "-DCLAP_CASE_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/${source}"
+                "-DCLAP_PCH_DIR=${pch_dir}"
                 "-DCLAP_EXPECT_FAILURE=${ARG_EXPECT_FAILURE}"
                 "-DCLAP_DIAGNOSTIC=${ARG_DIAGNOSTIC}"
                 "-DCLAP_GENERATOR=${CMAKE_GENERATOR}"
@@ -33,8 +37,6 @@ function(clap_add_test name source)
                 -P "${PROJECT_SOURCE_DIR}/cmake/ClapCompileCheck.cmake")
         if(ARG_EXPECT_FAILURE)
             set_tests_properties("${name}" PROPERTIES FIXTURES_REQUIRED clap_compile_environment)
-        else()
-            set_tests_properties("${name}" PROPERTIES FIXTURES_SETUP clap_compile_environment)
         endif()
         return()
     endif()

@@ -160,6 +160,7 @@ clap_add_test(parse_noexcept_schema parse/noexcept/schema.cpp)
 clap_add_test(parse_noexcept_commands parse/noexcept/commands.cpp)
 
 clap_add_test(compile_header compile/accept_header.cpp COMPILE_ONLY)
+set_tests_properties(compile_header PROPERTIES FIXTURES_SETUP clap_compile_environment)
 clap_add_test(compile_parse_error compile/accept_parse_error.cpp COMPILE_ONLY)
 clap_add_test(compile_annotations compile/accept_annotations.cpp COMPILE_ONLY)
 clap_add_test(compile_help_heading_factory compile/fail_help_heading_factory.cpp COMPILE_ONLY
