@@ -4,6 +4,7 @@
 
 #include <array>
 #include <concepts>
+#include <format>
 #include <stdexcept>
 #include <utility>
 
@@ -31,8 +32,8 @@ struct Args {
 };
 // clang-format on
 
-static_assert(
-    std::same_as<clap::parse_result<Args>, std::expected<std::variant<Args, clap::help_request>, clap::parse_error>>);
+static_assert(std::same_as<clap::parse_result<Args>,
+                           std::expected<std::variant<Args, clap::help_request>, clap::parse_error<Args>>>);
 static_assert(std::same_as<decltype(clap::parse<Args>(0, nullptr)), clap::parse_result<Args>>);
 static_assert(!noexcept(clap::parse<Args>(0, nullptr)));
 
@@ -56,9 +57,15 @@ TEST_CASE("settings are structural and own compile-time data", "[api][settings]"
 
 TEST_CASE("annotation and settings storage works across translation units", "[api][odr]") {
     auto here = clap::parse<api_fixture::Args, api_fixture::options>(0, nullptr);
-    auto elsewhere = api_fixture::parse_elsewhere();
+    auto elsewhere = api_fixture::parse_elsewhere(0, nullptr);
     REQUIRE(here);
     REQUIRE(elsewhere);
     CHECK(std::get<api_fixture::Args>(*here).value == 7);
     CHECK(std::get<api_fixture::Args>(*elsewhere).value == 7);
+    const char *tokens[]{"app", "--usage=bad"};
+    const auto failure = api_fixture::parse_elsewhere(2, tokens);
+    REQUIRE_FALSE(failure);
+    CHECK(failure.error().code() == clap::parse_errc::unexpected_value);
+    CHECK(failure.error().to_string().contains("'--usage'"));
+    CHECK(std::format("error: {:>60}", failure.error()) == std::format("error: {:>60}", failure.error().to_string()));
 }

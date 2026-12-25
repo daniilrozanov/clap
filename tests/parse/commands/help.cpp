@@ -50,7 +50,7 @@ TEST_CASE("root help returns before selecting a child", "[parse][command][help]"
 }
 
 TEST_CASE("immediate child error precedes parent missing required checks", "[parse][command][help]") {
-    parse_test::error<Args>({"app", "rm", "--unknown", "--help"}, clap::parse_errc::unknown_option, 2, "unknown");
+    parse_test::error<Args>({"app", "rm", "--unknown", "--help"}, clap::parse_errc::unknown_option, 2, "--unknown");
 }
 
 TEST_CASE("nested help includes the canonical ancestor path", "[parse][command][help]") {
@@ -65,7 +65,8 @@ TEST_CASE("nested help includes the canonical ancestor path", "[parse][command][
     REQUIRE(canonical);
     REQUIRE(aliases);
     CHECK(*canonical == *aliases);
-    for (auto name : {"tool", "remote", "remove"})
+    constexpr const char *names[]{"tool", "remote", "remove"};
+    for (auto name : names)
         CHECK(canonical->find(name) != std::string_view::npos);
     auto parent = parse_test::help<Root>({"app", "r", "help"});
     auto parent_option = parse_test::help<Root>({"app", "remote", "--help"});
@@ -87,7 +88,8 @@ TEST_CASE("nested help includes the canonical ancestor path", "[parse][command][
     CHECK(*target_path == *canonical);
     parse_test::error<Root>({"app", "help", "rm"}, clap::parse_errc::unknown_command, 2, "rm");
     parse_test::error<Root>({"app", "r", "help", "r"}, clap::parse_errc::unknown_command, 3, "r");
-    for (auto target : {"missing", "RM", "r", "--help", "--", "help"})
+    constexpr const char *targets[]{"missing", "RM", "r", "--help", "--", "help"};
+    for (auto target : targets)
         parse_test::error<Root>({"app", "help", "r", target, "rm"}, clap::parse_errc::unknown_command, 3, target);
     parse_test::error<Root>({"app", "help", "r", "rm", "extra", "later"}, clap::parse_errc::unexpected_argument, 4,
                             "extra");
@@ -157,9 +159,10 @@ TEST_CASE("help commands obey positional routing and earlier input errors", "[pa
     CHECK(nested_target->starts_with("Usage: root prefix PROJECT remove [-h]\n"));
     parse_test::error<Prefix>({"app", "help"}, clap::parse_errc::missing_command, std::nullopt, "command");
     parse_test::inspect<Prefix>({"app", "help", "rm"}, [](const Prefix &args) { CHECK(args.project == "help"); });
-    parse_test::error<Prefix>({"app", "project", "--", "help"}, clap::parse_errc::unexpected_argument, 3, "help");
-    parse_test::error<Args>({"app", "--unknown", "help"}, clap::parse_errc::unknown_option, 1, "unknown");
-    parse_test::error<Args>({"app", "--unknown", "help", "rm"}, clap::parse_errc::unknown_option, 1, "unknown");
+    parse_test::error<Prefix>({"app", "project", "--", "help"}, clap::parse_errc::command_recognition_disabled, 3,
+                              "help");
+    parse_test::error<Args>({"app", "--unknown", "help"}, clap::parse_errc::unknown_option, 1, "--unknown");
+    parse_test::error<Args>({"app", "--unknown", "help", "rm"}, clap::parse_errc::unknown_option, 1, "--unknown");
     parse_test::inspect<Args>({"app", "--required", "help", "rm"},
                               [](const Args &args) { CHECK(args.required == "help"); });
 }
@@ -268,9 +271,17 @@ TEST_CASE("help targets reject unknown aliases and excess arguments in input ord
     auto ordinary_result = clap::parse<Args>(ordinary.argc(), ordinary.argv());
     REQUIRE_FALSE(targeted_result);
     REQUIRE_FALSE(ordinary_result);
-    CHECK(targeted_result.error().code == ordinary_result.error().code);
-    CHECK(targeted_result.error().reason == ordinary_result.error().reason);
-    CHECK(targeted_result.error().context == ordinary_result.error().context);
+    const auto &targeted_error = targeted_result.error();
+    const auto &ordinary_error = ordinary_result.error();
+    CHECK(targeted_error.code() == ordinary_error.code());
+    CHECK(targeted_error.context() == clap::input_context::help_target);
+    CHECK(ordinary_error.context() == clap::input_context::ordinary);
+    REQUIRE(targeted_error.location());
+    REQUIRE(ordinary_error.location());
+    CHECK(targeted_error.location()->fragment() == ordinary_error.location()->fragment());
+    const auto text = targeted_error.to_string();
+    CHECK(text.starts_with("args remove:"));
+    CHECK(text == ordinary_error.to_string());
 }
 
 TEST_CASE("leaf commands keep help as positional and raw data", "[parse][command][help]") {

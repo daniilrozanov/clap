@@ -13,5 +13,5 @@ TEST_CASE("long flags assign rather than toggle", "[parse][long]") {
     SECTION("positive last") { parse_test::success(Args{true}, {"app", "--disable", "--flag"}); }
 }
 TEST_CASE("long flag rejects attached value", "[parse][long]") {
-    parse_test::error<Args>({"app", "--flag=false"}, clap::parse_errc::unexpected_value, 1, "flag");
+    parse_test::error<Args>({"app", "--flag=false"}, clap::parse_errc::unexpected_value, 1, "--flag");
 }

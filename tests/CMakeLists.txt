@@ -153,12 +153,14 @@ clap_add_test(parse_integration parse/integration.cpp)
 clap_add_test(parse_numeric_edges parse/conversion/numeric_edges.cpp)
 clap_add_test(parse_diagnostic_order parse/diagnostics/precedence.cpp)
 clap_add_test(parse_commands_lifetime parse/commands/lifetime.cpp)
-clap_add_test(parse_errors parse/diagnostics/structured.cpp)
+clap_add_test(parse_errors
+    "parse/diagnostics/structured.cpp;parse/diagnostics/choices.cpp;parse/diagnostics/scanners.cpp")
 clap_add_test(parse_noexcept_allocations parse/noexcept/allocations.cpp)
 clap_add_test(parse_noexcept_schema parse/noexcept/schema.cpp)
 clap_add_test(parse_noexcept_commands parse/noexcept/commands.cpp)
 
 clap_add_test(compile_header compile/accept_header.cpp COMPILE_ONLY)
+clap_add_test(compile_parse_error compile/accept_parse_error.cpp COMPILE_ONLY)
 clap_add_test(compile_annotations compile/accept_annotations.cpp COMPILE_ONLY)
 clap_add_test(compile_help_heading_factory compile/fail_help_heading_factory.cpp COMPILE_ONLY
     EXPECT_FAILURE DIAGNOSTIC "clap: annotation factory must be called: help_heading on args.value")

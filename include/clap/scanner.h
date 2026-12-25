@@ -74,6 +74,8 @@ namespace clap {
  *   before scanning each element.
  *   A @ref clap::remainder vector scans each whole token once without splitting.
  * - Constant aliases, counters, and command selection bypass scanning.
+ * - A custom enum scanner replaces built-in alias matching. Help and diagnostics do not infer
+ *   accepted values from the enumerators or invoke a scanner to discover choices.
  * - Include `<clap/parse.h>` or `<clap/clap.h>` for built-in scanner definitions.
  *   `<clap/scanner.h>` provides only this customization declaration.
  *   `<clap/scan_error.h>` defines the error type.

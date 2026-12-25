@@ -64,8 +64,8 @@ TEST_CASE("categorized help agrees across parser constexpr runtime and alias pat
     };
     parse_test::inspect<grouped>({"app", "--limit", "7", "r", "9"}, check);
     parse_test::inspect<plain>({"app", "--limit", "7", "r", "9"}, check);
-    parse_test::error<grouped>({"app", "r", "9"}, clap::parse_errc::missing_required_argument, std::nullopt, "limit");
-    parse_test::error<plain>({"app", "r", "9"}, clap::parse_errc::missing_required_argument, std::nullopt, "limit");
+    parse_test::error<grouped>({"app", "r", "9"}, clap::parse_errc::missing_required_argument, std::nullopt, "--limit");
+    parse_test::error<plain>({"app", "r", "9"}, clap::parse_errc::missing_required_argument, std::nullopt, "--limit");
 }
 
 TEST_CASE("root help describes names actions labels and descriptions", "[parse][help]") {
@@ -279,6 +279,8 @@ TEST_CASE("enum help follows each vector's effective delimiter", "[parse][help][
     CHECK(plain.field_details(schema.fields().front()) == "    Choices: a b a;b (Pair)");
 
     constexpr clap::settings whole{.split_after_separator = false};
+    STATIC_REQUIRE(schema.split_after_separator);
+    STATIC_REQUIRE_FALSE(clap::help_schema{^^args, whole}.split_after_separator);
     const auto separated = parse_test::help<args, whole, help>({"app", "--help"});
     REQUIRE(separated);
     CHECK(separated->contains("Choices: a b a;b (Pair)\n"));
@@ -403,7 +405,7 @@ TEST_CASE("hidden help sections retain option parsing and help requests in child
     parse_test::argv_input missing{"app", "run", "file"};
     const auto error = clap::parse<Args, clap::settings{}, help>(missing.argc(), missing.argv());
     REQUIRE_FALSE(error);
-    CHECK(error.error().code == clap::parse_errc::missing_required_argument);
+    CHECK(error.error().code() == clap::parse_errc::missing_required_argument);
 }
 
 TEST_CASE("a complete help callable receives the configured schema and canonical path", "[parse][help]") {

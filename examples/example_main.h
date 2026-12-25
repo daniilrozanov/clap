@@ -21,7 +21,6 @@
 #include <type_traits>
 #include <utility>
 #include <variant>
-#include <vector>
 
 namespace example {
 
@@ -43,15 +42,16 @@ constexpr std::string_view enum_to_string(E value) {
     return "<unnamed>";
 }
 
-template <typename T, template <typename...> typename Template>
-inline constexpr bool is_specialization = false;
-
-template <template <typename...> typename Template, typename... Ts>
-inline constexpr bool is_specialization<Template<Ts...>, Template> = true;
+consteval bool is_specialization(std::meta::info type, std::meta::info primary) {
+    type = std::meta::dealias(type);
+    return std::meta::has_template_arguments(type) && std::meta::template_of(type) == primary;
+}
 
 template <typename T>
 consteval std::string_view type_name() {
     constexpr auto type = std::meta::dealias(^^T);
+    if constexpr (std::meta::has_template_arguments(type))
+        return std::meta::identifier_of(std::meta::template_of(type));
     if constexpr (std::meta::has_identifier(type))
         return std::meta::identifier_of(type);
     else
@@ -66,7 +66,7 @@ inline void indent(std::ostream &out, std::size_t depth) {
 // Only inspect public aggregate fields. Standard wrappers are handled before
 // reflection, so their implementation details never appear in the output.
 template <typename T>
-void print_value(std::ostream &out, const T &value, std::size_t depth = 0) {
+void print_value(std::ostream &out, T &&value, std::size_t depth = 0) {
     using U = std::remove_cvref_t<T>;
     if constexpr (std::same_as<U, std::string> || std::same_as<U, std::string_view> || std::same_as<U, char>) {
         out << std::format("{:?}", value);
@@ -85,35 +85,49 @@ void print_value(std::ostream &out, const T &value, std::size_t depth = 0) {
         out << ", .msg = ";
         print_value(out, std::string_view{value.msg()}, depth);
         out << " }";
-    } else if constexpr (is_specialization<U, std::optional>) {
+    } else if constexpr (is_specialization(^^U, ^^std::optional)) {
         if (value)
             print_value(out, *value, depth);
         else
             out << "nullopt";
-    } else if constexpr (is_specialization<U, std::variant>) {
+    } else if constexpr (is_specialization(^^U, ^^std::variant)) {
         std::visit([&](const auto &child) { print_value(out, child, depth); }, value);
-    } else if constexpr (is_specialization<U, std::vector>) {
+    } else if constexpr (std::ranges::input_range<T>) {
         out << '[';
         bool first = true;
         for (const auto &element : value) {
             if (!first)
                 out << ", ";
             first = false;
-            if constexpr (std::same_as<typename U::value_type, bool>)
+            if constexpr (std::same_as<std::ranges::range_value_t<T>, bool>)
                 print_value(out, static_cast<bool>(element), depth);
             else
                 print_value(out, element, depth);
         }
         out << ']';
     } else {
-        static_assert(std::is_aggregate_v<U>, "Example printer requires a supported value type");
         out << type_name<U>() << " {\n";
-        template for (constexpr auto member : std::define_static_array(
-                          std::meta::nonstatic_data_members_of(^^U, std::meta::access_context::current()))) {
+        const auto field = [&](std::string_view name, auto &&item) {
             indent(out, depth + 1);
-            out << '.' << std::meta::identifier_of(member) << " = ";
-            print_value(out, value.[:member:], depth + 1);
+            out << '.' << name << " = ";
+            print_value(out, item, depth + 1);
             out << '\n';
+        };
+        if constexpr (is_specialization(^^U, ^^clap::parse_error)) {
+            field("code", value.code());
+            field("location", value.location());
+            field("context", value.context());
+            field("starts_attached_value", value.starts_attached_value());
+            field("cause", value.cause());
+            field("supplied", value.supplied());
+        } else {
+            static_assert(std::is_aggregate_v<U>, "Example printer requires a supported value type");
+            template for (constexpr auto member : std::define_static_array(
+                              std::meta::nonstatic_data_members_of(^^U, std::meta::access_context::current()))) {
+                field(std::meta::identifier_of(member), value.[:member:]);
+            }
+            if constexpr (std::same_as<U, clap::input_location>)
+                field("fragment", value.fragment());
         }
         indent(out, depth);
         out << '}';

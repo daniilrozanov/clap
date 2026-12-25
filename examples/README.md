@@ -1,7 +1,10 @@
 # Examples
 
 Examples print parsed values, defaults, and selected subcommands to stdout.
-Parse errors are printed with exit status 2; help requests print only their text.
+On failure, the shared printer in `example_main.h` prints `error =` with
+`code`, `location`, `context`, `starts_attached_value`, `cause`, and `supplied`,
+then `message =` with the result of `to_string()`. The program exits with
+status 2. Help requests print only their text.
 Examples 01–06 are teaching programs with their own syntax. Examples 07–10
 model selected command lines from the references below.
 
@@ -32,7 +35,11 @@ Covers required and defaulted fields, an enum, flags, and counters.
 
 ```sh
 ./build/examples/01_basic input.txt -j8 --format json -nvv -o report.txt
+./build/examples/01_basic input.txt --jobs=bad
 ```
+
+In the second invocation, `error.location()->fragment()` is `"bad"` within
+`argv[2]`, and `error.starts_attached_value()` is true.
 
 ### `02_aliases` — Aliases and constant actions
 

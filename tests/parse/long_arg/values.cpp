@@ -29,14 +29,14 @@ TEST_CASE("long conversion errors preserve the original value index", "[parse][l
         [[= clap::long_arg]] int value;
     };
     SECTION("separate") {
-        parse_test::error<Number>({"app", "--value", "bad"}, clap::parse_errc::invalid_value, 2, "value");
+        parse_test::error<Number>({"app", "--value", "bad"}, clap::parse_errc::invalid_value, 2, "--value");
     }
     SECTION("attached") {
-        parse_test::error<Number>({"app", "--value=bad"}, clap::parse_errc::invalid_value, 1, "value");
+        parse_test::error<Number>({"app", "--value=bad"}, clap::parse_errc::invalid_value, 1, "--value");
     }
     SECTION("later assignment cannot repair earlier input") {
         parse_test::error<Number>({"app", "--value", "bad", "--value", "2"}, clap::parse_errc::invalid_value, 2,
-                                  "value");
+                                  "--value");
     }
 }
 
@@ -53,7 +53,7 @@ TEST_CASE("long assignments run initializers before updating storage", "[parse][
         });
     }
     SECTION("input error") {
-        parse_test::error<Initialized>({"app", "--unknown"}, clap::parse_errc::unknown_option, 1, "unknown");
+        parse_test::error<Initialized>({"app", "--unknown"}, clap::parse_errc::unknown_option, 1, "--unknown");
         CHECK(calls == 1);
     }
 }
@@ -94,40 +94,41 @@ TEST_CASE("named string views borrow attached and separate values", "[parse][lon
     });
 }
 
-TEST_CASE("diagnostic context borrows live input across error copies and moves", "[parse][long]") {
-    const std::string token = "--unrecognized-name";
+TEST_CASE("diagnostic location borrows live input across error copies and moves", "[parse][long]") {
+    const std::string token = "--unrecognized-name-" + std::string(512, 'x');
     auto failure = [&] {
         const char *argv[]{"app", token.c_str()};
         return clap::parse<Args>(2, argv);
     }();
     REQUIRE_FALSE(failure);
-    CHECK(failure.error().code == clap::parse_errc::unknown_option);
-    CHECK(failure.error().argument_index == 1);
-    CHECK(parse_test::contains_context(failure.error().to_string(), "unrecognized-name"));
-    CHECK(failure.error().reason == "Unknown option");
-    CHECK(failure.error().context == token);
-    CHECK(failure.error().context.data() == token.data());
+    const auto &original = failure.error();
+    CHECK(original.code() == clap::parse_errc::unknown_option);
+    REQUIRE(original.location());
+    CHECK(original.location()->argument_index == 1);
+    CHECK(original.location()->token == token);
+    CHECK(original.location()->length == token.size());
+    CHECK(original.location()->token.data() == token.data());
+    CHECK(original.to_string().contains("unknown option"));
+    CHECK(original.to_string().contains("'" + token + "'"));
 
-    auto copied = failure.error();
-    CHECK(copied.code == failure.error().code);
-    CHECK(copied.argument_index == failure.error().argument_index);
-    CHECK(copied.reason.data() == failure.error().reason.data());
-    CHECK(copied.context.data() == token.data());
-    CHECK(copied.to_string() == failure.error().to_string());
-
+    const auto check = [&](const clap::parse_error<Args> &error) {
+        CHECK(error.code() == original.code());
+        REQUIRE(error.location());
+        CHECK(error.location()->argument_index == original.location()->argument_index);
+        CHECK(error.location()->token.data() == token.data());
+        CHECK(error.location()->fragment().data() == token.data());
+        CHECK(error.location()->fragment() == original.location()->fragment());
+        CHECK(error.to_string() == original.to_string());
+    };
+    auto copied = original;
+    check(copied);
     auto moved = std::move(copied);
-    CHECK(moved.code == failure.error().code);
-    CHECK(moved.argument_index == failure.error().argument_index);
-    CHECK(moved.reason.data() == failure.error().reason.data());
-    CHECK(moved.context.data() == token.data());
-    CHECK(moved.to_string() == failure.error().to_string());
+    check(moved);
 }
 
 TEST_CASE("long value errors preserve indices", "[parse][long]") {
     SECTION("missing value") {
-        parse_test::error<Args>({"app", "--output"}, clap::parse_errc::missing_value, 1, "output");
+        parse_test::error<Args>({"app", "--output"}, clap::parse_errc::missing_value, 1, "--output");
     }
-    SECTION("required field") {
-        parse_test::error<Args>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "output");
-    }
+    SECTION("required field") { parse_test::missing_option<Args>({"app"}, {"--output", "--out"}); }
 }

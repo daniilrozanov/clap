@@ -1,6 +1,11 @@
-#include "../support.hpp"
+#include "support.hpp"
 
+namespace diagnostic_test {
 namespace {
+using enum clap::parse_errc;
+
+constexpr auto missing = expect(missing_required_argument);
+
 struct Strict {
     [[ = clap::long_arg("number"), = clap::short_arg('n'), = clap::on_repeat(clap::repeat_policy::error) ]] int number =
         0;
@@ -12,19 +17,21 @@ struct Constants {
 } // namespace
 
 TEST_CASE("value availability precedes repetition and repetition precedes conversion", "[parse][diagnostics]") {
-    parse_test::error<Strict>({"app", "--number", "1", "--number"}, clap::parse_errc::missing_value, 3, "number");
-    parse_test::error<Strict>({"app", "--number", "1", "-n"}, clap::parse_errc::missing_value, 3, "n");
-    parse_test::error<Strict>({"app", "--number", "1", "--number", "bad"}, clap::parse_errc::repeated_argument, 3,
-                              "number");
-    parse_test::error<Strict>({"app", "--number", "1", "--number=bad"}, clap::parse_errc::repeated_argument, 3,
-                              "number");
-    parse_test::error<Strict>({"app", "--number", "1", "-nbad"}, clap::parse_errc::repeated_argument, 3, "n");
+    diagnostic<Strict>({"app", "--number", "1", "--number"}, expect(missing_value, at(3, "--number")), {"'--number'"});
+    diagnostic<Strict>({"app", "--number", "1", "-n"}, expect(missing_value, at(3, "-n", 1)), {"'-n'"});
+    diagnostic<Strict>({"app", "--number", "1", "--number", "bad"}, expect(repeated_argument, at(3, "--number")),
+                       {"'--number'"});
+    diagnostic<Strict>({"app", "--number", "1", "--number=bad"}, expect(repeated_argument, at(3, "--number=bad", 0, 8)),
+                       {"'--number'"});
+    diagnostic<Strict>({"app", "--number", "1", "-nbad"}, expect(repeated_argument, at(3, "-nbad", 1, 1)), {"'-n'"});
 }
 
 TEST_CASE("constant syntax errors precede repetition rejection", "[parse][diagnostics]") {
-    parse_test::error<Constants>({"app", "--preset", "--alias=bad"}, clap::parse_errc::unexpected_value, 2, "alias");
-    parse_test::error<Constants>({"app", "--preset", "--alias="}, clap::parse_errc::unexpected_value, 2, "alias");
-    parse_test::error<Constants>({"app", "--preset", "--alias"}, clap::parse_errc::repeated_argument, 2, "alias");
+    diagnostic<Constants>({"app", "--preset", "--alias=bad"}, expect(unexpected_value, at(2, "--alias=bad", 8)),
+                          {"'--alias'"});
+    diagnostic<Constants>({"app", "--preset", "--alias="}, expect(unexpected_value, at(2, "--alias=", 8)),
+                          {"'--alias'"});
+    diagnostic<Constants>({"app", "--preset", "--alias"}, expect(repeated_argument, at(2, "--alias")), {"'--alias'"});
 }
 
 TEST_CASE("missing requirements follow declaration order across field roles", "[parse][diagnostics]") {
@@ -36,12 +43,10 @@ TEST_CASE("missing requirements follow declaration order across field roles", "[
         std::string zulu;
         [[= clap::long_arg]] int alpha;
     };
-    parse_test::error<NamedFirst>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "zulu");
-    parse_test::error<NamedFirst>({"app", "--zulu", "1"}, clap::parse_errc::missing_required_argument, std::nullopt,
-                                  "alpha");
-    parse_test::error<PositionalFirst>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "zulu");
-    parse_test::error<PositionalFirst>({"app", "data"}, clap::parse_errc::missing_required_argument, std::nullopt,
-                                       "alpha");
+    diagnostic<NamedFirst>({"app"}, missing, {"'--zulu'"});
+    diagnostic<NamedFirst>({"app", "--zulu", "1"}, missing, {"'ALPHA'"});
+    diagnostic<PositionalFirst>({"app"}, missing, {"'ZULU'"});
+    diagnostic<PositionalFirst>({"app", "data"}, missing, {"'--alpha'"});
 }
 
 TEST_CASE("missing child requirements precede missing parent requirements", "[parse][diagnostics]") {
@@ -56,12 +61,10 @@ TEST_CASE("missing child requirements precede missing parent requirements", "[pa
         [[= clap::long_arg]] int root_value;
         [[= clap::subcommand]] std::variant<Middle> command;
     };
-    parse_test::error<Root>({"app", "middle", "leaf"}, clap::parse_errc::missing_required_argument, std::nullopt,
-                            "leaf_value");
-    parse_test::error<Root>({"app", "middle", "leaf", "--leaf-value", "1"}, clap::parse_errc::missing_required_argument,
-                            std::nullopt, "middle_value");
-    parse_test::error<Root>({"app", "middle", "--middle-value", "1", "leaf", "--leaf-value", "1"},
-                            clap::parse_errc::missing_required_argument, std::nullopt, "root_value");
+    diagnostic<Root>({"app", "middle", "leaf"}, missing, {"'--leaf-value'"});
+    diagnostic<Root>({"app", "middle", "leaf", "--leaf-value", "1"}, missing, {"'--middle-value'"});
+    diagnostic<Root>({"app", "middle", "--middle-value", "1", "leaf", "--leaf-value", "1"}, missing,
+                     {"'--root-value'"});
 }
 
 TEST_CASE("vector minima follow declaration order and child before parent requirements",
@@ -73,19 +76,15 @@ TEST_CASE("vector minima follow declaration order and child before parent requir
         [[= clap::long_arg]] int later;
         std::string destination;
     };
-    parse_test::error<Copy>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "named");
-    parse_test::error<Copy>({"app", "--named", "1"}, clap::parse_errc::missing_required_argument, std::nullopt,
-                            "prefix");
-    parse_test::error<Copy>({"app", "--named", "1", "p", "a"}, clap::parse_errc::missing_required_argument,
-                            std::nullopt, "sources");
-    parse_test::error<Copy>({"app", "--named", "1", "p", "a,b"}, clap::parse_errc::missing_required_argument,
-                            std::nullopt, "later");
+    diagnostic<Copy>({"app"}, missing, {"'--named'"});
+    diagnostic<Copy>({"app", "--named", "1"}, missing, {"'PREFIX'"});
+    diagnostic<Copy>({"app", "--named", "1", "p", "a"}, too_few(1), {"'SOURCES'"});
+    diagnostic<Copy>({"app", "--named", "1", "p", "a,b"}, missing, {"'--later'"});
     struct Root {
         [[= clap::long_arg]] int parent;
         [[= clap::subcommand]] std::variant<Copy> command;
     };
-    parse_test::error<Root>({"app", "copy", "--named", "1", "p"}, clap::parse_errc::missing_required_argument,
-                            std::nullopt, "sources");
-    parse_test::error<Root>({"app", "copy", "--named", "1", "--later", "2", "p", "a,b", "out"},
-                            clap::parse_errc::missing_required_argument, std::nullopt, "parent");
+    diagnostic<Root>({"app", "copy", "--named", "1", "p"}, too_few(0), {"'SOURCES'"});
+    diagnostic<Root>({"app", "copy", "--named", "1", "--later", "2", "p", "a,b", "out"}, missing, {"'--parent'"});
 }
+} // namespace diagnostic_test

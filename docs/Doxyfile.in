@@ -5,10 +5,11 @@ GENERATE_LATEX         = NO
 QUIET                  = YES
 
 INPUT                  = docs/mainpage.md book/chapters examples/README.md BUILD.md \
-                         include/clap include/clap/detail/parse.h
+                         include/clap include/clap/detail/input.h include/clap/detail/parse.h
 EXAMPLE_PATH           = book/code
 IMPLICIT_DIR_DOCS      = NO
-EXCLUDE_SYMBOLS        = clap::detail
+EXCLUDE_SYMBOLS        = clap::detail *::parse_input
+BUILTIN_STL_SUPPORT    = YES
 EXTRACT_ALL            = YES
 JAVADOC_AUTOBRIEF      = YES
 SHOW_FILES             = NO

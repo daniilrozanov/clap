@@ -93,11 +93,9 @@ TEST_CASE("view-like typed constants keep their own conversions", "[parse][const
 }
 
 TEST_CASE("constant aliases are required zero-value actions", "[parse][constant]") {
-    SECTION("absent") {
-        parse_test::error<Args>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "value");
-    }
+    SECTION("absent") { parse_test::missing_option<Args>({"app"}, {"--value", "--default", "-z"}); }
     SECTION("attached value") {
-        parse_test::error<Args>({"app", "--default=1"}, clap::parse_errc::unexpected_value, 1, "default");
+        parse_test::error<Args>({"app", "--default=1"}, clap::parse_errc::unexpected_value, 1, "--default");
     }
     SECTION("next token") {
         parse_test::error<Args>({"app", "--default", "extra"}, clap::parse_errc::unexpected_argument, 2, "extra");
@@ -129,7 +127,7 @@ TEST_CASE("constant-only fields still require an occurrence", "[parse][constant]
         bool operator==(const Only &) const = default;
     };
     parse_test::success(Only{4}, {"app", "--preset"});
-    parse_test::error<Only>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "preset");
+    parse_test::error<Only>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "--preset");
 }
 
 TEST_CASE("enum_flags alone requires a selection and leaves the next token positional", "[parse][constant][enum]") {
@@ -145,9 +143,9 @@ TEST_CASE("enum_flags alone requires a selection and leaves the next token posit
     };
     parse_test::success(args{format::plain_text, 7}, {"press", "--plain-text", "7"});
     parse_test::success(args{format::epub, 7}, {"press", "7", "--html", "--epub"});
-    parse_test::error<args>({"press", "7"}, clap::parse_errc::missing_required_argument, std::nullopt, "output");
+    parse_test::missing_option<args>({"press", "7"}, {"--plain-text", "--html", "--epub"});
     parse_test::error<args>({"press", "--output", "html", "7"}, clap::parse_errc::unknown_option, 1, "--output");
-    parse_test::error<args>({"press", "--html=epub", "7"}, clap::parse_errc::unexpected_value, 1, "html");
+    parse_test::error<args>({"press", "--html=epub", "7"}, clap::parse_errc::unexpected_value, 1, "--html");
 }
 
 TEST_CASE("enum_flags binds each enumerator even when values coincide", "[parse][constant][enum]") {
@@ -164,7 +162,7 @@ TEST_CASE("enum_flags binds each enumerator even when values coincide", "[parse]
     parse_test::success(args{mode::high}, {"app", "--high"});
     parse_test::success(args{mode::maximum}, {"app", "--maximum"});
     parse_test::error<args, clap::settings{.on_repeat = clap::repeat_policy::error}>(
-        {"app", "--high", "--maximum"}, clap::parse_errc::repeated_argument, 2, "maximum");
+        {"app", "--high", "--maximum"}, clap::parse_errc::repeated_argument, 2, "--maximum");
 }
 
 TEST_CASE("enum_flags uses only the first alias while value options scan every alias", "[parse][constant][enum]") {
@@ -188,8 +186,8 @@ TEST_CASE("enum_flags uses only the first alias while value options scan every a
     parse_test::success(args{format::html}, {"app", "-fpage"});
     parse_test::error<args>({"app", "--html"}, clap::parse_errc::unknown_option, 1, "--html");
     parse_test::error<args>({"app", "--page"}, clap::parse_errc::unknown_option, 1, "--page");
-    parse_test::error<args>({"app", "--document", "--web"}, clap::parse_errc::repeated_argument, 2, "web");
-    parse_test::error<args>({"app", "--web", "--output=bad"}, clap::parse_errc::repeated_argument, 2, "output");
+    parse_test::error<args>({"app", "--document", "--web"}, clap::parse_errc::repeated_argument, 2, "--web");
+    parse_test::error<args>({"app", "--web", "--output=bad"}, clap::parse_errc::repeated_argument, 2, "--output");
 }
 
 TEST_CASE("a generated flag and a value-taking long option can each replace the other", "[parse][constant][enum]") {
@@ -203,7 +201,7 @@ TEST_CASE("a generated flag and a value-taking long option can each replace the 
     };
     parse_test::success(args{format::html}, {"app", "--output=pdf", "--html"});
     parse_test::success(args{format::pdf}, {"app", "--html", "--output", "pdf"});
-    parse_test::error<args>({"app", "--output", "--html"}, clap::parse_errc::invalid_value, 2, "output");
+    parse_test::error<args>({"app", "--output", "--html"}, clap::parse_errc::invalid_value, 2, "--output");
 }
 
 TEST_CASE("typed constants engage optional storage without text conversion", "[parse][constant]") {

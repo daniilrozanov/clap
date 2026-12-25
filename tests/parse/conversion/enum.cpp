@@ -143,7 +143,8 @@ TEST_CASE("enum errors are not rerouted or repaired by later assignments", "[par
     struct Named {
         [[= clap::long_arg]] Format value = Format::Text;
     };
-    parse_test::error<Named>({"app", "--value", "bad", "--value", "json"}, clap::parse_errc::invalid_value, 2, "value");
+    parse_test::error<Named>({"app", "--value", "bad", "--value", "json"}, clap::parse_errc::invalid_value, 2,
+                             "--value");
     struct Positional {
         Format value;
         std::optional<std::string> tail;
@@ -164,5 +165,5 @@ TEST_CASE("enum collections split before alias lookup and permit empty aliases",
     parse_test::success(Values{{Value::empty, Value::text, Value::empty}}, {"app", "--values=,text,"});
     parse_test::success<Values, clap::settings{.delimiter = clap::no_delim}>(Values{{Value::pair}},
                                                                              {"app", "--values=a,b"});
-    parse_test::error<Values>({"app", "--values=text,a,b"}, clap::parse_errc::invalid_value, 1, "values");
+    parse_test::error<Values>({"app", "--values=text,a,b"}, clap::parse_errc::invalid_value, 1, "--values");
 }

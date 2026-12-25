@@ -11,12 +11,12 @@ TEST_CASE("help settings replace rather than extend names", "[parse][builtins]")
     parse_test::help<Empty>({"app", "--help"});
     parse_test::help<Empty, custom>({"app", "-H"});
     parse_test::help<Empty, custom>({"app", "--usage"});
-    parse_test::error<Empty, custom>({"app", "-h"}, clap::parse_errc::unknown_option, 1, "h");
-    parse_test::error<Empty, custom>({"app", "--help"}, clap::parse_errc::unknown_option, 1, "help");
+    parse_test::error<Empty, custom>({"app", "-h"}, clap::parse_errc::unknown_option, 1, "-h");
+    parse_test::error<Empty, custom>({"app", "--help"}, clap::parse_errc::unknown_option, 1, "--help");
 }
 
 TEST_CASE("disabled help names may be used by user fields", "[parse][builtins]") {
-    parse_test::error<Empty, disabled>({"app", "--help"}, clap::parse_errc::unknown_option, 1, "help");
+    parse_test::error<Empty, disabled>({"app", "--help"}, clap::parse_errc::unknown_option, 1, "--help");
     struct UserHelp {
         [[ = clap::long_arg("help"), = clap::short_arg('h') ]] bool requested = false;
         bool operator==(const UserHelp &) const = default;
@@ -46,7 +46,18 @@ TEST_CASE("punctuation help aliases respect short group order", "[parse][builtin
 }
 
 TEST_CASE("long help names reject attached values before returning", "[parse][builtins]") {
-    for (auto token : {"--usage=", "--usage=ignored"}) {
-        parse_test::error<Empty, custom>({"app", token}, clap::parse_errc::unexpected_value, 1, token);
+    constexpr const char *values[]{"", "ignored"};
+    for (const auto value : values) {
+        parse_test::argv_input input{"app", std::string("--usage=") + value};
+        const auto result = clap::parse<Empty, custom>(input.argc(), input.argv());
+        REQUIRE_FALSE(result);
+        const auto &error = result.error();
+        parse_test::check_failure(error, input, clap::parse_errc::unexpected_value, 1);
+        CHECK(error.location()->fragment() == value);
+        CHECK(error.starts_attached_value());
+        const auto message = error.to_string();
+        CHECK(message.contains("unexpected value"));
+        CHECK(message.contains("'--usage'"));
+        CHECK(message.contains("'" + std::string(value) + "'"));
     }
 }

@@ -5,6 +5,7 @@
 #include <clap/detail/annotations.h>
 #include <clap/detail/argument.h>
 #include <clap/detail/conversion.h>
+#include <clap/detail/input.h>
 #include <clap/detail/utils.h>
 #include <clap/settings.h>
 
@@ -56,6 +57,8 @@ struct binding_record {
     binding_action action;
     bool from_enumerator = false;
     std::size_t source_ordinal = 0;
+
+    constexpr bool takes_value() const noexcept { return action == binding_action::value; }
 };
 
 constexpr std::string option_spelling(const binding_record &binding) {
@@ -77,11 +80,24 @@ consteval std::meta::info binding_constant(std::meta::info member, const binding
     return std::meta::extract<annotation>(std::meta::annotations_of(member)[binding.source_ordinal]).constant;
 }
 
+enum class choice_availability : std::uint8_t {
+    never,
+    always,
+    after_separator
+};
+
+enum class fragment_position : std::uint8_t {
+    whole_token,
+    prefix,
+    interior
+};
+
 // Describe a field's resolved receiver, CLI behavior, bindings, and help metadata.
 struct field_record {
     static_range<std::size_t> path;
     static_text identifier;
     bool is_enum;
+    bool uses_enum_aliases;
     receiver_shape shape;
     field_kind kind;
     bool required;
@@ -99,10 +115,32 @@ struct field_record {
 
     constexpr bool named() const { return kind == field_kind::named || kind == field_kind::counter; }
     constexpr bool multiple() const { return shape == receiver_shape::collection; }
+    constexpr bool takes_value() const noexcept { return !named() || bindings.value_end != 0; }
+    constexpr std::string_view active_delimiter(input_context context) const noexcept {
+        return split_before_separator_only && context == input_context::after_separator ? std::string_view{}
+                                                                                        : delimiter.view();
+    }
+    constexpr choice_availability availability(std::string_view name, fragment_position position) const noexcept {
+        if (name.contains('\0'))
+            return choice_availability::never;
+        if (choice_delimiter && name.contains(choice_delimiter))
+            return split_before_separator_only ? choice_availability::after_separator : choice_availability::never;
+        if (kind == field_kind::positional && position != fragment_position::interior && name.starts_with('-') &&
+            (name.size() > 1 || position == fragment_position::prefix))
+            return choice_availability::after_separator;
+        return choice_availability::always;
+    }
     constexpr std::optional<std::string_view> help_heading() const {
         return heading.data ? std::optional{heading.view()} : std::nullopt;
     }
 };
+
+constexpr const field_record *binding_owner(std::span<const field_record> fields, std::size_t index) noexcept {
+    for (const auto &field : fields)
+        if (index < field.bindings.first + field.bindings.count)
+            return &field;
+    return nullptr;
+}
 
 consteval std::meta::info field_member(std::meta::info type, std::span<const std::size_t> path,
                                        std::string *qualified_name = nullptr) {
@@ -648,9 +686,13 @@ class schema_builder {
         consteval field_record record(const std::vector<std::size_t> &path, static_text heading, binding_range bindings,
                                       bool required) const {
             const auto identifier = std::meta::identifier_of(member);
+            const std::array element{receiver.element};
             return {.path = static_range<std::size_t>{path},
                     .identifier = static_text{identifier},
                     .is_enum = is_enum,
+                    .uses_enum_aliases =
+                        is_enum && std::meta::is_base_of_type(std::meta::substitute(^^enum_scanner, element),
+                                                              std::meta::substitute(^^scanner, element)),
                     .shape = receiver.shape,
                     .kind = kind,
                     .required = required,
@@ -677,7 +719,7 @@ class schema_builder {
         for (const auto &entry : field.declaration.names) {
             if (entry.value.kind != annotation_kind::enum_flags) {
                 bindings.push_back(field.binding(entry));
-                if (bindings.back().action == binding_action::value)
+                if (bindings.back().takes_value())
                     value_end = bindings.size() - first;
                 continue;
             }
@@ -732,7 +774,7 @@ class schema_builder {
         const field_record *optional = nullptr;
         for (auto &field : fields) {
             positions.push_back(position);
-            if (field.is_enum) {
+            if (field.multiple() || field.uses_enum_aliases) {
                 const auto delimiter = tail && !field.named() ? tail->delimiter.view() : field.delimiter.view();
                 if (!delimiter.empty()) {
                     field.choice_delimiter = delimiter.front();
@@ -771,11 +813,10 @@ class schema_builder {
 
     consteval std::string binding_origin(std::meta::info type, std::size_t index) const {
         const auto &binding = bindings[index];
-        if (binding.action == binding_action::help)
+        const auto *field = binding_owner(fields, index);
+        if (!field)
             return "built-in help (settings::help_names[" + to_decimal(index - help_begin) + "])";
 
-        const auto field = std::ranges::find_if(
-            fields, [index](const field_record &field) { return index < field.bindings.first + field.bindings.count; });
         auto origin = declaration_name(type);
         const auto member = field_member(type, field->path.view(), &origin);
         if (binding.action == binding_action::set_false)

@@ -30,13 +30,26 @@ TEMPLATE_TEST_CASE("counter overflow is checked before each increment", "[parse]
         parse_test::success(Counter{std::numeric_limits<T>::max()}, {"app", "--near", "-v"});
     }
     SECTION("maximum cannot be incremented") {
-        parse_test::error<Counter>({"app", "--max", "-v"}, clap::parse_errc::invalid_value, 2, "v");
+        parse_test::error<Counter>({"app", "--max", "-v"}, clap::parse_errc::invalid_value, 2, "-v");
     }
     SECTION("later reset cannot repair overflow") {
-        parse_test::error<Counter>({"app", "--max", "-v", "--reset"}, clap::parse_errc::invalid_value, 2, "v");
+        parse_test::error<Counter>({"app", "--max", "-v", "--reset"}, clap::parse_errc::invalid_value, 2, "-v");
     }
     SECTION("overflow inside a group") {
-        parse_test::error<Counter>({"app", "--near", "-vv"}, clap::parse_errc::invalid_value, 2, "v");
+        const char *tokens[]{"app", "--near", "-vvv"};
+        const auto result = clap::parse<Counter>(3, tokens);
+        REQUIRE_FALSE(result);
+        const auto &error = result.error();
+        CHECK(error.code() == clap::parse_errc::invalid_value);
+        REQUIRE(error.location());
+        CHECK(error.location()->argument_index == 2);
+        CHECK(error.location()->token == "-vvv");
+        CHECK(error.location()->offset == 2);
+        CHECK(error.location()->fragment() == "v");
+        CHECK_FALSE(error.cause());
+        const auto text = error.to_string();
+        CHECK(text.contains("'-v'"));
+        CHECK(text.contains("'-vvv'"));
     }
 }
 

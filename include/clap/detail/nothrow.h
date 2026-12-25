@@ -31,7 +31,7 @@ template <typename Args, field_record Field, binding_record Binding>
 inline constexpr bool nothrow_binding = [] consteval {
     using Receiver = field_receiver<Args, Field>;
     using T = field_value<Args, Field>;
-    if constexpr (Binding.action == binding_action::value)
+    if constexpr (Binding.takes_value())
         return nothrow_text_assignment<Args, Field>;
     else if constexpr (Binding.action == binding_action::increment)
         return requires(Receiver &field) {

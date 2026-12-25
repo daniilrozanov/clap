@@ -16,6 +16,6 @@ inline constexpr clap::settings options{
     .help_names = {clap::short_arg('H'), clap::long_arg("usage")},
 };
 
-clap::parse_result<Args> parse_elsewhere();
+clap::parse_result<Args, options> parse_elsewhere(int argc, const char *const *argv);
 
 } // namespace api_fixture

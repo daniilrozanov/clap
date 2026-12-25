@@ -73,6 +73,33 @@ inline bool contains_context(std::string_view message, std::string_view context)
     return !context.empty() && lower(message).find(lower(context)) != std::string::npos;
 }
 
+void check_failure(const auto &failure, const argv_input &input, clap::parse_errc code,
+                   std::optional<std::size_t> index) {
+    CHECK(failure.code() == code);
+    const auto &location = failure.location();
+    REQUIRE(location.has_value() == index.has_value());
+    if (index) {
+        CHECK(location->argument_index == *index);
+        CHECK(location->token == input.storage.at(*index));
+    }
+}
+
+template <typename Args>
+void missing_option(std::initializer_list<std::string_view> values, std::initializer_list<std::string_view> spellings) {
+    argv_input input(values);
+    const auto result = clap::parse<Args>(input.argc(), input.argv());
+    REQUIRE_FALSE(result);
+    const auto &error = result.error();
+    check_failure(error, input, clap::parse_errc::missing_required_argument, std::nullopt);
+    const auto message = error.to_string();
+    std::size_t offset = 0;
+    for (auto spelling : spellings) {
+        const auto found = message.find("'" + std::string(spelling) + "'", offset);
+        REQUIRE(found != std::string::npos);
+        offset = found + spelling.size() + 2;
+    }
+}
+
 // Check argv parsing fails with the expected error code, argument index, and context.
 template <typename Args, clap::settings Options = clap::settings{}>
 void error(std::initializer_list<std::string_view> values, clap::parse_errc code, std::optional<std::size_t> index,
@@ -83,8 +110,7 @@ void error(std::initializer_list<std::string_view> values, clap::parse_errc code
     CHECK_FALSE(result.has_value());
     if (result)
         return;
-    CHECK(result.error().code == code);
-    CHECK(result.error().argument_index == index);
+    check_failure(result.error(), input, code, index);
     CHECK(contains_context(result.error().to_string(), context));
 }
 

@@ -9,8 +9,9 @@ with the [Doxygen Awesome](https://github.com/jothepro/doxygen-awesome-css) side
 
 `<clap/clap.h>` is the umbrella header. Separate headers provide annotations
 (`<clap/annotations.h>`), settings (`<clap/settings.h>`), parsing
-(`<clap/parse.h>`), help formatting (`<clap/help.h>`), scanner customization
-(`<clap/scanner.h>`), and scan errors (`<clap/scan_error.h>`).
+(`<clap/parse.h>`), parse errors (`<clap/parse_error.h>`), help formatting
+(`<clap/help.h>`), scanner customization (`<clap/scanner.h>`), and scan errors
+(`<clap/scan_error.h>`).
 
 ## Capabilities
 
@@ -109,15 +110,17 @@ int main(int argc, char** argv) {
 }
 ```
 
-The result type is:
+`clap::parse<Args, Settings, Help>(argc, argv)` returns:
 
 ```cpp
-clap::parse_result<Args>
+clap::parse_result<Args, Settings>
 // std::expected<
 //     std::variant<Args, clap::help_request>,
-//     clap::parse_error>
+//     clap::parse_error<Args, Settings>>
 ```
 
+`Settings` defaults to `clap::settings{}` for `parse`, `parse_result`, and
+`parse_error`. Changing only the `Help` formatter leaves both types unchanged.
 Returning help ends parsing. The application chooses streams and exit codes.
 
 | Invocation | Outcome |
@@ -429,12 +432,17 @@ struct Args {
 ```
 
 `app --level 256` returns `parse_errc::invalid_value` with the custom scan error
-in `cause`; `to_string()` returns `"Octet exceeds 255: level"`.
+in `cause()`. The diagnostic from `to_string()` is:
+
+```text
+invalid value '256' for '--level': Octet exceeds 255
+```
+
 Ordinary input failures use `std::expected`, not exceptions. `std::string` scanning may
 allocate; ordinary allocation exceptions still propagate.
 
 Custom `scan_error` messages are borrowed null-terminated strings. Their storage
-must remain valid while the error or its diagnostic views are used.
+must remain valid and unchanged while the error or its diagnostic views are used.
 
 Scanner input is not necessarily null-terminated. Custom scanners determine
 whether their results own or borrow input.
@@ -508,9 +516,10 @@ Delimiter annotations apply only to ordinary vectors and may occur once per fiel
 
 Empty pieces are preserved, including leading and trailing pieces; an empty
 token produces one empty piece. Each piece is scanned separately, and the element
-scanner decides its validity. Parsing stops at the first scan error, retaining
-the original token index and existing field/alias context. Invalid numeric
-elements fail immediately rather than falling back to `files`.
+scanner decides its validity. Parsing stops at the first scan error. For
+`app --number=1,x,3`, `location()->token` is `"--number=1,x,3"` and
+`location()->fragment()` is `"x"`. Invalid numeric elements fail immediately
+rather than falling back to `files`.
 
 There is no trimming, CSV quoting, or escape processing. Shell quotes do not
 disable splitting: `--include "a,b"` still supplies two elements. Raw remainder
@@ -586,8 +595,9 @@ In this layout, an option error or help request may take precedence over an
 invalid positional value earlier in the input.
 
 Use `[[=clap::min_items(n)]]` on an ordinary positional vector to require at least
-`n` supplied elements (zero by default). With `min_items(1)` on `sources`, no
-operands diagnoses missing sources and one operand diagnoses missing destination.
+`n` supplied elements (zero by default). With `min_items(1)` on `sources`, `app`
+returns `parse_errc::too_few_values` with `error.supplied() == 0`.
+One operand leaves `destination` missing.
 Delimiter-split elements count individually, so `min_items(2)` accepts `a,b out`;
 initializer elements do not count.
 
@@ -623,7 +633,7 @@ struct [[=clap::command_name("app")]] Args {
 | `app add list` | `Add::files={"list"}`, not a second command |
 | `app add --verbose file` | Unknown child option; no parent fallback |
 | `app unknown` | Unknown-command error |
-| `app -- add` | Error: the separator disables command recognition |
+| `app -- add` | `parse_errc::command_recognition_disabled`: `add` reaches the selector after `--` |
 | `app` | Missing-command error, despite the initial C++ variant value |
 
 Command names use the long-option alphabet: ASCII letters, digits, `-`, `_`, `.`,
@@ -729,9 +739,10 @@ Optional positions cannot be skipped to start forwarding. For example, given
 `profile TASK [WORKSPACE] [ARG...]` with a raw tail, `profile build -- -x y`
 sets `TASK` to `build` and `WORKSPACE` to `-x`, then forwards only `y`.
 
-Conversion stops at the first failure with `parse_errc::invalid_value`, the
-original input index, field context, and scanner error in `cause`. Ordinary
-scanner exceptions propagate.
+Conversion stops at the first failure with `parse_errc::invalid_value`.
+`location()` identifies the whole rejected token, `cause()` retains the scanner
+error, and `to_string()` includes the remainder's label. Ordinary scanner exceptions
+propagate.
 
 Each command may have one remainder, which must be its last positional field.
 A positional collection or subcommand selector cannot precede a remainder.
@@ -845,9 +856,11 @@ very narrow widths use reduced indentation.
 Option aliases share a value label after the last value-taking spelling.
 Long-only entries reserve the short-alias column.
 
-`Choices:` lists enum aliases for positional arguments and for options with at
-least one value-taking spelling. Constant-only options such as `--pdf` and
-`--html` have no choices list. Empty and space-containing aliases appear in
+`Choices:` lists built-in enum scanner aliases for positional arguments and
+options with at least one value-taking spelling. Constant-only options such as
+`--pdf` and `--html` have no choices list. For a custom enum scanner, neither
+help nor diagnostics advertise reflected aliases as choices.
+Empty and space-containing aliases appear in
 quotes, with spaces shown as `\x20` so they survive line wrapping. For example,
 `""`, `"\x20"` and `"AAC\x20LC"` denote the empty string, one space and
 `AAC LC`. A literal backslash is doubled. Aliases containing a null byte cannot
@@ -860,6 +873,7 @@ disabled or uses a different delimiter. The same rule applies to required
 positional arguments following a vector, since a token containing the vector's
 delimiter goes to the vector. With `split_after_separator = false`,
 positional aliases containing the delimiter are marked `(after -- only)`.
+The same marker identifies option-like aliases for whole-token positionals.
 Other aliases of the same enumerator are still listed. These display rules
 leave the schema's alias list intact.
 
@@ -998,43 +1012,93 @@ struct Args {
 `parse` takes `argc` and `argv`, skipping the executable token at `argv[0]`:
 
 ```cpp
-const char *argv[] = {"app", "--threads", "bad"};
-auto result = clap::parse<Args>(3, argv);
-// result.error().code == clap::parse_errc::invalid_value
-// result.error().argument_index == 2
-// result.error().cause.has_value()
+const char *argv[] = {"app", "--threads=bad"};
+auto result = clap::parse<Args>(2, argv);
+using app_error = clap::parse_error<Args>;
+const app_error &error = result.error();
+std::cerr << error.to_string() << '\n'; // invalid value 'bad' for '--threads'
+// error.code() == clap::parse_errc::invalid_value
+// error.context() == clap::input_context::ordinary
+// error.starts_attached_value()
+// error.location()->argument_index == 1
+// error.location()->token == "--threads=bad"
+// error.location()->offset == 10
+// error.location()->length == 3
+// error.location()->fragment() == "bad"
+// error.cause().has_value()
 ```
 
 There is no overload that splits a single command string. Input is
 read-only. Parsed `std::string` values own their contents; `std::string_view`
-values borrow input as described above. An error's `context`
-may borrow an input token: keep the token strings alive and unchanged while
-using that context, including when calling `to_string()`. The pointer array
-itself need not remain alive.
+values borrow input as described above.
 
-For the schema above, errors from full `argv` use its original indices:
+Parsing stops at the first error, without a partial `Args`. Only the parser
+creates `clap::parse_error<Args, Settings>` values. They are read-only and
+trivially copyable. Copying, moving, and inspecting an error neither allocate
+nor throw. Use `code()` for the `clap::parse_errc` category.
 
-| Invocation | `parse_errc` | `argument_index` |
+`location()` returns an optional `clap::input_location`. Its `argument_index`
+is the original `argv` index and `token` is a `std::string_view` of that whole
+token. `offset` and `length` are byte coordinates within `token`; `fragment()`
+returns the corresponding `std::string_view`. A scan failure identifies the
+entire value or the failing split piece. With the [short groups](#short-groups)
+schema, `-vqx` identifies just the unknown member `x`. An explicitly empty value
+has a location with length zero. Missing requirements have no location.
+
+`error.context()` returns `clap::input_context::ordinary`, `after_separator`
+(after a recognized `--`), or `help_target` (in a `help` path).
+`error.starts_attached_value()` is true when the fragment begins an attached
+value, not for a later split piece such as `x` in `--number=1,x`.
+
+| Invocation | `error.code()` | `argument_index` in `error.location()` |
 | --- | --- | --- |
 | `app --unknown` | `unknown_option` | 1 |
 | `app --threads bad` | `invalid_value` | 2 |
 | `app --threads=bad` | `invalid_value` | 1 |
+| `app --threads=` | `invalid_value` | 1 |
 | `app --threads` | `missing_value` | 1 |
 | `app --color=false` | `unexpected_value` | 1 |
 | `app --threads 1 --output a --output b` | `repeated_argument` | 5 |
 | `app --threads 1 extra` | `unexpected_argument` | 3 |
-| `app` | `missing_required_argument` | `nullopt` |
+| `app` | `missing_required_argument` | No location |
 
-Use `code` and `argument_index` for structured handling. Scan failures retain a
-`scan_error` in `cause` and use its borrowed `msg()` as `reason`; non-scan errors
-have `cause == nullopt` and static reason text. `context` is a view of static
-schema text or the offending input token. Error construction does not allocate.
-`error.to_string()` produces the owned diagnostic `"reason: context"` and may
-allocate and throw. Parsing stops at the first error, without a partial `Args`.
+`error.supplied()` returns the number of supplied elements as an optional
+`std::size_t`. It has a value only for `too_few_values`.
 
-Built-in malformed values report `"Invalid value"`, except for the `char` width
+`error.cause()` retains the exact `clap::scan_error` on conversion failure,
+including its borrowed `msg()`. It is empty for all other errors, including
+counter overflow, which also uses `invalid_value`.
+
+Built-in scanners report `"Invalid value"` for malformed values, except for the `char` width
 diagnostic. Empty character, Boolean, and numeric scans report `end_of_input`;
 numeric range causes distinguish positive/negative overflow and underflow.
+
+`error.to_string()` and `std::format("{}", error)` produce the same diagnostic
+on demand. Standard string format specifiers apply to the whole message.
+Formatting may allocate and throw. The diagnostic uses command-line spellings,
+quotes and escapes rejected values (showing an empty value as `''`), and omits
+the `argv` index. Only applications with subcommands show the canonical command
+path. Missing required options list alternatives with `or`, such as
+`'--fast' or '--slow'`.
+An unknown long option shows only the spelling before `=`; the full token
+remains available in `location()`. A short group identifies the offending
+member as well as the group. In an attached short value, `=` is literal.
+Missing or invalid enum values and commands list the available choices.
+Command choices include the built-in `help` last when enabled; help targets
+exclude it. No commands are selectable after `--`.
+
+Built-in enum choices exclude aliases containing a null byte or a delimiter
+that would split the value or route a positional suffix to its preceding vector.
+The delimiter rule uses the token's original position relative to `--`, even
+when conversion happens later. For a missing positional, it uses the context
+at the end of input. An option-like alias such as `-no` can reach a whole-token
+positional only after `--`. It can also be a later element of a split token,
+such as `on,-no`, without a separator.
+
+The location borrows the token bytes, not the `argv` pointer array. Keep those
+bytes and any custom scanner message alive and unchanged while reading them or
+formatting the error, even after copying or moving it. The `std::string`
+returned by `to_string()` owns its text separately.
 
 ### Initialization and exceptions
 

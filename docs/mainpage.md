@@ -28,7 +28,7 @@ Include `<clap/clap.h>` for the complete API.
 | --- | --- |
 | Define options and describe them in help | @ref clap::short_arg, @ref clap::long_arg, @ref clap::description |
 | Parse arguments and handle help requests | @ref clap::parse, @ref clap::parse_result, @ref clap::help_request |
-| Diagnose invalid input | @ref clap::parse_error, @ref clap::parse_errc |
+| Diagnose invalid input | @ref clap::parse_error, @ref clap::parse_errc, @ref clap::input_location, @ref clap::input_context |
 | Configure parsing and built-in help | @ref clap::settings |
 | Convert text to a value | @ref clap::scanner, @ref clap::scan_error |
 | Customize help output | @ref clap::default_help, @ref clap::help_options |

@@ -37,7 +37,7 @@ TEST_CASE("requiredness is checked only along the selected command path", "[pars
         CHECK(std::get<Grandchild>(child.command).value == 2);
     });
     parse_test::error<Root>({"app", "child", "grandchild", "2"}, clap::parse_errc::missing_required_argument,
-                            std::nullopt, "required");
+                            std::nullopt, "--required");
     parse_test::error<Root>({"app", "--required", "set", "child", "grandchild"},
                             clap::parse_errc::missing_required_argument, std::nullopt, "value");
     parse_test::error<Root>({"app", "--required", "set", "child"}, clap::parse_errc::missing_command, std::nullopt,

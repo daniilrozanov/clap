@@ -4,6 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cstdint>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -89,31 +90,46 @@ TEST_CASE("example printer escapes text and retains numeric character values", "
 }
 
 TEST_CASE("example diagnostics expose structured fields and rendered text", "[examples]") {
-    const clap::parse_error error{.code = clap::parse_errc::unknown_option,
-                                  .argument_index = 1,
-                                  .reason = "Unknown option",
-                                  .context = "--unknown"};
-    CHECK(printed(error) == "parse_error {\n"
-                            "    .code = parse_errc::unknown_option\n"
-                            "    .argument_index = 1\n"
-                            "    .reason = \"Unknown option\"\n"
-                            "    .context = \"--unknown\"\n"
-                            "    .cause = nullopt\n"
-                            "}");
-    CHECK(error.to_string() == "Unknown option: --unknown");
-    CHECK(printed(error.to_string()) == "\"Unknown option: --unknown\"");
-    const clap::parse_error scanned{
-        .code = clap::parse_errc::invalid_value,
-        .argument_index = 2,
-        .reason = "IP octet is greater than 255",
-        .context = "address",
-        .cause = clap::scan_error{clap::scan_error::value_positive_overflow, "IP octet is greater than 255"}};
-    CHECK(printed(scanned) == "parse_error {\n"
-                              "    .code = parse_errc::invalid_value\n"
-                              "    .argument_index = 2\n"
-                              "    .reason = \"IP octet is greater than 255\"\n"
-                              "    .context = \"address\"\n"
-                              "    .cause = scan_error { .code = code::value_positive_overflow, "
-                              ".msg = \"IP octet is greater than 255\" }\n"
-                              "}");
+    const auto field = [](std::string_view output, std::string_view name) {
+        const auto start = output.find(name);
+        if (start == std::string_view::npos)
+            return std::string_view{};
+        output.remove_prefix(start + name.size());
+        return output.substr(0, output.find('\n'));
+    };
+
+    const char *tokens[]{"app", "--unknown"};
+    const auto result = clap::parse<Empty>(2, tokens);
+    REQUIRE_FALSE(result);
+    const auto unknown = printed(result.error());
+    CHECK(field(unknown, "code").contains("unknown_option"));
+    CHECK(field(unknown, "token").contains("--unknown"));
+    CHECK(field(unknown, "cause").contains("nullopt"));
+    const auto message = printed(result.error().to_string());
+    CHECK(message.contains("unknown option"));
+    CHECK(message.contains("--unknown"));
+
+    struct options {
+        [[= clap::long_arg]] std::uint8_t address = 0;
+        [[= clap::min_items(2)]] std::vector<int> items;
+    };
+    const char *input[]{"app", "1", "--address=300"};
+    const auto scanned = clap::parse<options>(3, input);
+    REQUIRE_FALSE(scanned);
+    const auto output = printed(scanned.error());
+    CHECK(field(output, "code").contains("invalid_value"));
+    CHECK(field(output, "argument_index").contains("2"));
+    CHECK(field(output, "token").contains("--address=300"));
+    CHECK(field(output, "offset").contains("10"));
+    CHECK(field(output, "length").contains("3"));
+    CHECK(field(output, "fragment").contains(printed(std::string_view{"300"})));
+    CHECK(field(output, "context").contains("ordinary"));
+    CHECK(field(output, "starts_attached_value").contains("true"));
+    CHECK(field(output, "cause").contains("value_positive_overflow"));
+    CHECK(field(output, "cause").contains("Value is above the maximum"));
+
+    const auto missing = clap::parse<options>(1, tokens);
+    REQUIRE_FALSE(missing);
+    const auto counts = printed(missing.error());
+    CHECK(field(counts, "supplied").contains("0"));
 }

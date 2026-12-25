@@ -17,9 +17,9 @@ struct Override {
 TEST_CASE("repeat policy is shared by aliases", "[parse][policy]") {
     parse_test::success<Args, options>(Args{2}, {"app", "--value", "2"});
     parse_test::error<Args, options>({"app", "--value", "2", "--alias", "3"}, clap::parse_errc::repeated_argument, 3,
-                                     "alias");
-    parse_test::error<Args, options>({"app", "--value", "2", "-13"}, clap::parse_errc::repeated_argument, 3, "1");
-    parse_test::error<Args, options>({"app", "-12", "--alias", "3"}, clap::parse_errc::repeated_argument, 2, "alias");
+                                     "--alias");
+    parse_test::error<Args, options>({"app", "--value", "2", "-13"}, clap::parse_errc::repeated_argument, 3, "-1");
+    parse_test::error<Args, options>({"app", "-12", "--alias", "3"}, clap::parse_errc::repeated_argument, 2, "--alias");
     parse_test::success(Args{3}, {"app", "--value", "2", "-13"});
     parse_test::success(Args{3}, {"app", "-12", "--alias", "3"});
 }
@@ -40,7 +40,7 @@ TEMPLATE_TEST_CASE("repeat policy resolves global and field settings", "[parse][
     SECTION("no override") {
         if constexpr (TestType::value)
             parse_test::error<Policies, global>({"app", "--inherited", "1", "--inherited", "2"},
-                                                clap::parse_errc::repeated_argument, 3, "inherited");
+                                                clap::parse_errc::repeated_argument, 3, "--inherited");
         else
             parse_test::success<Policies, global>(Policies{2, 0, 0}, {"app", "--inherited", "1", "--inherited", "2"});
     }
@@ -49,7 +49,7 @@ TEMPLATE_TEST_CASE("repeat policy resolves global and field settings", "[parse][
     }
     SECTION("reject override") {
         parse_test::error<Policies, global>({"app", "--denied", "1", "--denied", "2"},
-                                            clap::parse_errc::repeated_argument, 3, "denied");
+                                            clap::parse_errc::repeated_argument, 3, "--denied");
     }
 }
 
@@ -61,10 +61,10 @@ TEMPLATE_TEST_CASE("repeat rejection applies to scalar optional and Boolean rece
         ]] TestType value{};
     };
     if constexpr (std::is_same_v<TestType, bool> || std::is_same_v<TestType, std::optional<bool>>) {
-        parse_test::error<Receiver>({"app", "--value", "--alias"}, clap::parse_errc::repeated_argument, 2, "alias");
+        parse_test::error<Receiver>({"app", "--value", "--alias"}, clap::parse_errc::repeated_argument, 2, "--alias");
     } else {
         parse_test::error<Receiver>({"app", "--value", "1", "--alias", "2"}, clap::parse_errc::repeated_argument, 3,
-                                    "alias");
+                                    "--alias");
     }
 }
 
@@ -79,5 +79,5 @@ TEST_CASE("repeat rejection excludes counter and collection accumulation", "[par
 
 TEST_CASE("repeat policy does not hide an invalid first occurrence", "[parse][policy]") {
     parse_test::error<Args, options>({"app", "--value", "bad", "--alias", "2"}, clap::parse_errc::invalid_value, 2,
-                                     "value");
+                                     "--value");
 }

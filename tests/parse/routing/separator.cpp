@@ -68,8 +68,11 @@ TEST_CASE("unsplit operands still go through the element scanner", "[parse][sepa
     const auto result =
         clap::parse<Numbers, clap::settings{.split_after_separator = false}>(input.argc(), input.argv());
     REQUIRE_FALSE(result);
-    CHECK(result.error().code == clap::parse_errc::invalid_value);
-    CHECK(result.error().argument_index == 3);
-    CHECK(result.error().context == "values");
-    CHECK(result.error().cause.has_value());
+    const auto &error = result.error();
+    CHECK(error.code() == clap::parse_errc::invalid_value);
+    REQUIRE(error.location());
+    CHECK(error.location()->argument_index == 3);
+    CHECK(error.location()->fragment() == "-3,-2");
+    CHECK(error.to_string().contains("'VALUES'"));
+    CHECK(error.cause().has_value());
 }

@@ -15,12 +15,12 @@ struct Override {
 };
 } // namespace
 TEST_CASE("negative names are generated only when enabled", "[parse][policy]") {
-    parse_test::error<Args>({"app", "--no-color"}, clap::parse_errc::unknown_option, 1, "no-color");
+    parse_test::error<Args>({"app", "--no-color"}, clap::parse_errc::unknown_option, 1, "--no-color");
     parse_test::success<Args, enabled>(Args{false}, {"app", "--no-color"});
     parse_test::success<Args, enabled>(Args{false}, {"app", "--no-colour"});
 }
 TEST_CASE("field negative names override global policy", "[parse][policy]") {
-    parse_test::error<Override, enabled>({"app", "--no-color"}, clap::parse_errc::unknown_option, 1, "no-color");
+    parse_test::error<Override, enabled>({"app", "--no-color"}, clap::parse_errc::unknown_option, 1, "--no-color");
 }
 
 TEMPLATE_TEST_CASE("negative name policy resolves global and field settings", "[parse][policy]", std::true_type,
@@ -37,14 +37,14 @@ TEMPLATE_TEST_CASE("negative name policy resolves global and field settings", "[
             parse_test::success<Policies, global>(Policies{false, true, true}, {"app", "--no-inherited"});
         else
             parse_test::error<Policies, global>({"app", "--no-inherited"}, clap::parse_errc::unknown_option, 1,
-                                                "no-inherited");
+                                                "--no-inherited");
     }
     SECTION("enable override") {
         parse_test::success<Policies, global>(Policies{true, false, true}, {"app", "--no-enabled"});
     }
     SECTION("disable override") {
         parse_test::error<Policies, global>({"app", "--no-disabled"}, clap::parse_errc::unknown_option, 1,
-                                            "no-disabled");
+                                            "--no-disabled");
     }
 }
 
@@ -62,8 +62,8 @@ TEST_CASE("negative generation keeps explicit aliases without guessing actions",
     struct ShortOnly {
         [[= clap::short_arg('c')]] bool color = false;
     };
-    parse_test::error<ShortOnly, enabled>({"app", "-C"}, clap::parse_errc::unknown_option, 1, "C");
-    parse_test::error<ShortOnly, enabled>({"app", "--no-color"}, clap::parse_errc::unknown_option, 1, "no-color");
+    parse_test::error<ShortOnly, enabled>({"app", "-C"}, clap::parse_errc::unknown_option, 1, "-C");
+    parse_test::error<ShortOnly, enabled>({"app", "--no-color"}, clap::parse_errc::unknown_option, 1, "--no-color");
     struct Constants {
         [[
             = 7, = clap::long_arg("enable", true), = clap::long_arg("numeric", 1), = clap::long_arg("disable", false),
@@ -78,9 +78,9 @@ TEST_CASE("negative generation keeps explicit aliases without guessing actions",
     parse_test::success<Constants, enabled>(Constants{true}, {"app", "--numeric"});
     parse_test::success<Constants, enabled>(Constants{false}, {"app", "--disable"});
     parse_test::success<Constants, enabled>(Constants{false}, {"app", "--no-numeric"});
-    parse_test::error<Constants, enabled>({"app", "--no-disable"}, clap::parse_errc::unknown_option, 1, "no-disable");
-    parse_test::error<Constants, enabled>({"app", "--no-zero"}, clap::parse_errc::unknown_option, 1, "no-zero");
-    parse_test::error<Constants>({"app", "--no-numeric"}, clap::parse_errc::unknown_option, 1, "no-numeric");
+    parse_test::error<Constants, enabled>({"app", "--no-disable"}, clap::parse_errc::unknown_option, 1, "--no-disable");
+    parse_test::error<Constants, enabled>({"app", "--no-zero"}, clap::parse_errc::unknown_option, 1, "--no-zero");
+    parse_test::error<Constants>({"app", "--no-numeric"}, clap::parse_errc::unknown_option, 1, "--no-numeric");
     const auto text = parse_test::help<Constants, enabled>({"app", "--help"});
     REQUIRE(text);
     CHECK(text->contains("--no-numeric"));
@@ -112,9 +112,9 @@ TEST_CASE("inverse names use constant-evaluable Boolean conversions", "[parse][p
     STATIC_REQUIRE_FALSE(noexcept(clap::parse<flags, enabled>(0, nullptr)));
     parse_test::success<flags, enabled>(flags{false}, {"app", "--no-preset"});
     parse_test::success<flags, enabled>(flags{true}, {"app", "--no-preset", "--runtime"});
-    parse_test::error<flags, enabled>({"app", "--no-runtime"}, clap::parse_errc::unknown_option, 1, "no-runtime");
+    parse_test::error<flags, enabled>({"app", "--no-runtime"}, clap::parse_errc::unknown_option, 1, "--no-runtime");
     parse_test::success<flags, enabled>(flags{false}, {"app", "--no-implicit"});
-    parse_test::error<flags, enabled>({"app", "--no-dynamic"}, clap::parse_errc::unknown_option, 1, "no-dynamic");
+    parse_test::error<flags, enabled>({"app", "--no-dynamic"}, clap::parse_errc::unknown_option, 1, "--no-dynamic");
 }
 
 TEMPLATE_TEST_CASE("generated opposite names share repetition policy", "[parse][policy]", bool, std::optional<bool>) {
@@ -128,8 +128,8 @@ TEMPLATE_TEST_CASE("generated opposite names share repetition policy", "[parse][
     }
     SECTION("rejected across opposite aliases") {
         parse_test::error<Receiver, strict>({"app", "--color", "--no-colour"}, clap::parse_errc::repeated_argument, 2,
-                                            "no-colour");
+                                            "--no-colour");
         parse_test::error<Receiver, strict>({"app", "--color", "--no-force"}, clap::parse_errc::repeated_argument, 2,
-                                            "no-force");
+                                            "--no-force");
     }
 }

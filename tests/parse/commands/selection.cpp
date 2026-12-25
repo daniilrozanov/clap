@@ -1,5 +1,13 @@
 #include "../support.hpp"
 #include <variant>
+namespace program {
+struct child {};
+using selection = std::variant<child>;
+void operator&(selection &) = delete;
+struct app {
+    [[= clap::subcommand]] selection command;
+};
+} // namespace program
 namespace {
 struct[[ = clap::command_name("add"), = clap::command_name("a") ]] Add {
     bool operator==(const Add &) const = default;
@@ -21,6 +29,8 @@ TEST_CASE("command selection uses canonical names and aliases", "[parse][command
     parse_test::success(Args{Add{}}, {"app", "a"});
     parse_test::success(Args{List{}}, {"app", "list"});
     parse_test::success(Optional{std::monostate{}}, {"app"});
+    parse_test::inspect<program::app>(
+        {"app", "child"}, [](const auto &args) { CHECK(std::holds_alternative<program::child>(args.command)); });
 }
 
 TEST_CASE("command aliases replace inferred names unless explicitly included", "[parse][command]") {

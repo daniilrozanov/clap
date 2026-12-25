@@ -59,7 +59,7 @@ TEST_CASE("workflow converts repeated values before terminal requests", "[parse]
     };
     parse_test::help<Limits>({"app", "--limit", "2", "--unlimited", "--help", "--limit", "bad"});
     parse_test::error<Limits>({"app", "--limit", "bad", "--unlimited", "--help"}, clap::parse_errc::invalid_value, 2,
-                              "limit");
+                              "--limit");
 }
 
 TEST_CASE("recursive flatten assigns actual leaves with shared named behavior", "[parse][integration][flatten]") {
@@ -104,8 +104,8 @@ TEST_CASE("recursive flatten assigns actual leaves with shared named behavior", 
         CHECK(actual.nested.inner.include == std::vector<std::string_view>{"default"});
     });
     parse_test::error<args, clap::settings{.on_repeat = clap::repeat_policy::error}>(
-        {"app", "--fast", "--limit=9"}, clap::parse_errc::repeated_argument, 2, "limit");
-    parse_test::error<args>({"app", "--limit", "bad", "--fast"}, clap::parse_errc::invalid_value, 2, "limit");
+        {"app", "--fast", "--limit=9"}, clap::parse_errc::repeated_argument, 2, "--limit");
+    parse_test::error<args>({"app", "--limit", "bad", "--fast"}, clap::parse_errc::invalid_value, 2, "--limit");
 }
 
 TEST_CASE("explicit flatten overrides a scalar scanner only at its annotated boundary",
@@ -141,7 +141,7 @@ TEST_CASE("flattened positional fragments share vector suffix routing", "[parse]
         CHECK(actual.suffix.output == "out");
         CHECK(actual.suffix.mode == 4);
     });
-    parse_test::error<args>({"app", "1"}, clap::parse_errc::missing_required_argument, std::nullopt, "values");
+    parse_test::error<args>({"app", "1"}, clap::parse_errc::too_few_values, std::nullopt, "'VALUES'");
     parse_test::error<args>({"app", "1", "2;3", "out"}, clap::parse_errc::missing_required_argument, std::nullopt,
                             "mode");
     parse_test::error<args>({"app", "1", "2;bad", "out", "4"}, clap::parse_errc::invalid_value, 2, "values");
@@ -176,6 +176,6 @@ TEST_CASE("flattened selectors preserve enclosing command scope and canonical he
     REQUIRE(requested);
     CHECK(*selected == *requested);
     CHECK(selected->starts_with("Usage: args PREFIX run "));
-    parse_test::error<args>({"app", "8", "r", "--parent"}, clap::parse_errc::unknown_option, 3, "parent");
+    parse_test::error<args>({"app", "8", "r", "--parent"}, clap::parse_errc::unknown_option, 3, "--parent");
     parse_test::error<args>({"app", "8", "r", "9"}, clap::parse_errc::unexpected_argument, 3, "9");
 }

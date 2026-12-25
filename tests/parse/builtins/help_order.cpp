@@ -12,7 +12,7 @@ TEST_CASE("help terminates before missing checks and later errors", "[parse][hel
     CHECK_FALSE(std::get<clap::help_request>(*result).text.empty());
 }
 TEST_CASE("earlier input error is not hidden by help", "[parse][help]") {
-    parse_test::error<Args>({"app", "--unknown", "--help"}, clap::parse_errc::unknown_option, 1, "unknown");
+    parse_test::error<Args>({"app", "--unknown", "--help"}, clap::parse_errc::unknown_option, 1, "--unknown");
 }
 
 TEST_CASE("help is recognized in short groups in input order", "[parse][help]") {
@@ -20,7 +20,7 @@ TEST_CASE("help is recognized in short groups in input order", "[parse][help]") 
         [[= clap::short_arg('q')]] bool quiet = false;
     };
     parse_test::help<Flags>({"app", "-qh", "--unknown"});
-    parse_test::error<Flags>({"app", "-zh"}, clap::parse_errc::unknown_option, 1, "z");
+    parse_test::error<Flags>({"app", "-zh"}, clap::parse_errc::unknown_option, 1, "'-z' in '-zh'");
     parse_test::help<Flags>({"app", "-hq"});
 }
 
@@ -28,7 +28,7 @@ TEST_CASE("help cannot rescue earlier conversion errors", "[parse][help]") {
     struct Number {
         [[= clap::long_arg]] int value = 0;
     };
-    parse_test::error<Number>({"app", "--value", "bad", "--help"}, clap::parse_errc::invalid_value, 2, "value");
+    parse_test::error<Number>({"app", "--value", "bad", "--help"}, clap::parse_errc::invalid_value, 2, "--value");
     parse_test::help<Number>({"app", "--help", "--value", "bad"});
 }
 
@@ -51,7 +51,8 @@ TEST_CASE("help and option errors precede unmet vector minima", "[parse][help][m
     parse_test::help<Copy>({"app", "--help"});
     parse_test::help<Copy>({"app", "1", "--help"});
     parse_test::help<Copy>({"app", "1,2", "bad", "--help"});
-    parse_test::error<Copy>({"app", "1", "--unknown"}, clap::parse_errc::unknown_option, 2, "unknown");
-    parse_test::error<Copy>({"app", "1,2", "bad", "--number", "invalid"}, clap::parse_errc::invalid_value, 4, "number");
+    parse_test::error<Copy>({"app", "1", "--unknown"}, clap::parse_errc::unknown_option, 2, "--unknown");
+    parse_test::error<Copy>({"app", "1,2", "bad", "--number", "invalid"}, clap::parse_errc::invalid_value, 4,
+                            "--number");
     parse_test::error<Copy>({"app", "bad", "--help"}, clap::parse_errc::invalid_value, 1, "values");
 }

@@ -38,9 +38,9 @@ TEST_CASE("global settings and field overrides apply inside children", "[parse][
     parse_test::success<Root, configured>(Root{Child{false, 2, 0, true}},
                                           {"app", "child", "--no-color", "--value", "1", "--value", "2"});
     parse_test::error<Root, configured>({"app", "child", "--strict", "1", "--strict", "2"},
-                                        clap::parse_errc::repeated_argument, 4, "strict");
+                                        clap::parse_errc::repeated_argument, 4, "--strict");
     parse_test::error<Root, configured>({"app", "child", "--no-local"}, clap::parse_errc::unknown_option, 2,
-                                        "no-local");
+                                        "--no-local");
 }
 
 TEST_CASE("custom help option names propagate to children without renaming the help command",
@@ -57,7 +57,7 @@ TEST_CASE("custom help option names propagate to children without renaming the h
     CHECK(*command == *option);
     parse_test::error<Root, configured>({"app", "usage"}, clap::parse_errc::unknown_command, 1, "usage");
     parse_test::error<Root, configured>({"app", "help", "--usage"}, clap::parse_errc::unknown_command, 2, "--usage");
-    parse_test::error<Root, configured>({"app", "child", "--help"}, clap::parse_errc::unknown_option, 2, "help");
+    parse_test::error<Root, configured>({"app", "child", "--help"}, clap::parse_errc::unknown_option, 2, "--help");
 }
 
 TEST_CASE("disabling help releases its command name throughout the tree", "[parse][command][settings]") {
@@ -76,5 +76,5 @@ TEST_CASE("disabling help releases its command name throughout the tree", "[pars
         CHECK(std::holds_alternative<Help>(std::get<Branch>(args.command).command));
     });
     parse_test::error<Root, disabled>({"app", "help"}, clap::parse_errc::unknown_command, 1, "help");
-    parse_test::error<Tree, disabled>({"app", "branch", "--help"}, clap::parse_errc::unknown_option, 2, "help");
+    parse_test::error<Tree, disabled>({"app", "branch", "--help"}, clap::parse_errc::unknown_option, 2, "--help");
 }

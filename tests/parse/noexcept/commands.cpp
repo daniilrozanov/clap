@@ -55,6 +55,6 @@ TEST_CASE("reset handles valueless command storage left by a nonthrowing initial
 TEST_CASE("valueless command storage does not prevent terminal or error outcomes", "[parse][noexcept][command]") {
     REQUIRE(parse_test::help<Root>({"app", "--help"}));
     REQUIRE(parse_test::help<Root>({"app", "large", "--help"}));
-    parse_test::error<Root>({"app", "--unknown"}, clap::parse_errc::unknown_option, 1, "unknown");
+    parse_test::error<Root>({"app", "--unknown"}, clap::parse_errc::unknown_option, 1, "--unknown");
     parse_test::error<Root>({"app", "unknown"}, clap::parse_errc::unknown_command, 1, "unknown");
 }

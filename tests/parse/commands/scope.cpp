@@ -34,8 +34,7 @@ TEST_CASE("a flattened enum selection and a child selection can reuse the same f
         CHECK(actual.parent.selection == mode::fast);
         CHECK(std::get<options>(actual.command).selection == mode::safe);
     });
-    parse_test::error<root>({"app", "options", "--fast"}, clap::parse_errc::missing_required_argument, std::nullopt,
-                            "selection");
+    parse_test::missing_option<root>({"app", "options", "--fast"}, {"--fast", "--safe"});
 }
 
 TEST_CASE("command scope has no parent or future-child fallback", "[parse][command]") {
@@ -54,8 +53,8 @@ TEST_CASE("command scope has no parent or future-child fallback", "[parse][comma
         [[= clap::subcommand]] std::variant<Leaf, Other> command;
         bool operator==(const Root &) const = default;
     };
-    parse_test::error<Root>({"app", "leaf", "--parent-only"}, clap::parse_errc::unknown_option, 2, "parent-only");
-    parse_test::error<Root>({"app", "--child-only", "leaf"}, clap::parse_errc::unknown_option, 1, "child-only");
+    parse_test::error<Root>({"app", "leaf", "--parent-only"}, clap::parse_errc::unknown_option, 2, "--parent-only");
+    parse_test::error<Root>({"app", "--child-only", "leaf"}, clap::parse_errc::unknown_option, 1, "--child-only");
     parse_test::success(Root{true, true, Leaf{true, 3, "other"}},
                         {"app", "--parent-only", "--shared", "leaf", "--shared", "3", "--child-only", "other"});
 }
@@ -80,7 +79,7 @@ TEST_CASE("digit aliases and negative-looking tokens follow the active command s
     parse_test::error<root, options>({"app", "leaf", "-9"}, clap::parse_errc::unknown_option, 2, "-9");
     parse_test::error<root, options>({"app", "-.5", "leaf"}, clap::parse_errc::unknown_option, 1, "-.5");
     parse_test::error<root, options>({"app", "leaf", "-.5"}, clap::parse_errc::unknown_option, 2, "-.5");
-    parse_test::error<root, options>({"app", "leaf", "-12", "-13"}, clap::parse_errc::repeated_argument, 3, "1");
+    parse_test::error<root, options>({"app", "leaf", "-12", "-13"}, clap::parse_errc::repeated_argument, 3, "-1");
     const auto text = parse_test::help<root, options>({"app", "leaf", "-8"});
     REQUIRE(text);
     CHECK(text->starts_with("Usage: root leaf "));

@@ -17,7 +17,7 @@ TEST_CASE("named collections replace defaults then accumulate", "[parse][collect
 TEST_CASE("named collections consume one token", "[parse][collection]") {
     parse_test::error<Args>({"app", "--include", "a", "extra"}, clap::parse_errc::unexpected_argument, 3, "extra");
     parse_test::error<Args>({"app", "--include", "a,b", "extra"}, clap::parse_errc::unexpected_argument, 3, "extra");
-    parse_test::error<Args>({"app", "--include"}, clap::parse_errc::missing_value, 1, "include");
+    parse_test::error<Args>({"app", "--include"}, clap::parse_errc::missing_value, 1, "--include");
 }
 
 TEST_CASE("delimited and single occurrences append in order through all aliases", "[parse][collection][delimiter]") {
@@ -88,12 +88,12 @@ TEST_CASE("named collection conversion stops on the first bad element", "[parse]
         [[= clap::long_arg]] std::vector<int> values = {4, 5};
     };
     parse_test::error<Integers>({"app", "--values", "1", "--values", "bad", "--values", "2"},
-                                clap::parse_errc::invalid_value, 4, "values");
+                                clap::parse_errc::invalid_value, 4, "--values");
     parse_test::error<Integers>({"app", "--values", "1,bad,2", "--values", "3", "--help"},
-                                clap::parse_errc::invalid_value, 2, "values");
+                                clap::parse_errc::invalid_value, 2, "--values");
     for (const auto text : {"", ",1", "1,,2", "1,"})
-        parse_test::error<Integers>({"app", "--values", text}, clap::parse_errc::invalid_value, 2, "values");
-    parse_test::error<Integers>({"app", "--values=1, 2"}, clap::parse_errc::invalid_value, 1, "values");
+        parse_test::error<Integers>({"app", "--values", text}, clap::parse_errc::invalid_value, 2, "--values");
+    parse_test::error<Integers>({"app", "--values=1, 2"}, clap::parse_errc::invalid_value, 1, "--values");
 }
 
 TEMPLATE_TEST_CASE("named collection supports permitted builtin elements", "[parse][collection]", short, unsigned short,

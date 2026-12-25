@@ -32,8 +32,8 @@ tracks implementation status, decisions and deferred extensions.
   raw remainder capture.
 - [x] Complete runtime diagnostics, owned argument results, exception boundaries and
   tests for input lifetime and initializer side effects.
-- [x] Return nonallocating structured errors with borrowed context and deferred
-  `to_string()` formatting.
+- [x] Return nonallocating structured errors with borrowed input locations,
+  scanner causes and deferred `to_string()` formatting.
 - [x] Provide nonthrowing floating-point conversion.
 - [x] Provide conditional `noexcept` on `parse` for all selectable commands.
 - [x] Enable the complete existing runtime conformance matrix for supported and rejected
@@ -70,13 +70,29 @@ not wait.
 - Command selection reuses a matching active variant alternative; otherwise it
   initializes the selected alternative and resets its counters and raw tails.
   Active storage alone does not count as command selection.
-- Stop at the first input error with borrowed argument context and the original
-  index. Non-scan errors have static reason text; scan failures preserve their
-  `scan_error` cause and use its borrowed message as the reason. Render owned
-  diagnostic text on demand with `parse_error::to_string()`. Within an occurrence,
-  check syntax/value availability, then repetition, then conversion. Report missing
+- Stop at the first input error. Within an occurrence, check syntax/value
+  availability, then repetition, then conversion. Report missing
   requirements in field declaration order after normal input completion, finishing
   the selected child before checking its parent. Returning help bypasses these checks.
+- Return `parse_errc::command_recognition_disabled` when a token reaches a
+  command selector after `--`.
+- `parse_result<Args, Settings>` and its read-only `parse_error<Args, Settings>`
+  depend on the root arguments and settings, independently of the help formatter.
+  The parser produces trivially copyable errors with `code()`, `context()`,
+  `starts_attached_value()` and optional `location()`, `cause()` and `supplied()`.
+  Construction, copying and inspection neither allocate nor throw. Locations retain the original `argv`
+  index, borrowed token and byte range, including zero-length fragments. Missing
+  requirements have no location. Keep token bytes and custom scanner messages
+  alive and unchanged while in use; the pointer array need not remain alive.
+- Ordinary command choices end with built-in `help` when enabled; help targets
+  exclude it. Built-in enum choices omit null-containing aliases and respect
+  delimiter splitting and suffix routing at the original token position, or at
+  end of input for missing positionals. Custom enum scanners advertise no
+  reflected choices in diagnostics or help.
+- Render one owned diagnostic on demand with `parse_error::to_string()`. Use CLI
+  spellings, quote and escape rejected values (empty as `''`), omit the `argv`
+  index and include the canonical path only in multi-command applications.
+  Join missing required option alternatives with `or`.
 
 ## Help
 
@@ -163,6 +179,9 @@ not wait.
 Resolve each item before implementing dependent behavior; unaffected work need
 not wait.
 
+- [ ] Revisit the public help formatter boundary: `help_schema`, `help_field`
+  and `help_binding` currently alias `detail` records. Decide what formatters
+  should be able to read without exposing the internal schema representation.
 - [ ] Define option grouping, brief/detailed views, and runtime
   presentation settings. Usage settings are resolved above; dynamic-default
   display remains unapproved.
@@ -219,9 +238,10 @@ These are outside the initial feature set, not authorization to implement them.
   allocation or copying; it need not have static lifetime. Preserve that storage
   while the error or its diagnostic views are used.
 - Scanners return ordinary input failures through `expected`; allocation and
-  other ordinary C++ exceptions still propagate. A scan failure keeps
-  `parse_errc::invalid_value`, its original context/index, and an optional cause;
-  `to_string()` uses the cause's message through `reason`. Non-scan causes are null.
+  other ordinary C++ exceptions still propagate. A scan failure reports
+  `parse_errc::invalid_value` with the rejected value's location and the exact
+  `scan_error` in `cause()`, including its borrowed message. Other errors have
+  no cause, including counter overflow, which also reports `invalid_value`.
 - Parser instantiation and exception-specification inspection require valid
   declarations for every selectable command. Scanner exceptions contribute to
   the parser's exception specification.
@@ -246,9 +266,9 @@ These are outside the initial feature set, not authorization to implement them.
   are data for the scanner, which can reject them. Before capture, existing
   required-value, separator, and routing rules still apply. Immediately active
   capture may make help unreachable even when enabled.
-- Conversion failures use `parse_errc::invalid_value`, the original input index,
-  field context, and scanner error in `cause`. Ordinary scanner exceptions
-  propagate.
+- Conversion failures use `parse_errc::invalid_value`, with the whole token in
+  `location()->fragment()` and the scanner error in `cause()`. The diagnostic
+  includes the remainder's label. Ordinary scanner exceptions propagate.
 - `std::string` results own their bytes; `std::string_view` results borrow whole
   tokens from caller storage, which must remain alive and unchanged while the
   views are used. Custom scanners determine their result's ownership and lifetime.
@@ -284,8 +304,8 @@ These are outside the initial feature set, not authorization to implement them.
 - Preserve all empty pieces, including leading/trailing pieces; empty input
   produces one empty piece. The element scanner determines validity. Do not trim
   or process CSV quoting or escapes; shell quotes do not disable splitting.
-- Scan each piece separately and stop at the first error, retaining the original
-  token index and existing field/alias context.
+- Scan each piece separately and stop at the first error. Retain the original
+  token and index in `location()` and identify the failed piece with `fragment()`.
 
 ## Agreed positional vector suffix contract
 
@@ -326,9 +346,10 @@ These are outside the initial feature set, not authorization to implement them.
   With minimum two, `a,b out` supplies two source elements and destination `out`.
 - For `min_items(1)` sources followed by required destination, no operands report
   too few source items; one operand supplies the source and reports missing
-  destination. Minimum failures use `parse_errc::missing_required_argument`,
-  vector context, and static `reason` text `Expected at least N item(s)` with the
-  declared minimum substituted. `argument_index` and `cause` are `nullopt`.
+  destination. Minimum failures use `parse_errc::too_few_values`. The diagnostic
+  reports both the minimum and the supplied count. `error.supplied()` has a
+  value only for this error.
+  Both `location()` and `cause()` are empty.
   Existing requirement-check order, conversion-error precedence, and help
   behavior remain.
 - Optional/defaulted prefixes before a trailing vector remain valid with a
@@ -340,15 +361,19 @@ These are outside the initial feature set, not authorization to implement them.
 
 These are outside the initial feature set, not authorization to implement them.
 
+- [ ] Design custom runtime diagnostic reporting once the public metadata
+  boundary is settled.
 - [ ] Revisit multi-token occurrences and fixed groups (`--point 10 20`).
 - [ ] Revisit structural containers beyond `vector` and custom integer-like counters.
 - [ ] Revisit additional numeric formats, including hexadecimal.
-- [ ] Revisit Unicode names.
+- [ ] Revisit Unicode names and decide how diagnostics should display malformed
+  or truncated UTF-8, including fragments that split a multibyte character.
 - [ ] Investigate and likely fix Windows Unicode argument and filesystem-path
   support. Check narrow `argv` encoding and potential character loss, native path
   conversion, and wide-command-line/UTF-8 handling. Agree on the encoding contract
   before changing behavior, and verify non-ASCII paths on Windows.
-- [ ] Revisit delimiter-triggered forwarding; `after_separator` is not an initial API.
+- [ ] Revisit delimiter-triggered forwarding; `input_context::after_separator`
+  describes diagnostics only.
 - [ ] Design individual validators; `scanner<T>` is the approved conversion
   customization, while `converter<T>`, `convert_with` and `validate` proposals
   remain unapproved.

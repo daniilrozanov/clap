@@ -5,6 +5,7 @@
 #include <clap/detail/nothrow.h>
 #include <clap/detail/parse.h>
 #include <clap/help.h>
+#include <clap/parse_error.h>
 #include <clap/settings.h>
 
 namespace clap {
@@ -205,7 +206,7 @@ namespace clap {
  * - Text assignments invoke @ref clap::scanner for the unwrapped value type.
  *   Ordinary vectors apply any enabled splitting before scanning each element in order.
  *   Remainders scan each whole token once.
- *   A split-element failure retains the original token index and field or alias context.
+ *   A split-element failure identifies the exact scanner input within the original token.
  *   Constants and counter updates bypass scanning.
  *   In vector/required-suffix layouts, an option error or help request may take precedence
  *   over an invalid positional value earlier in the input.
@@ -230,7 +231,8 @@ namespace clap {
  * - Successful help requests return without checking missing requirements.
  *   Earlier encountered input errors still take precedence.
  * - Help uses static command names from @ref clap::command_name rather than `argv[0]`.
- *   @ref clap::description, @ref clap::value_name, and @ref clap::help_heading affect help presentation only.
+ *   @ref clap::description and @ref clap::help_heading affect help presentation only.
+ *   @ref clap::value_name also supplies the receiver label in diagnostics.
  *   Runtime member defaults are not inserted into help.
  *
  * @par Generated help
@@ -249,10 +251,11 @@ namespace clap {
  *   Flattened fields supply scoped inherited headings with nested and leaf overrides.
  *   Inheritance stops at command boundaries; command type headings categorize only their parent-list entries.
  *   It includes aliases, positional order, requiredness, vector minima, value placeholders, repeatability,
- *   textual enum choices, subcommands, and descriptions. Constant-only options have no choices list.
+ *   textual enum choices, subcommands, and descriptions. Constant-only options and custom scanners
+ *   have no reflected choices list.
  *   Enum choices omit aliases containing null bytes or a vector delimiter that always splits input
  *   or routes it away from a positional suffix.
- *   Positional aliases usable only after `--` with splitting disabled are marked as such.
+ *   Positional aliases usable only after `--` disables option recognition or splitting are marked as such.
  *   Field and section customization is available through @ref clap::default_help.
  *   The layout does not adapt to terminal width.
  * - Help rendering allocations occur only at compile time and do not affect the parser's `noexcept` specification.
@@ -265,7 +268,15 @@ namespace clap {
  *   A selected child is checked before its parent.
  *   Help requests bypass these checks.
  * - Failure categories are defined by @ref clap::parse_errc.
- *   Error indices, scanner causes, diagnostic text, and formatting follow @ref clap::parse_error.
+ *   Errors for supplied input carry an @ref clap::input_location; completion errors have none.
+ *   A token reaching a command selector after `--` reports @ref clap::parse_errc::command_recognition_disabled.
+ *   An unmet positional vector minimum reports @ref clap::parse_errc::too_few_values.
+ *   Inspect scanner causes via @ref clap::parse_error::cause and supplied element counts via @ref
+ * clap::parse_error::supplied.
+ *   @ref clap::parse_error::context preserves the original routing context for buffered operands.
+ *   Missing positionals use the context at end of input; missing options use ordinary option grammar.
+ *   @ref clap::parse_error::starts_attached_value distinguishes the beginning of an attached value
+ *   from a separate operand or later split piece, even if their bytes and offsets coincide.
  *
  * @par Ownership and exceptions
  * - `std::string` results own their text.
@@ -274,7 +285,10 @@ namespace clap {
  *   String views assigned by constant aliases refer to static storage.
  *   Custom scanners may also return borrowing values, as documented by @ref clap::scanner.
  *   Help text has static lifetime.
- *   Diagnostic lifetime requirements are defined by @ref clap::parse_error.
+ *   @ref clap::parse_error borrows the responsible token while reading its location or formatting the error.
+ *   Custom scanner messages have their own
+ *   lifetime requirements under @ref clap::scan_error. The result of @ref clap::parse_error::to_string
+ *   owns its text independently of both.
  * - Input errors are returned through @ref clap::parse_result.
  *   Ordinary C++ exceptions from initialization, scanning, allocation, or assignment propagate.
  * - Parsing does not print, exit, or modify `argv`.
@@ -298,11 +312,11 @@ namespace clap {
  * - Inspecting the exception specification requires valid declarations for the root
  *   and every selectable child command.
  *
- * @returns A @ref clap::parse_result containing the populated `Args`, a @ref clap::help_request,
- * or an unexpected @ref clap::parse_error.
+ * @returns A `parse_result<Args, Settings>` containing the populated `Args`, a @ref clap::help_request,
+ * or an unexpected `parse_error<Args, Settings>`.
  */
 template <typename Args, settings Settings = settings{}, auto Help = default_help{}>
-parse_result<Args> parse(int argc, const char *const *argv) noexcept(nothrow_parseable<Args, Settings>) {
+parse_result<Args, Settings> parse(int argc, const char *const *argv) noexcept(nothrow_parseable<Args, Settings>) {
     return detail::parse_input<Args, Settings, Help>(detail::token_cursor{argc, argv});
 }
 

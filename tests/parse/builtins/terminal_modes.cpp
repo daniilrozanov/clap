@@ -75,6 +75,6 @@ TEST_CASE("help does not mask repetition or overflow errors", "[parse][modes]") 
            = clap::long_arg("max", std::numeric_limits<int>::max()) ]] int value = 0;
     };
     parse_test::error<Repeat>({"app", "--value", "1", "--value", "2", "--help"}, clap::parse_errc::repeated_argument, 3,
-                              "value");
-    parse_test::error<Overflow>({"app", "--max", "-v", "--help"}, clap::parse_errc::invalid_value, 2, "v");
+                              "--value");
+    parse_test::error<Overflow>({"app", "--max", "-v", "--help"}, clap::parse_errc::invalid_value, 2, "-v");
 }

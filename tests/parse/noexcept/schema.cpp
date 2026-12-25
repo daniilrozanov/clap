@@ -47,6 +47,7 @@ template <>
 struct clap::scanner<custom_noexcept::overloaded> {
     using result = std::expected<custom_noexcept::overloaded, clap::scan_error>;
     static result scan(std::string_view &);
+    static result scan(const volatile std::string_view &);
     static result scan(std::string_view text) noexcept { return custom_noexcept::overloaded{text}; }
 };
 
@@ -334,7 +335,7 @@ TEST_CASE("help and repetition settings preserve nothrow parsing", "[parse][noex
     inspect<args, disabled>({"app", "--help"}, [](auto parse) {
         const auto result = parse();
         REQUIRE_FALSE(result);
-        CHECK(result.error().code == clap::parse_errc::unknown_option);
+        CHECK(result.error().code() == clap::parse_errc::unknown_option);
     });
     inspect<args, strict>({"app", "--usage"}, [](auto parse) {
         const auto result = parse();
@@ -344,7 +345,7 @@ TEST_CASE("help and repetition settings preserve nothrow parsing", "[parse][noex
     inspect<args, strict>({"app", "--value", "1", "--value", "2"}, [](auto parse) {
         const auto result = parse();
         REQUIRE_FALSE(result);
-        CHECK(result.error().code == clap::parse_errc::repeated_argument);
+        CHECK(result.error().code() == clap::parse_errc::repeated_argument);
     });
 }
 

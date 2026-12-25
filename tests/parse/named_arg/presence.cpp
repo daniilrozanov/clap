@@ -33,7 +33,7 @@ TEST_CASE("explicit empty defaults differ from implicit initialization", "[parse
     struct Defaulted {
         [[= clap::long_arg]] std::string value = "";
     };
-    parse_test::error<Required>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "value");
+    parse_test::error<Required>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "--value");
     parse_test::inspect<Defaulted>({"app"}, [](const auto &actual) { CHECK(actual.value.empty()); });
 }
 

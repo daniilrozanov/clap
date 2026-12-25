@@ -164,7 +164,7 @@ TEST_CASE("positional minima respect effective delimiter settings", "[parse][col
         std::string destination;
         bool operator==(const Disabled &) const = default;
     };
-    parse_test::error<Disabled>({"app", "a,b"}, clap::parse_errc::missing_required_argument, std::nullopt, "sources");
+    parse_test::error<Disabled>({"app", "a,b"}, clap::parse_errc::too_few_values, std::nullopt, "SOURCES");
     parse_test::success(Disabled{{"a,b", "c,d"}, "out"}, {"app", "a,b", "c,d", "out"});
 }
 

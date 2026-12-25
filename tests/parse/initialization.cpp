@@ -71,7 +71,7 @@ TEST_CASE("flatten preserves ordinary initialization and leaf requiredness", "[p
         [[= clap::flatten]] leaves nested = {42, next(), true};
     };
     calls = 0;
-    parse_test::error<args>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "required");
+    parse_test::error<args>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "--required");
     CHECK(calls == 1);
     calls = 0;
     parse_test::inspect<args>({"app", "--required=8"}, [](const auto &actual) {

@@ -15,17 +15,21 @@ TEST_CASE("short groups execute actions in input order", "[parse][short]") {
     SECTION("suffix is not rescanned") { parse_test::success(Args{false, false, "-qv"}, {"app", "-o-qv"}); }
 }
 TEST_CASE("short group reports bad member at original index", "[parse][short]") {
-    SECTION("unknown") { parse_test::error<Args>({"app", "-qz"}, clap::parse_errc::unknown_option, 1, "z"); }
-    SECTION("equals") { parse_test::error<Args>({"app", "-q=false"}, clap::parse_errc::unknown_option, 1, "="); }
+    SECTION("unknown") {
+        parse_test::error<Args>({"app", "-qz"}, clap::parse_errc::unknown_option, 1, "'-z' in '-qz'");
+    }
+    SECTION("equals") {
+        parse_test::error<Args>({"app", "-q=false"}, clap::parse_errc::unknown_option, 1, "'-=' in '-q=false'");
+    }
 }
 TEST_CASE("short group value keeps the source token index", "[parse][short]") {
     struct Number {
         [[= clap::short_arg('q')]] bool quiet = false;
         [[= clap::short_arg('n')]] int number = 0;
     };
-    SECTION("attached") { parse_test::error<Number>({"app", "-qnbad"}, clap::parse_errc::invalid_value, 1, "n"); }
-    SECTION("separate") { parse_test::error<Number>({"app", "-qn", "bad"}, clap::parse_errc::invalid_value, 2, "n"); }
-    SECTION("missing") { parse_test::error<Number>({"app", "-qn"}, clap::parse_errc::missing_value, 1, "n"); }
+    SECTION("attached") { parse_test::error<Number>({"app", "-qnbad"}, clap::parse_errc::invalid_value, 1, "-n"); }
+    SECTION("separate") { parse_test::error<Number>({"app", "-qn", "bad"}, clap::parse_errc::invalid_value, 2, "-n"); }
+    SECTION("missing") { parse_test::error<Number>({"app", "-qn"}, clap::parse_errc::missing_value, 1, "-n"); }
 }
 
 TEST_CASE("digit and letter short aliases share grouped action ordering", "[parse][short]") {
@@ -54,9 +58,9 @@ TEST_CASE("punctuation short groups preserve actions and value boundaries", "[pa
     parse_test::success(args{false, 1, true, "-^#"}, {"app", "-^$#=v", "-^#"});
     parse_test::success(args{true, 1, true, ""}, {"app", "-^=#"});
     parse_test::success(args{true, 0, false, "^#"}, {"app", "-^,^#"});
-    parse_test::error<args>({"app", "-^,"}, clap::parse_errc::missing_value, 1, ",");
+    parse_test::error<args>({"app", "-^,"}, clap::parse_errc::missing_value, 1, "-,");
     parse_test::error<args>({"app", "-^?"}, clap::parse_errc::unknown_option, 1, "-^?");
     parse_test::error<args>({"app", "-^-"}, clap::parse_errc::unknown_option, 1, "-^-");
     parse_test::error<args, clap::settings{.on_repeat = clap::repeat_policy::error}>(
-        {"app", "-^$"}, clap::parse_errc::repeated_argument, 1, "$");
+        {"app", "-^$"}, clap::parse_errc::repeated_argument, 1, "-$");
 }

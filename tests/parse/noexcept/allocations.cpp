@@ -87,23 +87,58 @@ TEST_CASE("parser error construction survives allocation failure", "[parse][noex
     const std::string unknown = "--unknown-" + std::string(512, 'x');
     allocation_free<Empty>({"app", unknown}, [&](const auto &result) {
         REQUIRE_FALSE(result);
-        CHECK(result.error().code == clap::parse_errc::unknown_option);
-        CHECK(result.error().argument_index == 1);
-        CHECK(result.error().context == unknown);
-        CHECK(result.error().to_string() == "Unknown option: " + unknown);
+        CHECK(result.error().code() == clap::parse_errc::unknown_option);
+        REQUIRE(result.error().location());
+        CHECK(result.error().location()->argument_index == 1);
+        CHECK(result.error().location()->token == unknown);
+        CHECK(result.error().to_string().contains("'" + unknown + "'"));
     });
     allocation_free<Number>({"app"}, [](const auto &result) {
         REQUIRE_FALSE(result);
-        CHECK(result.error().code == clap::parse_errc::missing_required_argument);
-        CHECK_FALSE(result.error().argument_index);
+        CHECK(result.error().code() == clap::parse_errc::missing_required_argument);
+        CHECK_FALSE(result.error().location());
     });
-    for (const auto value : {"bad", "1e999999", "1e-999999"}) {
+    constexpr const char *invalid[]{"bad", "1e999999", "1e-999999"};
+    for (const auto value : invalid) {
         allocation_free<Number>({"app", "--value", value}, [](const auto &result) {
             REQUIRE_FALSE(result);
-            CHECK(result.error().code == clap::parse_errc::invalid_value);
-            CHECK(result.error().argument_index == 2);
+            CHECK(result.error().code() == clap::parse_errc::invalid_value);
+            REQUIRE(result.error().location());
+            CHECK(result.error().location()->argument_index == 2);
         });
     }
+    allocation_free<Root>({"app", "number", "--value=1e999999"}, [](const auto &result) {
+        REQUIRE_FALSE(result);
+        const auto copy = [&] {
+            allocation_block block;
+            return result.error();
+        }();
+        REQUIRE(copy.location());
+        CHECK(copy.location()->fragment() == "1e999999");
+        REQUIRE(copy.cause());
+        CHECK(copy.cause()->code() == clap::scan_error::value_positive_overflow);
+        const auto text = copy.to_string();
+        CHECK(text.starts_with("root number:"));
+        CHECK(text.contains("invalid value"));
+        CHECK(text.contains("'1e999999'"));
+        CHECK(text.contains("'--value'"));
+        CHECK(text.contains("Value is above the maximum"));
+    });
+}
+
+TEST_CASE("diagnostic inspection requires no allocation", "[parse][noexcept][allocation]") {
+    allocation_free<Number>({"app", "--value=wrong"}, [](const auto &result) {
+        REQUIRE_FALSE(result);
+        const auto inspected = [&] {
+            allocation_block block;
+            const auto &error = result.error();
+            return error.code() == clap::parse_errc::invalid_value && !error.supplied() &&
+                   error.context() == clap::input_context::ordinary && error.starts_attached_value() &&
+                   error.location() && error.location()->fragment() == "wrong" && error.cause() &&
+                   error.cause()->code() == clap::scan_error::invalid_scanned_value;
+        }();
+        CHECK(inspected);
+    });
 }
 
 TEST_CASE("minimum item diagnostics require no allocation", "[parse][noexcept][allocation][min_items]") {
@@ -115,12 +150,15 @@ TEST_CASE("minimum item diagnostics require no allocation", "[parse][noexcept][a
         return clap::parse<Minimum>(0, nullptr);
     }();
     REQUIRE_FALSE(result);
-    CHECK(result.error().code == clap::parse_errc::missing_required_argument);
-    CHECK(result.error().reason ==
-          "Expected at least " + std::to_string(std::numeric_limits<std::size_t>::max()) + " items");
-    CHECK(result.error().context == "values");
-    CHECK_FALSE(result.error().argument_index);
-    CHECK_FALSE(result.error().cause);
+    const auto &error = result.error();
+    CHECK(error.code() == clap::parse_errc::too_few_values);
+    CHECK(error.supplied() == 0);
+    CHECK_FALSE(error.location());
+    CHECK_FALSE(error.cause());
+    const auto text = error.to_string();
+    CHECK(text.contains("at least " + std::to_string(std::numeric_limits<std::size_t>::max())));
+    CHECK(text.contains("'VALUES'"));
+    CHECK(text.contains("got 0"));
 }
 
 TEST_CASE("help and nested scalar results survive allocation failure", "[parse][noexcept][allocation]") {
@@ -199,5 +237,5 @@ TEST_CASE("diagnostic formatting allocation failures occur outside parsing", "[p
         return result.error().to_string();
     };
     CHECK_THROWS_AS(format(), std::bad_alloc);
-    CHECK(result.error().to_string() == "Unknown option: " + token);
+    CHECK(result.error().to_string().contains("'" + token + "'"));
 }

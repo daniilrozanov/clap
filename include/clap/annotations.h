@@ -374,7 +374,7 @@ inline constexpr detail::annotation subcommand{.kind = detail::annotation_kind::
  * Each remaining token is passed unchanged to @ref clap::scanner for `T`, producing one element.
  * Tokens are never delimiter-split.
  * Option names, command names, help requests, and `--` are ordinary scanner input.
- * Conversion stops at the first failure, retaining the original token index and field context.
+ * Conversion stops at the first failure, retaining the whole token, its original index and the receiver's label.
  * Scanner exceptions propagate as documented by @ref clap::parse.
  *
  * @warning With no preceding position, capture starts immediately. Even enabled help options
@@ -459,14 +459,15 @@ inline constexpr detail::text_factory<detail::annotation_kind::description> desc
 inline constexpr detail::text_factory<detail::annotation_kind::help_heading> help_heading{};
 
 /**
- * Override a field's placeholder in generated help.
+ * Override a field's value label in help and diagnostics.
  *
  * Use `[[=clap::value_name("FILE")]]` with exactly one text argument.
  * Use this annotation at most once per field.
  *
  * @par Behavior
  * By default, the placeholder is the uppercased, underscore-separated field name.
- * The supplied text replaces that placeholder in help.
+ * The supplied text replaces that placeholder, even when empty or shared by multiple fields.
+ * Diagnostics identify positional receivers by this label and named arguments by their option spellings.
  * On a collection, the label describes an element.
  * With @ref clap::remainder, it labels the captured sequence.
  * With @ref clap::subcommand, it labels the command choice.
@@ -567,8 +568,8 @@ inline constexpr detail::delimiter_factory delimiter{};
  * A split token belongs wholly to the vector, even when it exceeds the minimum.
  * With minimum one on `sources` followed by `destination`, no operands reports too few source items;
  * one operand reports missing destination. With minimum two, `a,b out` supplies both sources and destination.
- * Normal completion reports an unmet minimum as @ref clap::parse_errc::missing_required_argument,
- * identifying the field and minimum, without a token index or scanner cause.
+ * Normal completion reports an unmet minimum as @ref clap::parse_errc::too_few_values,
+ * identifying the receiver, minimum and supplied count, without an input location or scanner cause.
  *
  * @par Placement
  * Existing positional layout rules remain in effect.

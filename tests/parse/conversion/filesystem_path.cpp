@@ -52,7 +52,7 @@ TEST_CASE("named paths preserve defaults and consume option-looking values", "[p
                               [](const auto &actual) { CHECK(actual.output == std::filesystem::path("default")); });
     parse_test::inspect<args>({"app", "-ofirst", "--output", "--help"},
                               [](const auto &actual) { CHECK(actual.output == std::filesystem::path("--help")); });
-    parse_test::error<args>({"app", "--output"}, clap::parse_errc::missing_value, 1, "output");
+    parse_test::error<args>({"app", "--output"}, clap::parse_errc::missing_value, 1, "--output");
 }
 
 TEST_CASE("path remainders preserve whole tokens", "[parse][conversion][path]") {

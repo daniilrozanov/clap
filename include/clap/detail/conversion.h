@@ -23,6 +23,10 @@
 
 namespace clap::detail {
 
+// Only the built-in scanner promises to accept the reflected enumerator aliases.
+template <typename T>
+struct enum_scanner {};
+
 // Returning the source uses copy-initialization; a cast could select an explicit constructor.
 template <typename T, typename Source>
 T constant_value(Source &&source) noexcept(std::is_nothrow_convertible_v<Source, T>) {
@@ -199,7 +203,7 @@ struct scanner<T> {
 
 template <typename T>
     requires std::is_enum_v<T>
-struct scanner<T> {
+struct scanner<T> : detail::enum_scanner<T> {
     // Empty enums expand no comparisons that use the input.
     static std::expected<T, scan_error> scan([[maybe_unused]] std::string_view text) noexcept {
         template for (constexpr auto index : std::views::indices(detail::enum_description<^^T>.count)) {

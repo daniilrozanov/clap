@@ -246,8 +246,7 @@ struct default_help {
             auto entry = render();
             if (self.options.usage.mode == usage::mode::clustered && !required) {
                 const auto selected = self.usage_bindings(bindings);
-                if (selected.size() == 1 && selected.front().is_short &&
-                    selected.front().action != detail::binding_action::value &&
+                if (selected.size() == 1 && selected.front().is_short && !selected.front().takes_value() &&
                     entry == "[-" + std::string(selected.front().name.view()) + "]") {
                     flags += selected.front().name.view();
                     return;
@@ -407,7 +406,7 @@ struct default_help {
                 if (i)
                     text += " | ";
                 text += self.option_spelling(bindings[i], field);
-                if (bindings[i].action == detail::binding_action::value)
+                if (bindings[i].takes_value())
                     text += " " + std::string(field.value_name.view());
             }
             if (!field.required)
@@ -443,9 +442,9 @@ struct default_help {
         return detail::option_spelling(binding);
     }
 
-    /// Format receiver properties, the field description, and enum choices for textual input.
+    /// Format receiver properties, the field description, and choices for built-in enum conversion.
     /// Omit aliases containing a null byte or a delimiter that always splits or reroutes the token.
-    /// Mark positional aliases that require splitting to be disabled by `--`.
+    /// Mark positional aliases that require `--` to disable option recognition or splitting.
     /// Quote empty aliases and aliases containing ASCII whitespace, double quotes or backslashes.
     /// Show spaces as `\x20` so wrapping preserves them.
     constexpr std::string field_details(const help_field &field) const {
@@ -472,23 +471,26 @@ struct default_help {
                 text += "  ";
             text += field.description.view();
         }
-        if (field.is_enum && (!field.named() || field.bindings.value_end != 0)) {
+        if (field.uses_enum_aliases && field.takes_value()) {
             if (!text.empty())
                 text += '\n';
             text += "    Choices:";
+            // A later split element can begin with '-' without making its token an option.
+            const auto position =
+                field.delimiter.size ? detail::fragment_position::interior : detail::fragment_position::whole_token;
             for (const auto &choice : field.choices.view()) {
                 const auto before = text.size();
                 for (const auto &name : choice.names.view()) {
                     const auto alias = name.view();
-                    const bool split = field.choice_delimiter && alias.contains(field.choice_delimiter);
-                    if (alias.contains('\0') || (split && !field.split_before_separator_only))
+                    const auto availability = field.availability(alias, position);
+                    if (availability == detail::choice_availability::never)
                         continue;
                     text += ' ';
                     if (alias.empty() || alias.contains(' ') || alias.find_first_of(escapes) != std::string_view::npos)
                         text += quoted(alias);
                     else
                         text += alias;
-                    if (split)
+                    if (availability == detail::choice_availability::after_separator)
                         text += " (after -- only)";
                 }
                 if (text.size() != before && !choice.description.view().empty())
@@ -526,6 +528,7 @@ struct default_help {
 
 private:
     static constexpr std::string_view escapes = "\t\n\r\f\v\"\\";
+    static constexpr std::string_view escape_codes = "tnrfv\"\\";
 
     static constexpr std::string quoted(std::string_view value) {
         std::string text = "\"";
@@ -534,7 +537,7 @@ private:
                 text += "\\x20";
             } else if (const auto pos = escapes.find(c); pos != std::string_view::npos) {
                 text += '\\';
-                text += "tnrfv\"\\"[pos];
+                text += escape_codes[pos];
             } else {
                 text += c;
             }

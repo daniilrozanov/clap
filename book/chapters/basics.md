@@ -45,8 +45,8 @@ parses the remaining tokens. The return value, `clap::parse_result<arguments>`,
 has two layers:
 
 1. Check the `std::expected`. On failure, `result.error()` is a
-   `clap::parse_error`. The example prints its diagnostic to standard error
-   and returns exit code 2.
+   `clap::parse_error<arguments>`. The example prints its diagnostic to
+   standard error and returns exit code 2.
 2. On success, `*result` is a `std::variant`. If `std::get_if` finds a
    `clap::help_request`, the example prints its text and returns. Otherwise,
    `std::get<arguments>(*result)` gives you the populated struct.
@@ -89,9 +89,9 @@ That explains the difference between these invocations:
 
 ```text
 $ ./greet -n
-Missing value: n
+missing value for '-n'
 $ ./greet --times --help
-Invalid value: times
+invalid value '--help' for '--times'
 $ ./greet -- --help
 Hello, --help.
 ```
@@ -99,3 +99,21 @@ Hello, --help.
 In the second command, `--help` is the value of `--times`, and it cannot be
 converted to an unsigned integer. In the last command, `--` ends option
 recognition, so `--help` becomes the name to greet.
+
+## Inspect an error
+
+For `./greet --times=two`, `result.error().to_string()` returns an owned
+message. You can also inspect the failure directly:
+
+```cpp
+const auto &error = result.error();
+// error.code() == clap::parse_errc::invalid_value
+// error.location()->argument_index == 1
+// error.location()->fragment() == "two"
+// error.starts_attached_value()
+```
+
+Check `location()` before dereferencing it in a general handler. A missing
+`name`, for example, has no location. The location borrows the token text.
+Keep that text alive and unchanged until you finish using the location or
+formatting the message.
