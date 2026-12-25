@@ -3,7 +3,6 @@
 #include <filesystem>
 #include <optional>
 #include <string_view>
-#include <variant>
 #include <vector>
 
 TEST_CASE("path scanning uses native construction on complete bounded text", "[parse][conversion][path]") {
@@ -11,6 +10,7 @@ TEST_CASE("path scanning uses native construction on complete bounded text", "[p
     const char bytes[]{'a', '/', 'b', 'x'};
     const std::string_view inputs[]{std::string_view{}, {bytes, 3}, " relative path ", "~/a/../b", "/a/./b", "a\\b"};
     for (const auto text : inputs) {
+        CAPTURE(text);
         const auto result = clap::scanner<std::filesystem::path>::scan(text);
         REQUIRE(result);
         CHECK(result->native() == std::filesystem::path(text).native());
@@ -24,14 +24,8 @@ TEST_CASE("paths own scalar optional and delimited collection values", "[parse][
         [[= clap::long_arg]] std::vector<std::filesystem::path> include;
     };
     STATIC_REQUIRE_FALSE(noexcept(clap::parse<args>(0, nullptr)));
-    auto result = [] {
-        parse_test::argv_input input{"app",         "dir/a,b",   "--output=",   "--include",
-                                     "first,,last", "--include", "another path"};
-        return clap::parse<args>(input.argc(), input.argv());
-    }();
-    REQUIRE(result);
-    REQUIRE(std::holds_alternative<args>(*result));
-    const auto &actual = std::get<args>(*result);
+    const auto actual = parse_test::after_input_destruction<args>(
+        {"app", "dir/a,b", "--output=", "--include", "first,,last", "--include", "another path"});
     CHECK(actual.input == std::filesystem::path("dir/a,b"));
     REQUIRE(actual.output);
     CHECK(actual.output->empty());
@@ -41,7 +35,7 @@ TEST_CASE("paths own scalar optional and delimited collection values", "[parse][
         CHECK_FALSE(absent.output);
         CHECK(absent.include.empty());
     });
-    parse_test::error<args>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "input");
+    parse_test::error<args>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "'INPUT'");
 }
 
 TEST_CASE("named paths preserve defaults and consume option-looking values", "[parse][conversion][path]") {

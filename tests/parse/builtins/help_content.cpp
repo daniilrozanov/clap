@@ -42,19 +42,16 @@ TEST_CASE("categorized help agrees across parser constexpr runtime and alias pat
     constexpr auto &schema = clap::detail::command_schema<grouped, clap::settings{}>;
     constexpr auto generated = clap::detail::static_text{clap::default_help{}(schema, "tool")};
     const auto root = parse_test::help<grouped>({"app", "--help"});
-    REQUIRE(root);
-    CHECK(*root == generated.view());
-    CHECK(*root == clap::default_help{}(schema, "tool"));
-    CHECK_FALSE(root->contains("Parent only"));
+    CHECK(root == generated.view());
+    CHECK(root == clap::default_help{}(schema, "tool"));
+    CHECK_FALSE(root.contains("Parent only"));
     const auto nested = parse_test::help<grouped>({"app", "r", "--help"});
     const auto target = parse_test::help<grouped>({"app", "help", "r"});
-    REQUIRE(nested);
-    REQUIRE(target);
-    CHECK(*nested == *target);
-    CHECK(*nested == clap::default_help{}(*schema.commands()[0].child, "tool run"));
-    CHECK(nested->contains("Arguments:\n  INPUT (required)"));
-    CHECK_FALSE(nested->contains("Bundle:"));
-    CHECK_FALSE(nested->contains("Actions:"));
+    CHECK(nested == target);
+    CHECK(nested == clap::default_help{}(*schema.commands()[0].child, "tool run"));
+    CHECK(nested.contains("Arguments:\n  INPUT (required)"));
+    CHECK_FALSE(nested.contains("Bundle:"));
+    CHECK_FALSE(nested.contains("Actions:"));
     constexpr auto &ungrouped = clap::detail::command_schema<plain, clap::settings{}>;
     CHECK(clap::default_help{}.usage(schema, "tool") == clap::default_help{}.usage(ungrouped, "tool"));
     static_assert(noexcept(clap::parse<grouped>(0, nullptr)) == noexcept(clap::parse<plain>(0, nullptr)));
@@ -69,19 +66,24 @@ TEST_CASE("categorized help agrees across parser constexpr runtime and alias pat
 }
 
 TEST_CASE("root help describes names actions labels and descriptions", "[parse][help]") {
-    auto text = parse_test::help<Documented>({"ignored-executable", "--help"});
-    REQUIRE(text);
-    for (auto fragment : {"tool", "Tool description", "Source description", "SOURCE", "-o", "--output", "--stdout",
-                          "DESTINATION", "--quiet", "--include", "DIRECTORY", "FORWARDED"}) {
-        INFO("fragment: " << fragment);
-        CHECK(text->find(fragment) != std::string_view::npos);
+    const auto text = parse_test::help<Documented>({"ignored-executable", "--help"});
+    constexpr std::string_view fragments[]{"Tool description",
+                                           "Source description",
+                                           "SOURCE",
+                                           "--quiet",
+                                           "-1",
+                                           "--include DIRECTORY",
+                                           "FORWARDED",
+                                           "Output description",
+                                           "-o, -9, --output DESTINATION, --stdout"};
+    CHECK(text.starts_with("Usage: tool "));
+    for (auto fragment : fragments) {
+        CAPTURE(fragment);
+        CHECK(text.contains(fragment));
     }
-    CHECK(text->find("private-runtime-default") == std::string_view::npos);
-    CHECK(text->find("ignored-executable") == std::string_view::npos);
-    CHECK(text->find("QUIET") == std::string_view::npos);
-    CHECK(text->contains("-o, -9, --output DESTINATION, --stdout"));
-    CHECK(text->contains("-1"));
-    CHECK(text->contains("Output description"));
+    CHECK_FALSE(text.contains("private-runtime-default"));
+    CHECK_FALSE(text.contains("ignored-executable"));
+    CHECK_FALSE(text.contains("QUIET"));
 }
 
 TEST_CASE("help preserves punctuation aliases and their value labels", "[parse][help]") {
@@ -93,20 +95,17 @@ TEST_CASE("help preserves punctuation aliases and their value labels", "[parse][
         [[ = clap::short_arg('['), = clap::short_arg(']'), = clap::short_arg('|'), = clap::short_arg('#') ]] bool flag;
     };
     const auto text = parse_test::help<args>({"app", "--help"});
-    REQUIRE(text);
-    CHECK(text->contains("-,, -\", -\\, --output PATH"));
-    CHECK(text->contains("-[, -], -|, -#"));
+    CHECK(text.contains("-,, -\", -\\, --output PATH"));
+    CHECK(text.contains("-[, -], -|, -#"));
 }
 
 TEST_CASE("help distinguishes requiredness and collection repeatability", "[parse][help]") {
-    auto required = parse_test::help<Required>({"app", "--help"});
-    auto defaulted = parse_test::help<Defaulted>({"app", "--help"});
-    auto collection = parse_test::help<Collection>({"app", "--help"});
-    REQUIRE(required);
-    REQUIRE(defaulted);
-    REQUIRE(collection);
-    CHECK(*required != *defaulted);
-    CHECK(*defaulted != *collection);
+    const auto required = parse_test::help<Required>({"app", "--help"});
+    const auto defaulted = parse_test::help<Defaulted>({"app", "--help"});
+    const auto collection = parse_test::help<Collection>({"app", "--help"});
+    CHECK(required.contains("--value VALUE  (required)\n"));
+    CHECK(defaulted.contains("--value VALUE  (optional)\n"));
+    CHECK(collection.contains("--value VALUE  (optional) (repeatable)"));
 }
 
 TEST_CASE("flattened help matches direct declarations without wrapper entries", "[parse][help][flatten]") {
@@ -130,11 +129,9 @@ TEST_CASE("flattened help matches direct declarations without wrapper entries", 
     };
     const auto expanded = parse_test::help<flattened>({"app", "--help"});
     const auto ordinary = parse_test::help<direct>({"app", "--help"});
-    REQUIRE(expanded);
-    REQUIRE(ordinary);
-    CHECK(*expanded == *ordinary);
-    CHECK_FALSE(expanded->contains("bundle"));
-    CHECK_FALSE(expanded->contains("inner"));
+    CHECK(expanded == ordinary);
+    CHECK_FALSE(expanded.contains("bundle"));
+    CHECK_FALSE(expanded.contains("inner"));
 }
 
 TEST_CASE("help describes positive positional minima and keeps zero optional", "[parse][help][min_items]") {
@@ -143,34 +140,29 @@ TEST_CASE("help describes positive positional minima and keeps zero optional", "
         std::string destination;
     };
     const auto text = parse_test::help<Copy>({"app", "--help"});
-    REQUIRE(text);
-    CHECK(text->starts_with("Usage: copy [-h] SOURCE... DESTINATION\n"));
-    CHECK(text->contains("SOURCE... (required) (repeatable) (minimum 2 items)"));
+    CHECK(text.starts_with("Usage: copy [-h] SOURCE... DESTINATION\n"));
+    CHECK(text.contains("SOURCE... (required) (repeatable) (minimum 2 items)"));
     struct Trailing {
         std::optional<std::string> prefix;
         [[= clap::min_items(1)]] std::vector<std::string> sources;
     };
     const auto trailing = parse_test::help<Trailing>({"app", "--help"});
-    REQUIRE(trailing);
-    CHECK(trailing->starts_with("Usage: trailing [-h] [PREFIX] SOURCES...\n"));
-    CHECK(trailing->contains("(minimum 1 item)"));
+    CHECK(trailing.starts_with("Usage: trailing [-h] [PREFIX] SOURCES...\n"));
+    CHECK(trailing.contains("(minimum 1 item)"));
     struct Zero {
         [[= clap::min_items(0)]] std::vector<std::string> sources;
         std::string destination;
     };
     const auto zero = parse_test::help<Zero>({"app", "--help"});
-    REQUIRE(zero);
-    CHECK(zero->starts_with("Usage: zero [-h] [SOURCES...] DESTINATION\n"));
-    CHECK_FALSE(zero->contains("minimum"));
+    CHECK(zero.starts_with("Usage: zero [-h] [SOURCES...] DESTINATION\n"));
+    CHECK_FALSE(zero.contains("minimum"));
 }
 
 TEST_CASE("help text survives result and input destruction", "[parse][help]") {
-    auto text = parse_test::help<Documented>({"app", "-h"});
-    REQUIRE(text);
-    auto again = parse_test::help<Documented>({"different", "--help"});
-    REQUIRE(again);
-    CHECK(*text == *again);
-    CHECK(text->find("Tool description") != std::string_view::npos);
+    const auto text = parse_test::help<Documented>({"app", "-h"});
+    const auto again = parse_test::help<Documented>({"different", "--help"});
+    CHECK(text == again);
+    CHECK(text.contains("Tool description"));
 }
 
 TEST_CASE("help describes enum choices and labels only value-taking aliases", "[parse][help]") {
@@ -182,13 +174,11 @@ TEST_CASE("help describes enum choices and labels only value-taking aliases", "[
         [[ = clap::long_arg("format"), = clap::long_arg("json", Format::Json),
            = clap::value_name("FORMAT") ]] Format format = Format::Text;
     };
-    auto text = parse_test::help<Args>({"app", "--help"});
-    REQUIRE(text);
-    for (auto fragment : {"application/json", "plain", "Plain document", "--format FORMAT", "--json"})
-        CHECK(text->find(fragment) != std::string_view::npos);
-    CHECK(text->contains("Choices: json application/json (JSON\n"
-                         "                               document) text plain (Plain document)"));
-    CHECK(text->find("--json FORMAT") == std::string_view::npos);
+    const auto text = parse_test::help<Args>({"app", "--help"});
+    CHECK(text.contains("--format FORMAT, --json"));
+    CHECK(text.contains("Choices: json application/json (JSON\n"
+                        "                               document) text plain (Plain document)"));
+    CHECK_FALSE(text.contains("--json FORMAT"));
     struct flags {
         [[
             = clap::long_arg("json", Format::Json), = clap::long_arg("text", Format::Text),
@@ -197,9 +187,8 @@ TEST_CASE("help describes enum choices and labels only value-taking aliases", "[
             format;
     };
     const auto actions = parse_test::help<flags>({"app", "--help"});
-    REQUIRE(actions);
-    CHECK(actions->contains("--json, --text  (optional)  Set format"));
-    CHECK_FALSE(actions->contains("Choices:"));
+    CHECK(actions.contains("--json, --text  (optional)  Set format"));
+    CHECK_FALSE(actions.contains("Choices:"));
     constexpr clap::help_schema schema{^^flags};
     CHECK(schema.fields().front().is_enum);
     CHECK(schema.fields().front().choices.view().size() == 2);
@@ -209,8 +198,7 @@ TEST_CASE("help describes enum choices and labels only value-taking aliases", "[
         std::optional<Empty> empty;
     };
     const auto empty = parse_test::help<EmptyArgs>({"app", "--help"});
-    REQUIRE(empty);
-    CHECK(empty->contains("    Choices:\n"));
+    CHECK(empty.contains("    Choices:\n"));
 }
 
 TEST_CASE("enum help distinguishes empty and spaced aliases and omits embedded nulls", "[parse][help][enum]") {
@@ -224,11 +212,10 @@ TEST_CASE("enum help distinguishes empty and spaced aliases and omits embedded n
         mode input;
     };
     const auto text = parse_test::help<args>({"app", "--help"});
-    REQUIRE(text);
-    CHECK(text->contains(R"(Choices: "" "\x20" (Automatic) "by\x20hand" "\x20padded\x20" "\\x20")"
-                         "\n"));
-    CHECK_FALSE(text->contains('\0'));
-    CHECK_FALSE(text->contains("Unreachable"));
+    CHECK(text.contains(R"(Choices: "" "\x20" (Automatic) "by\x20hand" "\x20padded\x20" "\\x20")"
+                        "\n"));
+    CHECK_FALSE(text.contains('\0'));
+    CHECK_FALSE(text.contains("Unreachable"));
     parse_test::inspect<args>({"app", ""}, [](const auto &result) { CHECK(result.input == mode::automatic); });
     parse_test::inspect<args>({"app", " "}, [](const auto &result) { CHECK(result.input == mode::automatic); });
 }
@@ -263,12 +250,11 @@ TEST_CASE("enum help follows each vector's effective delimiter", "[parse][help][
     };
     constexpr clap::default_help help{.options = {.width = 0}};
     const auto text = parse_test::help<args, clap::settings{}, help>({"app", "--help"});
-    REQUIRE(text);
-    CHECK(text->contains("(split on \",\")"));
-    CHECK(text->contains("(one per token)"));
-    CHECK(text->contains("Choices: a b a;b (Pair)\n"));
-    CHECK(text->contains("Choices: a b a,b a;b (Pair)\n"));
-    CHECK(text->contains("(split on \";\")\n    Choices: a b a,b (Pair)\n"));
+    CHECK(text.contains("(split on \",\")"));
+    CHECK(text.contains("(one per token)"));
+    CHECK(text.contains("Choices: a b a;b (Pair)\n"));
+    CHECK(text.contains("Choices: a b a,b a;b (Pair)\n"));
+    CHECK(text.contains("(split on \";\")\n    Choices: a b a,b (Pair)\n"));
     parse_test::inspect<args>({"app", "--audio=a,b", "--alternate=a,b", "a,b"}, [](const auto &result) {
         CHECK(result.audio == std::vector{codec::a, codec::b});
         CHECK(result.alternate == std::vector{codec::pair});
@@ -282,9 +268,8 @@ TEST_CASE("enum help follows each vector's effective delimiter", "[parse][help][
     STATIC_REQUIRE(schema.split_after_separator);
     STATIC_REQUIRE_FALSE(clap::help_schema{^^args, whole}.split_after_separator);
     const auto separated = parse_test::help<args, whole, help>({"app", "--help"});
-    REQUIRE(separated);
-    CHECK(separated->contains("Choices: a b a;b (Pair)\n"));
-    CHECK(separated->contains("(split on \";\" before --)\n    Choices: a b a,b a;b (after -- only) (Pair)\n"));
+    CHECK(separated.contains("Choices: a b a;b (Pair)\n"));
+    CHECK(separated.contains("(split on \";\" before --)\n    Choices: a b a,b a;b (after -- only) (Pair)\n"));
     parse_test::inspect<args, whole>({"app", "a;b", "--", "a;b"}, [](const auto &result) {
         CHECK(result.preview == std::vector{codec::a, codec::b, codec::pair});
     });
@@ -295,12 +280,10 @@ TEST_CASE("enum help follows each vector's effective delimiter", "[parse][help][
         codec destination;
     };
     const auto suffix = parse_test::help<copy, clap::settings{}, help>({"app", "--help"});
-    REQUIRE(suffix);
-    CHECK(suffix->contains("DESTINATION (required)\n    Choices: a b a,b (Pair)\n"));
-    CHECK(suffix->contains("Choices: a b a,b a;b (Pair)\n"));
+    CHECK(suffix.contains("DESTINATION (required)\n    Choices: a b a,b (Pair)\n"));
+    CHECK(suffix.contains("Choices: a b a,b a;b (Pair)\n"));
     const auto after = parse_test::help<copy, whole, help>({"app", "--help"});
-    REQUIRE(after);
-    CHECK(after->contains("DESTINATION (required)\n    Choices: a b a,b a;b (after -- only) (Pair)\n"));
+    CHECK(after.contains("DESTINATION (required)\n    Choices: a b a,b a;b (after -- only) (Pair)\n"));
     parse_test::inspect<copy, whole>({"app", "--", "a;b"}, [](const auto &result) {
         CHECK(result.sources.empty());
         CHECK(result.destination == codec::pair);
@@ -320,17 +303,15 @@ TEST_CASE("enum flags expand in place in help and only consuming aliases get a l
     };
     constexpr clap::default_help detailed{.options = {.usage = clap::usage::detailed}};
     const auto text = parse_test::help<args, clap::settings{}, detailed>({"app", "--help"});
-    REQUIRE(text);
-    CHECK(text->contains("(--output FORMAT | --pdf | --web | -p)"));
-    CHECK(text->contains("--output FORMAT, --pdf, --web, -p"));
-    CHECK(text->contains("Choices: pdf web"));
+    CHECK(text.contains("(--output FORMAT | --pdf | --web | -p)"));
+    CHECK(text.contains("--output FORMAT, --pdf, --web, -p"));
+    CHECK(text.contains("Choices: pdf web"));
     struct flags {
         [[= clap::enum_flags]] format output;
     };
     const auto flags_only = parse_test::help<flags>({"app", "--help"});
-    REQUIRE(flags_only);
-    CHECK(flags_only->contains("--pdf, --web"));
-    CHECK_FALSE(flags_only->contains("Choices:"));
+    CHECK(flags_only.contains("--pdf, --web"));
+    CHECK_FALSE(flags_only.contains("Choices:"));
 }
 
 TEST_CASE("help formatter configuration selects independent static text", "[parse][help]") {
@@ -347,28 +328,23 @@ TEST_CASE("help formatter configuration selects independent static text", "[pars
     const auto first_text = parse_test::help<Defaulted, clap::settings{}, first>({"app", "-h"});
     const auto first_again = parse_test::help<Defaulted, clap::settings{}, first>({"other", "--help"});
     const auto second_text = parse_test::help<Defaulted, clap::settings{}, second>({"app", "--help"});
-    REQUIRE(first_text);
-    REQUIRE(first_again);
-    REQUIRE(second_text);
-    CHECK(*first_text == *first_again);
-    CHECK(first_text->starts_with("First manual\n\nUsage: tool [--value\n"
-                                  "            VALUE]\n"
-                                  "            [-h]\n"));
-    CHECK(first_text->ends_with("\nFirst footer\n"));
-    CHECK(second_text->starts_with("Usage: tool [--value VALUE] [-h]\n"));
-    CHECK(second_text->ends_with("\nSecond footer\n"));
-    CHECK_FALSE(second_text->contains("First"));
-    CHECK(first_text->contains("--value=VALUE"));
-    CHECK(second_text->contains("--value VALUE"));
-    CHECK(first_text->contains("Flags!\n"
-                               "      --value=VALUE\n"
-                               "    (optional)\n"
-                               "  -h, --help\n"
-                               "    Show help\n"));
-    CHECK_FALSE(second_text->contains("Options:"));
-    CHECK(second_text->contains("\n\n"
-                                "      --value VALUE  (optional)\n"
-                                "  -h, --help         Show help\n"));
+    CHECK(first_text == first_again);
+    CHECK(first_text.starts_with("First manual\n\nUsage: tool [--value\n"
+                                 "            VALUE]\n"
+                                 "            [-h]\n"));
+    CHECK(first_text.ends_with("\nFirst footer\n"));
+    CHECK(second_text.starts_with("Usage: tool [--value VALUE] [-h]\n"));
+    CHECK(second_text.ends_with("\nSecond footer\n"));
+    CHECK_FALSE(second_text.contains("First"));
+    CHECK(first_text.contains("Flags!\n"
+                              "      --value=VALUE\n"
+                              "    (optional)\n"
+                              "  -h, --help\n"
+                              "    Show help\n"));
+    CHECK_FALSE(second_text.contains("Options:"));
+    CHECK(second_text.contains("\n\n"
+                               "      --value VALUE  (optional)\n"
+                               "  -h, --help         Show help\n"));
 }
 
 TEST_CASE("hidden help sections retain option parsing and help requests in child scopes", "[parse][help]") {
@@ -381,24 +357,19 @@ TEST_CASE("hidden help sections retain option parsing and help requests in child
     };
     constexpr clap::default_help help{.options = {.options = {.show = false}, .show_arguments = false}};
     const auto root = parse_test::help<Args, clap::settings{}, help>({"app", "--help"});
-    REQUIRE(root);
-    CHECK(root->starts_with("Usage: app [-h] COMMAND\n\nCommands:\n"));
-    CHECK_FALSE(root->contains("Options:"));
-    CHECK_FALSE(root->contains("Arguments:"));
-    CHECK(root->contains("  run\n"));
+    CHECK(root.starts_with("Usage: app [-h] COMMAND\n\nCommands:\n"));
+    CHECK_FALSE(root.contains("Options:"));
+    CHECK_FALSE(root.contains("Arguments:"));
+    CHECK(root.contains("  run\n"));
 
     const auto child = parse_test::help<Args, clap::settings{}, help>({"app", "run", "--help"});
     const auto target = parse_test::help<Args, clap::settings{}, help>({"app", "help", "run"});
-    REQUIRE(child);
-    REQUIRE(target);
-    CHECK(*child == "Usage: app run --count COUNT [-h] INPUT\n");
-    CHECK(*target == *child);
+    CHECK(child == "Usage: app run --count COUNT [-h] INPUT\n");
+    CHECK(target == child);
 
     parse_test::argv_input input{"app", "run", "--count", "7", "file"};
     const auto result = clap::parse<Args, clap::settings{}, help>(input.argc(), input.argv());
-    REQUIRE(result);
-    REQUIRE(std::holds_alternative<Args>(*result));
-    const auto &run = std::get<Run>(std::get<Args>(*result).command);
+    const auto &run = std::get<Run>(parse_test::require_result<Args>(result).command);
     CHECK(run.count == 7);
     CHECK(run.input == "file");
 
@@ -418,6 +389,5 @@ TEST_CASE("a complete help callable receives the configured schema and canonical
     constexpr clap::settings settings{.help_names = {clap::long_arg("assist")}};
     static_assert(noexcept(clap::parse<Defaulted, settings, compact_help{}>(0, nullptr)));
     const auto text = parse_test::help<Defaulted, settings, compact_help{}>({"ignored", "--assist"});
-    REQUIRE(text);
-    CHECK(*text == "tool: value / assist");
+    CHECK(text == "tool: value / assist");
 }

@@ -49,14 +49,18 @@ TEST_CASE("custom option scanners stop at the first error and borrow its message
     parse_test::inspect<address>({"app", "--value", "255"},
                                  [](const auto &actual) { CHECK(actual.value.value == 255); });
 
-    char message[] = "caller-owned message";
-    parse_test::argv_input input{"app", "--value=300"};
-    const auto previous = std::exchange(octet::message, message);
-    const auto result = clap::parse<address>(input.argc(), input.argv());
-    octet::message = previous;
-    REQUIRE_FALSE(result);
-    check_error(result.error(), attached(message), input);
-    CHECK(result.error().to_string().contains(message));
+    const auto rendered = [&] {
+        char message[] = "caller-owned message";
+        parse_test::argv_input input{"app", "--value=300"};
+        const auto previous = std::exchange(octet::message, message);
+        const auto result = clap::parse<address>(input.argc(), input.argv());
+        octet::message = previous;
+        REQUIRE_FALSE(result);
+        check_error(result.error(), attached(message), input);
+        return result.error().to_string();
+    }();
+    CHECK(rendered.contains("caller-owned message"));
+    CHECK(rendered.contains("'300'"));
 }
 
 TEST_CASE("pending positionals retain their original diagnostic when committed", "[parse][errors][collection]") {
@@ -117,10 +121,14 @@ TEST_CASE("child remainders use custom scanners and preserve the first failure",
     };
     parse_test::inspect<root>({"app", "child", "7"},
                               [](const auto &actual) { CHECK(std::get<child>(actual.command).values.empty()); });
+    octet::calls = 0;
     parse_test::inspect<root>({"app", "child", "7", "1", "255"}, [](const auto &actual) {
         CHECK(std::get<child>(actual.command).values == std::vector<octet>{{1}, {255}});
     });
+    CHECK(octet::calls == 2);
+    octet::calls = 0;
     const auto later = overflow<root>({"app", "child", "7", "1", "300", "--help"}, "VALUES", 4);
+    CHECK(octet::calls == 2);
     CHECK(later.starts_with("root child:"));
     const auto first = overflow<root>({"app", "child", "7", "300", "1"}, "VALUES", 3);
     CHECK(first.starts_with("root child:"));

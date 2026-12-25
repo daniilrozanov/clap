@@ -59,13 +59,8 @@ TEST_CASE("long assignments run initializers before updating storage", "[parse][
 }
 
 TEST_CASE("long value strings own their storage", "[parse][long]") {
-    auto result = [] {
-        parse_test::argv_input input{"app", "--output", std::string(300, 'x')};
-        return clap::parse<Args>(input.argc(), input.argv());
-    }();
-    REQUIRE(result);
-    REQUIRE(std::holds_alternative<Args>(*result));
-    CHECK(std::get<Args>(*result).output == std::string(300, 'x'));
+    const auto actual = parse_test::after_input_destruction<Args>({"app", "--output", std::string(300, 'x')});
+    CHECK(actual.output == std::string(300, 'x'));
 }
 
 TEST_CASE("named string views borrow attached and separate values", "[parse][long][string_view]") {
@@ -79,9 +74,7 @@ TEST_CASE("named string views borrow attached and separate values", "[parse][lon
     });
     parse_test::argv_input input{"app", "--output=first", "-olast,value", "--label", ""};
     const auto result = clap::parse<args>(input.argc(), input.argv());
-    REQUIRE(result);
-    REQUIRE(std::holds_alternative<args>(*result));
-    const auto &actual = std::get<args>(*result);
+    const auto &actual = parse_test::require_result<args>(result);
     CHECK(actual.output == "last,value");
     CHECK(actual.output.data() == input.storage[2].data() + 2);
     REQUIRE(actual.label);
@@ -130,5 +123,8 @@ TEST_CASE("long value errors preserve indices", "[parse][long]") {
     SECTION("missing value") {
         parse_test::error<Args>({"app", "--output"}, clap::parse_errc::missing_value, 1, "--output");
     }
-    SECTION("required field") { parse_test::missing_option<Args>({"app"}, {"--output", "--out"}); }
+    SECTION("required field") {
+        parse_test::error<Args>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt,
+                                "'--output' or '--out'");
+    }
 }

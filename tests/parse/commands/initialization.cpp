@@ -58,7 +58,7 @@ TEST_CASE("initializing a flattened optional selector does not select the child"
         });
     }
     SECTION("selection requires input even for the initialized image") {
-        parse_test::error<args>({"app", "child"}, clap::parse_errc::missing_required_argument, std::nullopt, "image");
+        parse_test::error<args>({"app", "child"}, clap::parse_errc::missing_required_argument, std::nullopt, "'IMAGE'");
     }
     SECTION("selection reuses the child and assigns the supplied image") {
         parse_test::inspect<args>({"app", "child", "input"}, [](const auto &actual) {
@@ -70,8 +70,7 @@ TEST_CASE("initializing a flattened optional selector does not select the child"
 }
 
 TEST_CASE("selected child initializer exceptions propagate", "[parse][command]") {
-    parse_test::argv_input input{"app", "throwing", "--help"};
-    CHECK_THROWS_AS(clap::parse<Exceptional>(input.argc(), input.argv()), std::runtime_error);
+    parse_test::throws<Exceptional, std::runtime_error>({"app", "throwing", "--help"});
 }
 
 TEST_CASE("flattened selectors reuse initialized alternatives and reset expanded children",
@@ -89,7 +88,7 @@ TEST_CASE("flattened selectors reuse initialized alternatives and reset expanded
         [[= clap::flatten]] selection nested = {std::variant<first, second>{std::in_place_type<second>}};
     };
     child_calls = 0;
-    parse_test::error<args>({"app"}, clap::parse_errc::missing_command, std::nullopt, "command");
+    parse_test::error<args>({"app"}, clap::parse_errc::missing_command, std::nullopt, "'COMMAND'");
     CHECK(child_calls == 1);
     child_calls = 0;
     parse_test::inspect<args>({"app", "second", "image"}, [](const auto &actual) {

@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace custom_text {
@@ -40,6 +41,7 @@ TEST_CASE("string view scanning preserves bounded and empty input", "[parse][con
     const char bytes[]{'a', '\0', 'b', 'c'};
     const std::string_view inputs[]{std::string_view{}, {bytes, 0}, {bytes, 3}};
     for (const auto text : inputs) {
+        CAPTURE(text);
         const auto result = clap::scanner<std::string_view>::scan(text);
         REQUIRE(result);
         CHECK(*result == text);
@@ -53,20 +55,21 @@ TEST_CASE("positional string views borrow input across result copies and moves",
     };
     const std::string inputs[]{"", "a \tb,c", "Привет", std::string(300, 'x')};
     for (const auto &text : inputs) {
+        CAPTURE(text);
         auto result = [&] {
             const char *tokens[]{"app", text.c_str()};
             return clap::parse<args>(2, tokens);
         }();
-        REQUIRE(result);
-        REQUIRE(std::holds_alternative<args>(*result));
-        CHECK(std::get<args>(*result).value == text);
-        CHECK(std::get<args>(*result).value.data() == text.data());
+        const auto &actual = parse_test::require_result<args>(result);
+        CHECK(actual.value == text);
+        CHECK(actual.value.data() == text.data());
         auto copy = result;
         auto moved = std::move(copy);
-        CHECK(std::get<args>(*moved).value == text);
-        CHECK(std::get<args>(*moved).value.data() == text.data());
+        const auto &after_move = parse_test::require_result<args>(moved);
+        CHECK(after_move.value == text);
+        CHECK(after_move.value.data() == text.data());
     }
-    parse_test::error<args>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "value");
+    parse_test::error<args>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "'VALUE'");
 }
 
 TEST_CASE("custom strings use explicit scanners for scalar optional and vector fields",
@@ -76,13 +79,8 @@ TEST_CASE("custom strings use explicit scanners for scalar optional and vector f
         [[= clap::long_arg]] std::optional<custom_text::string> maybe;
         [[= clap::long_arg]] std::vector<custom_text::string> values;
     };
-    auto result = [] {
-        parse_test::argv_input input{"app", "a,b", "--maybe=", "--values", "first,,last"};
-        return clap::parse<args>(input.argc(), input.argv());
-    }();
-    REQUIRE(result);
-    REQUIRE(std::holds_alternative<args>(*result));
-    const auto &actual = std::get<args>(*result);
+    const auto actual =
+        parse_test::after_input_destruction<args>({"app", "a,b", "--maybe=", "--values", "first,,last"});
     CHECK(actual.value.value == "a,b");
     REQUIRE(actual.maybe);
     CHECK(actual.maybe->value.empty());

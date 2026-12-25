@@ -6,6 +6,7 @@
 #include <limits>
 #include <optional>
 #include <type_traits>
+#include <variant>
 
 namespace {
 template <typename Source>
@@ -93,7 +94,10 @@ TEST_CASE("view-like typed constants keep their own conversions", "[parse][const
 }
 
 TEST_CASE("constant aliases are required zero-value actions", "[parse][constant]") {
-    SECTION("absent") { parse_test::missing_option<Args>({"app"}, {"--value", "--default", "-z"}); }
+    SECTION("absent") {
+        parse_test::error<Args>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt,
+                                "'--value' or '--default' or '-z'");
+    }
     SECTION("attached value") {
         parse_test::error<Args>({"app", "--default=1"}, clap::parse_errc::unexpected_value, 1, "--default");
     }
@@ -143,7 +147,8 @@ TEST_CASE("enum_flags alone requires a selection and leaves the next token posit
     };
     parse_test::success(args{format::plain_text, 7}, {"press", "--plain-text", "7"});
     parse_test::success(args{format::epub, 7}, {"press", "7", "--html", "--epub"});
-    parse_test::missing_option<args>({"press", "7"}, {"--plain-text", "--html", "--epub"});
+    parse_test::error<args>({"press", "7"}, clap::parse_errc::missing_required_argument, std::nullopt,
+                            "'--plain-text' or '--html' or '--epub'");
     parse_test::error<args>({"press", "--output", "html", "7"}, clap::parse_errc::unknown_option, 1, "--output");
     parse_test::error<args>({"press", "--html=epub", "7"}, clap::parse_errc::unexpected_value, 1, "--html");
 }
@@ -222,12 +227,9 @@ TEST_CASE("constant strings have independent mutable storage", "[parse][constant
     struct Text {
         [[= clap::long_arg("preset", "constant text")]] std::string value;
     };
-    parse_test::argv_input input{"app", "--preset"};
-    auto first = clap::parse<Text>(input.argc(), input.argv());
-    REQUIRE(first);
-    REQUIRE(std::holds_alternative<Text>(*first));
-    CHECK(std::get<Text>(*first).value == "constant text");
-    std::get<Text>(*first).value[0] = 'X';
+    auto first = parse_test::after_input_destruction<Text>({"app", "--preset"});
+    REQUIRE(first.value == "constant text");
+    first.value[0] = 'X';
     parse_test::inspect<Text>({"app", "--preset"}, [](const auto &actual) { CHECK(actual.value == "constant text"); });
 }
 
@@ -263,13 +265,8 @@ TEST_CASE("sized constant string views preserve static text and embedded nul", "
         [[= clap::long_arg("empty", std::string_view{})]] std::optional<std::string_view> empty;
     };
     STATIC_REQUIRE(noexcept(clap::parse<args>(0, nullptr)));
-    auto result = [] {
-        parse_test::argv_input input{"app", "--value", "temporary", "--preset", "--empty"};
-        return clap::parse<args>(input.argc(), input.argv());
-    }();
-    REQUIRE(result);
-    REQUIRE(std::holds_alternative<args>(*result));
-    const auto &actual = std::get<args>(*result);
+    const auto actual =
+        parse_test::after_input_destruction<args>({"app", "--value", "temporary", "--preset", "--empty"});
     CHECK(actual.value == std::string_view{"x\0y", 3});
     REQUIRE(actual.empty);
     CHECK(actual.empty->empty());
@@ -290,24 +287,8 @@ TEST_CASE("string and view constants follow the source type's length", "[parse][
 
 TEST_CASE("sized string constants preserve embedded nul in independent optional storage", "[parse][constant]") {
     const std::string expected{"x\0y", 3};
-    parse_test::inspect<Constant>({"app", "--preset"}, [&](const Constant &actual) {
-        REQUIRE(actual.value);
-        CHECK(*actual.value == expected);
-    });
-    auto first = [] {
-        const std::string request = "--preset";
-        const char *tokens[]{"app", request.c_str()};
-        return clap::parse<Constant>(2, tokens);
-    }();
-    REQUIRE(first);
-    REQUIRE(std::holds_alternative<Constant>(*first));
-    auto &value = std::get<Constant>(*first).value;
-    REQUIRE(value);
-    CHECK(*value == expected);
-    value->back() = 'z';
-    const char *tokens[]{"app", "--preset"};
-    auto second = clap::parse<Constant>(2, tokens);
-    REQUIRE(second);
-    REQUIRE(std::holds_alternative<Constant>(*second));
-    CHECK(std::get<Constant>(*second).value == expected);
+    auto first = parse_test::after_input_destruction<Constant>({"app", "--preset"});
+    REQUIRE(first.value == expected);
+    first.value->back() = 'z';
+    parse_test::inspect<Constant>({"app", "--preset"}, [&](const auto &second) { CHECK(second.value == expected); });
 }

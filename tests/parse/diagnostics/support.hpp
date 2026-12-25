@@ -8,12 +8,17 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <vector>
 
 namespace diagnostic_test {
 
-// Only the parser's error has a meaningful schema site. Never render an expectation.
-using expected_error = clap::detail::failure;
+struct expected_error {
+    clap::parse_errc code;
+    clap::input_context context = clap::input_context::ordinary;
+    bool attached = false;
+    std::optional<clap::input_location> location{};
+    std::optional<clap::scan_error> cause{};
+    std::optional<std::size_t> supplied{};
+};
 
 inline constexpr clap::scan_error malformed{clap::scan_error::invalid_scanned_value};
 
@@ -22,10 +27,7 @@ void check_error(const auto &actual, const expected_error &expected, const parse
     parse_test::check_failure(actual, input, expected.code, index);
     CHECK(actual.context() == expected.context);
     CHECK(actual.starts_attached_value() == expected.attached);
-    if (expected.code == clap::parse_errc::too_few_values)
-        CHECK(actual.supplied() == expected.supplied);
-    else
-        CHECK_FALSE(actual.supplied());
+    CHECK(actual.supplied() == expected.supplied);
 
     if (expected.location) {
         const auto &[argument_index, token, offset, length] = *expected.location;
@@ -51,7 +53,7 @@ template <typename Args, clap::settings Settings = clap::settings{}>
 std::string diagnostic(std::initializer_list<std::string_view> args, const expected_error &expected,
                        std::initializer_list<std::string_view> content = {}) {
     parse_test::argv_input input(args);
-    INFO("argv: " << Catch::StringMaker<std::vector<std::string>>::convert(input.storage));
+    CAPTURE(input.storage);
     const auto result = clap::parse<Args, Settings>(input.argc(), input.argv());
     REQUIRE_FALSE(result);
     check_error(result.error(), expected, input);
@@ -109,6 +111,7 @@ inline void check_choices(std::string_view message, std::initializer_list<std::s
     }
     REQUIRE(pos != std::string_view::npos);
     for (const auto choice : choices) {
+        CAPTURE(choice);
         pos = message.find('\'', pos);
         REQUIRE(pos != std::string_view::npos);
         const auto expected = quoted(choice);

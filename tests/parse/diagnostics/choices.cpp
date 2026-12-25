@@ -66,9 +66,8 @@ TEST_CASE("choices follow the matched action and the scanner used", "[parse][err
     CHECK_FALSE(custom.contains("invalid value"));
     check_choices(custom, {});
     const auto help = parse_test::help<options>({"app", "--help"});
-    REQUIRE(help);
-    CHECK_FALSE(help->contains("fast"));
-    CHECK(help->contains("json html"));
+    CHECK_FALSE(help.contains("fast"));
+    CHECK(help.contains("json html"));
     parse_test::inspect<options>({"app", "--mode=S", "--html"},
                                  [](const auto &value) { CHECK(value.mode == custom_scan::speed::safe); });
 }
@@ -117,8 +116,7 @@ TEST_CASE("option-like enum aliases require positional routing to reach the scan
     choices<args>({"app", "--", "bad"}, rejected(at(2, "bad"), after_separator), "OPERAND", {"on", "-", "--", "-no"});
     choices<args>({"app", "--named", "bad"}, rejected(at(2, "bad")), "--named", {"on", "-", "--", "-no"});
     const auto help = parse_test::help<args>({"app", "--help"});
-    REQUIRE(help);
-    CHECK(help->contains("Choices: on - -- (after -- only) -no (after -- only)"));
+    CHECK(help.contains("Choices: on - -- (after -- only) -no (after -- only)"));
     parse_test::inspect<args>({"app", "--named", "--", "--", "-no"}, [](const auto &value) {
         CHECK(value.named == mode::stop);
         CHECK(value.operand == mode::off);

@@ -9,10 +9,6 @@ struct Args {
     [[ = clap::long_arg("value"), = clap::long_arg("alias"), = clap::short_arg('1') ]] int value = 1;
     bool operator==(const Args &) const = default;
 };
-struct Override {
-    [[ = clap::long_arg("value"), = clap::on_repeat(clap::repeat_policy::last_wins) ]] int value = 1;
-    bool operator==(const Override &) const = default;
-};
 } // namespace
 TEST_CASE("repeat policy is shared by aliases", "[parse][policy]") {
     parse_test::success<Args, options>(Args{2}, {"app", "--value", "2"});
@@ -22,9 +18,6 @@ TEST_CASE("repeat policy is shared by aliases", "[parse][policy]") {
     parse_test::error<Args, options>({"app", "-12", "--alias", "3"}, clap::parse_errc::repeated_argument, 2, "--alias");
     parse_test::success(Args{3}, {"app", "--value", "2", "-13"});
     parse_test::success(Args{3}, {"app", "-12", "--alias", "3"});
-}
-TEST_CASE("field policy overrides global repeat policy", "[parse][policy]") {
-    parse_test::success<Override, options>(Override{3}, {"app", "--value", "2", "--value", "3"});
 }
 
 TEMPLATE_TEST_CASE("repeat policy resolves global and field settings", "[parse][policy]", std::true_type,

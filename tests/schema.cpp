@@ -6,13 +6,16 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <filesystem>
-#include <limits>
+#include <meta>
+#include <optional>
+#include <ranges>
 #include <set>
 #include <string>
 #include <string_view>
-
-#include "test_checks.hpp"
+#include <variant>
+#include <vector>
 
 namespace custom_schema {
 struct value {
@@ -28,6 +31,8 @@ struct constructed {
 
 template <typename Text>
 struct by_reference {};
+
+struct wrong_result {};
 
 template <typename Extra>
 struct overloaded {};
@@ -54,6 +59,11 @@ struct clap::scanner<custom_schema::by_reference<Text>> {
     static std::expected<custom_schema::by_reference<Text>, clap::scan_error> scan(Text &);
 };
 
+template <>
+struct clap::scanner<custom_schema::wrong_result> {
+    static custom_schema::wrong_result scan(std::string_view) noexcept;
+};
+
 template <typename Extra>
 struct clap::scanner<custom_schema::overloaded<Extra>> {
     using result = std::expected<custom_schema::overloaded<Extra>, clap::scan_error>;
@@ -72,6 +82,16 @@ struct clap::scanner<custom_schema::unassignable> {
 };
 
 namespace {
+
+template <typename T, clap::settings Settings = clap::settings{}>
+consteval bool schema_accepts() {
+    try {
+        static_cast<void>(clap::detail::schema{^^T, Settings});
+        return true;
+    } catch (const std::meta::exception &) {
+        return false;
+    }
+}
 
 consteval bool rejects_with(std::meta::info type, std::string_view message, clap::settings options = {}) {
     try {
@@ -130,9 +150,6 @@ TEST_CASE("help heading applicability and singleton validation", "[schema][help]
     struct duplicate {
         [[ = clap::help_heading("A"), = clap::help_heading("B") ]] int value;
     };
-    struct bare {
-        [[= clap::help_heading]] int value;
-    };
     struct method {
         [[= clap::help_heading("A")]] void function();
     };
@@ -159,20 +176,14 @@ TEST_CASE("help heading applicability and singleton validation", "[schema][help]
     struct counter {
         [[ = clap::long_arg, = clap::count, = clap::help_heading("Count") ]] int count;
     };
-    CHECK_FALSE(accepts(^^duplicate));
-    CHECK_FALSE(accepts(^^bare));
-    CHECK_FALSE(accepts(^^method));
-    CHECK_FALSE(accepts(^^heading_static));
+    CHECK_FALSE(schema_accepts<duplicate>());
+    CHECK_FALSE(schema_accepts<method>());
+    CHECK_FALSE(schema_accepts<heading_static>());
     CHECK(rejects_with(^^enum_field, "annotation is not applicable to this declaration on enumerator::value"));
     CHECK(rejects_with(^^enum_type_field, "annotation is not applicable to an enum type on enum_type"));
-    CHECK(accepts(^^nested));
-    CHECK(accepts(^^remainder));
-    CHECK(accepts(^^counter));
-}
-
-template <typename T, clap::settings Settings = clap::settings{}>
-consteval bool schema_accepts() {
-    return accepts(^^T, Settings);
+    CHECK(schema_accepts<nested>());
+    CHECK(schema_accepts<remainder>());
+    CHECK(schema_accepts<counter>());
 }
 
 enum class Format {
@@ -241,13 +252,16 @@ struct schema_observation {
     std::size_t bindings = 0;
     std::size_t choices = 0;
     std::size_t aliases = 0;
-    bool resolved_settings = true;
+    std::size_t usage_commands = 0;
+    std::size_t strict_options = 0;
+    std::size_t delimited_collections = 0;
 };
 
-constexpr schema_observation inspect_schema(const clap::detail::schema &command) {
-    schema_observation result{.commands = 1};
-    result.resolved_settings =
-        command.help_bindings().size() == 1 && command.help_bindings().front().name.view() == "usage";
+constexpr schema_observation inspect_schema(const clap::detail::schema &command, schema_observation result = {}) {
+    ++result.commands;
+    const auto help = command.help_bindings();
+    if (help.size() == 1 && help.front().name.view() == "usage")
+        ++result.usage_commands;
     for (const auto index : command.indices()) {
         const auto &field = command.fields()[index];
         ++result.fields;
@@ -255,20 +269,13 @@ constexpr schema_observation inspect_schema(const clap::detail::schema &command)
         result.choices += field.choices.view().size();
         for (const auto &choice : field.choices.view())
             result.aliases += choice.names.view().size();
-        if (field.named() && !field.multiple())
-            result.resolved_settings &= field.on_repeat == clap::repeat_policy::error;
-        if (field.multiple())
-            result.resolved_settings &= field.delimiter.view() == ":";
+        if (field.named() && !field.multiple() && field.on_repeat == clap::repeat_policy::error)
+            ++result.strict_options;
+        if (field.multiple() && field.delimiter.view() == ":")
+            ++result.delimited_collections;
     }
-    for (const auto &entry : command.commands()) {
-        const auto child = inspect_schema(*entry.child);
-        result.commands += child.commands;
-        result.fields += child.fields;
-        result.bindings += child.bindings;
-        result.choices += child.choices;
-        result.aliases += child.aliases;
-        result.resolved_settings &= child.resolved_settings;
-    }
+    for (const auto &entry : command.commands())
+        result = inspect_schema(*entry.child, result);
     return result;
 }
 
@@ -290,15 +297,20 @@ TEST_CASE("canonical schema supports constant and runtime traversal", "[schema][
     static constexpr auto &command = clap::detail::command_schema<Root, options>;
     constexpr auto compiled = inspect_schema(command);
     static_assert(compiled.commands == 2 && compiled.fields == 4 && compiled.bindings == 3 && compiled.choices == 3 &&
-                  compiled.aliases == 4 && compiled.resolved_settings);
+                  compiled.aliases == 4);
+    static_assert(compiled.usage_commands == 2 && compiled.strict_options == 2 && compiled.delimited_collections == 1);
     const auto actual = inspect_schema(command);
     CHECK(actual.commands == compiled.commands);
     CHECK(actual.fields == compiled.fields);
     CHECK(actual.bindings == compiled.bindings);
     CHECK(actual.choices == compiled.choices);
     CHECK(actual.aliases == compiled.aliases);
-    CHECK(actual.resolved_settings);
+    CHECK(actual.usage_commands == compiled.usage_commands);
+    CHECK(actual.strict_options == compiled.strict_options);
+    CHECK(actual.delimited_collections == compiled.delimited_collections);
     CHECK(command.names().front().view() == "root");
+    REQUIRE(command.fields().size() == 2);
+    CHECK_FALSE(command.fields()[1].required);
     CHECK(command.position(1) == 0);
     CHECK(command.suffix_size() == 0);
     CHECK(command.help_command());
@@ -310,7 +322,12 @@ TEST_CASE("canonical schema supports constant and runtime traversal", "[schema][
     CHECK_FALSE(child.fields()[1].is_enum);
     CHECK(child.bindings(child.fields().front()).front().name.view() == "format");
     const auto choices = child.fields().front().choices.view();
+    REQUIRE(choices.size() == 3);
+    REQUIRE(choices[1].names.view().size() == 2);
+    CHECK(choices[1].names.view()[0].view() == "json");
     CHECK(choices[1].names.view()[1].view() == "application/json");
+    REQUIRE(choices[2].names.view().size() == 1);
+    CHECK(choices[2].names.view().front().view() == "yaml");
     CHECK(choices[2].description.view() == "YAML output.");
 }
 
@@ -335,9 +352,13 @@ TEST_CASE("flatten expands metadata in declaration order within one command", "[
         .on_repeat = clap::repeat_policy::error, .delimiter = ":", .help_names = {clap::long_arg("usage")}};
     static constexpr auto &command = clap::detail::command_schema<root, options>;
     constexpr auto compiled = inspect_schema(command);
-    static_assert(compiled.commands == 2 && compiled.fields == 7 && compiled.resolved_settings);
-    CHECK(inspect_schema(command).fields == compiled.fields);
-    CHECK(inspect_schema(command).resolved_settings);
+    static_assert(compiled.commands == 2 && compiled.fields == 7);
+    static_assert(compiled.usage_commands == 2 && compiled.strict_options == 4 && compiled.delimited_collections == 2);
+    const auto actual = inspect_schema(command);
+    CHECK(actual.fields == compiled.fields);
+    CHECK(actual.usage_commands == compiled.usage_commands);
+    CHECK(actual.strict_options == compiled.strict_options);
+    CHECK(actual.delimited_collections == compiled.delimited_collections);
     CHECK(command.names().front().view() == "root");
     CHECK(command.description().view().empty());
     CHECK(command.fields()[0].identifier.view() == "before");
@@ -533,8 +554,6 @@ TEST_CASE("aliases retain individual actions and optional element types", "[sche
                field.description.view() == "Output format." && field.value_name.view() == "FORMAT";
     }();
     CHECK(correct);
-    CHECK(schema_accepts<Mixed>());
-    CHECK(schema_accepts<Flags>());
     constexpr bool labels = [] consteval {
         const clap::detail::schema command{^^Labels};
         const auto &output = command.fields()[0];
@@ -625,15 +644,6 @@ TEST_CASE("constant compatibility follows copy-initialization", "[schema][consta
         explicit constexpr operator bool() const noexcept { return true; }
     };
     CHECK_FALSE(schema_accepts<ConstantField<bool, explicit_flag{}>, clap::settings{.negative_names = true}>());
-    CHECK(schema_accepts<ConstantField<unsigned, 0>>());
-    CHECK(schema_accepts<ConstantField<unsigned, -1>>());
-    CHECK(schema_accepts<ConstantField<int, 1.5>>());
-    CHECK(schema_accepts<ConstantField<int, 1.0>>());
-    CHECK(schema_accepts<ConstantField<double, 3>>());
-    CHECK(schema_accepts<ConstantField<float, 3.14>>());
-    CHECK(schema_accepts<ConstantField<float, 3.14f>>());
-    CHECK(schema_accepts<ConstantField<bool, false>>());
-    CHECK(schema_accepts<ConstantField<bool, 0>>());
     CHECK(schema_accepts<ConstantField<Format, Format::Json>>());
     CHECK(rejects_with(^^ConstantField<Format, 1>,
                        R"(clap: incompatible constant for "--constant" on ConstantField.value: int)"));
@@ -644,17 +654,6 @@ TEST_CASE("constant compatibility follows copy-initialization", "[schema][consta
                                         "text is not implicitly convertible to int"));
     CHECK(rejects_with(^^ConstantField<std::vector<int>, 1>,
                        "constants cannot target collections on ConstantField.value"));
-    CHECK(schema_accepts<ConstantField<signed char, -128>>());
-    CHECK(schema_accepts<ConstantField<signed char, -129>>());
-    CHECK(schema_accepts<ConstantField<unsigned char, 255>>());
-    CHECK(schema_accepts<ConstantField<unsigned char, 256>>());
-    CHECK(schema_accepts<ConstantField<double, 9007199254740992ULL>>());
-    CHECK(schema_accepts<ConstantField<double, 9007199254740993ULL>>());
-    CHECK(schema_accepts<ConstantField<long long, 9223372036854775808.0>>());
-    CHECK(schema_accepts<ConstantField<long long, -9223372036854775808.0>>());
-    CHECK(schema_accepts<ConstantField<unsigned long long, 18446744073709551616.0>>());
-    CHECK(schema_accepts<ConstantField<unsigned, -0.5>>());
-    CHECK(schema_accepts<ConstantField<float, std::numeric_limits<double>::max()>>());
 }
 
 TEST_CASE("character array constants require a final null terminator", "[schema][constant]") {
@@ -683,13 +682,8 @@ TEST_CASE("character array constants require a final null terminator", "[schema]
     CHECK(schema_accepts<bounded>());
 }
 
-TEST_CASE("annotation multiplicity and applicability are declaration errors", "[schema]") {
+TEST_CASE("annotations reject incompatible roles and targets", "[schema][annotations]") {
     // clang-format off
-    struct Duplicate { [[=clap::long_arg, =clap::count, =clap::count]] int value; };
-    struct WrongRepeat {
-        [[=clap::long_arg, =clap::on_repeat(clap::repeat_policy::error)]]
-        std::vector<int> value;
-    };
     struct WrongNegative { [[=clap::long_arg, =clap::negative_names(true)]] int value; };
     struct WrongLabel { [[=clap::long_arg, =clap::value_name("BOOL")]] bool value; };
     struct ConstantLabel {
@@ -698,27 +692,22 @@ TEST_CASE("annotation multiplicity and applicability are declaration errors", "[
     struct WrongTarget { [[=clap::command_name("value")]] int value; };
     struct MixedRoles { [[=clap::count, =clap::remainder]] std::vector<int> tail; };
     struct NamedTail { [[=clap::long_arg, =clap::remainder]] std::vector<int> tail; };
-    struct Unsupported { const char *value; };
-    struct Nested { std::optional<std::vector<int>> value; };
+    struct WrongMethod { [[=clap::count]] void method() {} };
+    struct WrongNested { struct [[=clap::long_arg]] Nested {}; };
     // clang-format on
-    CHECK_FALSE(schema_accepts<Duplicate>());
-    CHECK_FALSE(schema_accepts<WrongRepeat>());
     CHECK(rejects_with(^^WrongNegative, "negative names override requires a Boolean flag on WrongNegative.value"));
     CHECK(rejects_with(^^WrongLabel, "value_name requires input consumption on WrongLabel.value"));
     CHECK_FALSE(schema_accepts<ConstantLabel>());
     CHECK(rejects_with(^^WrongTarget, "annotation is not applicable to a field on WrongTarget.value"));
     CHECK(rejects_with(^^MixedRoles, "incompatible field roles on MixedRoles.tail"));
     CHECK(rejects_with(^^NamedTail, "names are not applicable to selector or remainder on NamedTail.tail"));
-    CHECK_FALSE(schema_accepts<Unsupported>());
-    CHECK_FALSE(schema_accepts<Nested>());
+    CHECK_FALSE(schema_accepts<WrongMethod>());
+    CHECK_FALSE(schema_accepts<WrongNested>());
 }
 
 TEST_CASE("delimiter annotations require ordinary vectors and an explicit argument", "[schema][delimiter]") {
     struct Scalar {
         [[= clap::delimiter(",")]] std::string value;
-    };
-    struct DisabledScalar {
-        [[= clap::delimiter(clap::no_delim)]] int value;
     };
     struct Optional {
         [[= clap::delimiter("")]] std::optional<int> value;
@@ -759,7 +748,6 @@ TEST_CASE("delimiter annotations require ordinary vectors and an explicit argume
         [[ = clap::delimiter(","), = clap::no_delim ]] std::vector<int> value;
     };
     CHECK_FALSE(schema_accepts<Scalar>());
-    CHECK_FALSE(schema_accepts<DisabledScalar>());
     CHECK_FALSE(schema_accepts<Optional>());
     CHECK_FALSE(schema_accepts<Raw>());
     CHECK_FALSE(schema_accepts<Duplicate>());
@@ -792,33 +780,29 @@ TEST_CASE("schema resolves vector delimiters from settings and annotations", "[s
         [[ = clap::long_arg, = clap::delimiter(clap::no_delim) ]] std::vector<int> disabled;
         [[ = clap::long_arg, = clap::delimiter("") ]] std::vector<int> empty;
         [[= clap::long_arg]] std::optional<std::string> scalar;
-        [[= clap::delimiter(";")]] std::vector<bool> positional;
+        [[= clap::delimiter(std::string_view{";"})]] std::vector<bool> positional;
         [[ = clap::long_arg, = clap::no_delim ]] std::vector<int> shorthand;
+        [[ = clap::long_arg, = clap::delimiter("\0") ]] std::vector<int> nul;
     };
-    constexpr auto checks = [] consteval {
-        const clap::detail::schema defaults{^^Fields};
-        const clap::detail::schema custom{^^Fields,
-                                          {
-                                              .delimiter = "|"}};
-        const clap::detail::schema disabled{^^Fields,
-                                            {
-                                                .delimiter = clap::no_delim}};
-        return std::array{
-            defaults.fields()[0].delimiter.view() == ",",
-            custom.fields()[0].delimiter.view() == "|",
-            disabled.fields()[0].delimiter.view().empty(),
-            disabled.fields()[1].delimiter.view() == ":",
-            defaults.fields()[2].delimiter.view().empty(),
-            defaults.fields()[3].delimiter.view().empty(),
-            defaults.fields()[4].delimiter.view().empty(),
-            disabled.fields()[5].delimiter.view() == ";",
-            defaults.fields()[5].kind == clap::detail::field_kind::positional,
-            defaults.fields()[6].delimiter.view().empty(),
-            custom.fields()[6].delimiter.view().empty(),
-        };
-    }();
-    for (const bool check : checks)
-        CHECK(check);
+    constexpr clap::help_schema defaults{^^Fields};
+    constexpr clap::help_schema custom{^^Fields,
+                                       {
+                                           .delimiter = "|"}};
+    constexpr clap::help_schema disabled{^^Fields,
+                                         {
+                                             .delimiter = clap::no_delim}};
+    CHECK(defaults.fields()[0].delimiter.view() == ",");
+    CHECK(custom.fields()[0].delimiter.view() == "|");
+    CHECK(disabled.fields()[0].delimiter.view().empty());
+    CHECK(disabled.fields()[1].delimiter.view() == ":");
+    CHECK(defaults.fields()[2].delimiter.view().empty());
+    CHECK(defaults.fields()[3].delimiter.view().empty());
+    CHECK(defaults.fields()[4].delimiter.view().empty());
+    CHECK(disabled.fields()[5].delimiter.view() == ";");
+    CHECK(defaults.fields()[5].kind == clap::detail::field_kind::positional);
+    CHECK(defaults.fields()[6].delimiter.view().empty());
+    CHECK(custom.fields()[6].delimiter.view().empty());
+    CHECK(defaults.fields()[7].delimiter.view() == std::string_view{"\0", 1});
 }
 
 TEST_CASE("min_items applies only to ordinary positional vectors", "[schema][min_items]") {
@@ -871,25 +855,6 @@ TEST_CASE("min_items applies only to ordinary positional vectors", "[schema][min
     CHECK_FALSE(schema_accepts<MinimumStatic>());
 }
 
-TEST_CASE("min_items requires one explicit nonnegative size", "[schema][min_items]") {
-    struct Duplicate {
-        [[ = clap::min_items(0), = clap::min_items(1) ]] std::vector<int> value;
-    };
-    struct Bare {
-        [[= clap::min_items]] std::vector<int> value;
-    };
-    struct Negative {
-        [[= clap::min_items(-1)]] std::vector<int> value;
-    };
-    struct Maximum {
-        [[= clap::min_items(std::numeric_limits<std::size_t>::max())]] std::vector<int> value;
-    };
-    CHECK_FALSE(schema_accepts<Duplicate>());
-    CHECK_FALSE(schema_accepts<Bare>());
-    CHECK_FALSE(schema_accepts<Negative>());
-    CHECK(schema_accepts<Maximum>());
-}
-
 TEST_CASE("minimum metadata preserves positional vector layouts", "[schema][metadata][min_items]") {
     struct Omitted {
         std::vector<int> values;
@@ -900,7 +865,7 @@ TEST_CASE("minimum metadata preserves positional vector layouts", "[schema][meta
         int tail;
     };
     struct Minimum {
-        [[ = clap::min_items(2), = clap::delimiter(":") ]] std::vector<int> values;
+        [[ = clap::min_items(2u), = clap::delimiter(":") ]] std::vector<int> values;
         int tail;
     };
     struct Prefix {
@@ -908,24 +873,23 @@ TEST_CASE("minimum metadata preserves positional vector layouts", "[schema][meta
         int second = 1;
         [[= clap::min_items(1)]] std::vector<bool> values;
     };
-    constexpr auto checks = [] consteval {
-        const clap::detail::schema omitted{^^Omitted};
-        const clap::detail::schema zero{^^Zero};
-        const clap::detail::schema minimum{^^Minimum};
-        const clap::detail::schema prefix{^^Prefix};
-        return std::array{
-            omitted.fields()[0].min_items == 0,
-            zero.fields()[0].min_items == 0,
-            minimum.fields()[0].min_items == 2,
-            minimum.fields()[0].kind == clap::detail::field_kind::positional,
-            minimum.fields()[0].shape == clap::detail::receiver_shape::collection,
-            minimum.fields()[0].delimiter.view() == ":",
-            minimum.fields()[1].required && minimum.suffix_size() == 1,
-            prefix.fields()[2].min_items == 1 && prefix.suffix_size() == 0,
-        };
-    }();
-    for (const bool check : checks)
-        CHECK(check);
+    constexpr clap::help_schema omitted{^^Omitted};
+    constexpr clap::help_schema zero{^^Zero};
+    constexpr clap::help_schema minimum{^^Minimum};
+    constexpr clap::help_schema prefix{^^Prefix};
+    CHECK(omitted.fields()[0].min_items == 0);
+    CHECK(zero.fields()[0].min_items == 0);
+    CHECK(minimum.fields()[0].min_items == 2);
+    CHECK(minimum.fields()[0].kind == clap::detail::field_kind::positional);
+    CHECK(minimum.fields()[0].shape == clap::detail::receiver_shape::collection);
+    CHECK(minimum.fields()[0].delimiter.view() == ":");
+    CHECK(minimum.fields()[1].required);
+    CHECK(minimum.suffix_size() == 1);
+    CHECK(prefix.fields()[2].min_items == 1);
+    CHECK(prefix.suffix_size() == 0);
+}
+
+TEST_CASE("min_items does not relax positional layout restrictions", "[schema][layout][min_items]") {
     struct OptionalSuffix {
         [[= clap::min_items(1)]] std::vector<int> values;
         std::optional<int> tail;
@@ -966,7 +930,7 @@ TEST_CASE("minimum metadata preserves positional vector layouts", "[schema][meta
     CHECK_FALSE(schema_accepts<Raw>());
 }
 
-TEST_CASE("all singleton annotations reject repetition on their valid targets", "[schema]") {
+TEST_CASE("singleton annotations reject repetition on their valid targets", "[schema][annotations]") {
     // clang-format off
     struct Description {
         [[=clap::description("same"), =clap::description("same")]] int value;
@@ -979,24 +943,20 @@ TEST_CASE("all singleton annotations reject repetition on their valid targets", 
     struct Negative {
         [[=clap::long_arg, =clap::negative_names(false), =clap::negative_names(false)]] bool value;
     };
+    struct counter { [[=clap::long_arg, =clap::count, =clap::count]] int value; };
     struct Raw { [[=clap::remainder, =clap::remainder]] std::vector<std::string> value; };
     struct Child {};
     struct Selector {
         [[=clap::subcommand, =clap::subcommand]] std::variant<Child> command;
     };
-    struct WrongMethod { [[=clap::count]] void method() {} };
-    struct WrongNested { struct [[=clap::long_arg]] Nested {}; };
-    struct BareFactory { [[=clap::description]] int value; };
     // clang-format on
     CHECK_FALSE(schema_accepts<Description>());
     CHECK_FALSE(schema_accepts<Label>());
     CHECK_FALSE(schema_accepts<Repeat>());
     CHECK_FALSE(schema_accepts<Negative>());
+    CHECK_FALSE(schema_accepts<counter>());
     CHECK_FALSE(schema_accepts<Raw>());
     CHECK_FALSE(schema_accepts<Selector>());
-    CHECK_FALSE(schema_accepts<WrongMethod>());
-    CHECK_FALSE(schema_accepts<WrongNested>());
-    CHECK_FALSE(schema_accepts<BareFactory>());
 }
 
 TEST_CASE("built-in and generated names participate in collision checks", "[schema][names]") {
@@ -1012,17 +972,12 @@ TEST_CASE("built-in and generated names participate in collision checks", "[sche
                            .help = false, .help_names = {clap::short_arg('H'), clap::short_arg('H')}}));
 
     // clang-format off
-    struct Help { [[=clap::long_arg]] bool help; };
     struct Collision {
         [[=clap::long_arg, =clap::negative_names(true)]] bool color;
         [[=clap::long_arg("no-color")]] bool other;
     };
-    struct SameField { [[=clap::long_arg, =clap::long_arg("value")]] int value; };
     // clang-format on
-    CHECK_FALSE(schema_accepts<Help>());
-    CHECK(schema_accepts<Help, clap::settings{.help = false}>());
     CHECK_FALSE(schema_accepts<Collision>());
-    CHECK_FALSE(schema_accepts<SameField>());
     CHECK_FALSE(schema_accepts<Flags, clap::settings{.help_names = {clap::long_arg("no-color")}}>());
     constexpr clap::settings reserved{.negative_names = true, .help_names = {clap::long_arg("no-constant")}};
     CHECK_FALSE(schema_accepts<ConstantField<bool, 2>, reserved>());
@@ -1100,99 +1055,56 @@ TEST_CASE("punctuation short aliases participate in collision checks", "[schema]
     CHECK_FALSE(schema_accepts<empty, clap::settings{.help_names = {clap::short_arg('?'), clap::short_arg('?')}}>());
 }
 
-TEST_CASE("built-in help reserves command names and aliases recursively", "[schema][commands][help]") {
-    struct Help {};
+TEST_CASE("renaming the help option still reserves nested help aliases", "[schema][commands][help]") {
     struct[[ = clap::command_name("run"), = clap::command_name("help") ]] Alias {};
-    struct Root {
-        [[= clap::subcommand]] std::variant<Help> command;
-    };
     struct Branch {
         [[= clap::subcommand]] std::variant<Alias> command;
     };
     struct Tree {
         [[= clap::subcommand]] std::variant<std::monostate, Branch> command;
     };
-    CHECK_FALSE(schema_accepts<Root>());
-    CHECK_FALSE(schema_accepts<Tree>());
-    CHECK(schema_accepts<Help>());
-    CHECK(schema_accepts<Root, clap::settings{.help = false}>());
     CHECK(schema_accepts<Tree, clap::settings{.help = false}>());
-    CHECK_FALSE(schema_accepts<Tree, clap::settings{.help_names = {clap::long_arg("usage")}}>());
-}
-
-TEST_CASE("command trees validate unselected alternatives and selectors", "[schema][commands]") {
-    // clang-format off
-    struct [[=clap::command_name, =clap::command_name("a")]] Add { std::string file; };
-    struct List { [[=clap::long_arg]] bool all; };
-    struct Root { [[=clap::subcommand]] std::variant<std::monostate, Add, List> command; };
-    struct InvalidChild { std::vector<bool> values; [[=clap::long_arg]] const char *bad; };
-    struct InvalidTree { [[=clap::subcommand]] std::variant<Add, InvalidChild> command; };
-    struct InitializedSelector {
-        [[=clap::subcommand]] std::variant<Add, List> command = Add{};
-    };
-    struct OptionalPrefix {
-        std::optional<int> prefix;
-        [[=clap::subcommand]] std::variant<Add, List> command;
-    };
-    // clang-format on
-    CHECK(schema_accepts<Root>());
-    CHECK_FALSE(schema_accepts<InvalidTree>());
-    CHECK_FALSE(schema_accepts<InitializedSelector>());
-    CHECK_FALSE(schema_accepts<OptionalPrefix>());
+    CHECK(rejects_with(^^Tree, R"(duplicate command alias "help": built-in help conflicts with Alias)",
+                       {
+                           .help_names = {clap::long_arg("usage")}}));
 }
 
 TEST_CASE("scanners require a by-value signature and an unambiguous call", "[schema][types]") {
     CHECK_FALSE(schema_accepts<PositionalField<custom_schema::by_reference<std::string_view>>>());
     CHECK_FALSE(schema_accepts<PositionalField<custom_schema::by_reference<const std::string_view>>>());
+    CHECK(rejects_with(^^PositionalField<custom_schema::wrong_result>,
+                       "on PositionalField.value: missing or invalid clap::scanner<custom_schema::wrong_result>"));
     CHECK_FALSE(schema_accepts<PositionalField<custom_schema::overloaded<std::string_view &&>>>());
     CHECK(schema_accepts<PositionalField<custom_schema::overloaded<int>>>());
 }
 
-TEST_CASE("supported receiver forms are classified by type rather than range", "[schema][types]") {
-    CHECK(schema_accepts<PositionalField<custom_schema::value>>());
-    CHECK(schema_accepts<NamedField<custom_schema::value>>());
-    CHECK(schema_accepts<NamedField<std::optional<custom_schema::value>>>());
-    CHECK(schema_accepts<NamedField<std::vector<custom_schema::value>>>());
+TEST_CASE("a scanned range is a scalar unless wrapped in an optional or vector", "[schema][types][metadata]") {
+    using custom_schema::value;
+    using shape = clap::detail::receiver_shape;
+    const auto receiver = [](std::meta::info type) consteval { return clap::help_schema{type}.fields().front().shape; };
+    CHECK(receiver(^^PositionalField<value>) == shape::scalar);
+    CHECK(receiver(^^NamedField<value>) == shape::scalar);
+    CHECK(receiver(^^NamedField<std::optional<value>>) == shape::optional);
+    CHECK(receiver(^^NamedField<std::vector<value>>) == shape::collection);
+    CHECK(receiver(^^RemainderField<std::vector<value>>) == shape::collection);
+}
+
+TEST_CASE("a text constructor cannot replace a scanner", "[schema][types]") {
     CHECK(rejects_with(^^NamedField<custom_schema::constructed>,
                        "unsupported value receiver custom_schema::constructed on NamedField.value: "
                        "missing or invalid clap::scanner<custom_schema::constructed>"));
+    CHECK_FALSE(schema_accepts<RemainderField<std::vector<custom_schema::constructed>>>());
+}
+
+TEST_CASE("only scalar and optional receivers require assignment of the scanned value", "[schema][types]") {
     CHECK(rejects_with(^^NamedField<custom_schema::unassignable>,
                        "on NamedField.value: cannot assign the scanned value"));
     CHECK_FALSE(schema_accepts<NamedField<std::optional<custom_schema::unassignable>>>());
     CHECK(schema_accepts<NamedField<std::vector<custom_schema::unassignable>>>());
-    constexpr auto shape = clap::detail::schema{^^NamedField<custom_schema::value>}.fields()[0].shape;
-    CHECK(shape == clap::detail::receiver_shape::scalar);
-    CHECK(schema_accepts<PositionalField<short>>());
-    CHECK(schema_accepts<PositionalField<unsigned short>>());
-    CHECK(schema_accepts<PositionalField<int>>());
-    CHECK(schema_accepts<PositionalField<unsigned>>());
-    CHECK(schema_accepts<PositionalField<long>>());
-    CHECK(schema_accepts<PositionalField<unsigned long>>());
-    CHECK(schema_accepts<PositionalField<long long>>());
-    CHECK(schema_accepts<PositionalField<unsigned long long>>());
-    CHECK(schema_accepts<PositionalField<signed char>>());
-    CHECK(schema_accepts<PositionalField<unsigned char>>());
-    CHECK(schema_accepts<PositionalField<std::int8_t>>());
-    CHECK(schema_accepts<PositionalField<std::uint8_t>>());
-    CHECK(schema_accepts<PositionalField<float>>());
-    CHECK(schema_accepts<PositionalField<double>>());
-    CHECK(schema_accepts<PositionalField<long double>>());
-    CHECK(schema_accepts<PositionalField<char>>());
-    CHECK(schema_accepts<PositionalField<bool>>());
-    CHECK(schema_accepts<PositionalField<std::string>>());
-    CHECK(schema_accepts<PositionalField<std::string_view>>());
-    CHECK(schema_accepts<PositionalField<std::optional<std::string_view>>>());
-    CHECK(schema_accepts<PositionalField<std::vector<std::string_view>>>());
-    CHECK(schema_accepts<NamedField<std::string_view>>());
-    CHECK(schema_accepts<NamedField<std::optional<std::string_view>>>());
-    CHECK(schema_accepts<NamedField<std::vector<std::string_view>>>());
-    CHECK(schema_accepts<PositionalField<Format>>());
-    CHECK(schema_accepts<PositionalField<std::optional<Format>>>());
-    CHECK(schema_accepts<PositionalField<std::vector<Format>>>());
-    CHECK(schema_accepts<PositionalField<std::optional<bool>>>());
-    CHECK(schema_accepts<PositionalField<std::vector<bool>>>());
-    CHECK(schema_accepts<NamedField<std::optional<bool>>>());
-    CHECK_FALSE(schema_accepts<NamedField<std::vector<bool>>>());
+    CHECK(schema_accepts<RemainderField<std::vector<custom_schema::unassignable>>>());
+}
+
+TEST_CASE("unsupported scalar types and nested wrappers cannot receive positional values", "[schema][types]") {
     CHECK_FALSE(schema_accepts<PositionalField<wchar_t>>());
     CHECK_FALSE(schema_accepts<PositionalField<char8_t>>());
     CHECK_FALSE(schema_accepts<PositionalField<char16_t>>());
@@ -1202,8 +1114,7 @@ TEST_CASE("supported receiver forms are classified by type rather than range", "
     CHECK_FALSE(schema_accepts<PositionalField<std::set<int>>>());
     CHECK_FALSE(schema_accepts<PositionalField<std::array<int, 2>>>());
     CHECK_FALSE(schema_accepts<PositionalField<std::optional<std::optional<int>>>>());
-    CHECK(
-        rejects_with(^^PositionalField<std::vector<std::optional<int>>>, "on PositionalField.value: nested wrappers"));
+    CHECK_FALSE(schema_accepts<PositionalField<std::optional<std::vector<int>>>>());
     CHECK_FALSE(schema_accepts<PositionalField<std::vector<std::vector<int>>>>());
     CHECK(rejects_with(^^PositionalField<std::variant<int, double>>,
                        "on PositionalField.value: variant requires subcommand"));
@@ -1229,12 +1140,16 @@ TEST_CASE("string view metadata preserves scalar optional and collection roles",
     CHECK(correct);
 }
 
-TEST_CASE("structures reject unsupported members without ignoring them", "[schema][structures]") {
+TEST_CASE("command structure checks apply to aggregates and their instance fields", "[schema][structures]") {
     struct Constructed {
         Constructed() {}
     };
     struct Uninitialized {
         int &value;
+    };
+    struct immovable {
+        int value;
+        immovable &operator=(immovable &&) = delete;
     };
     struct Base {};
     struct Derived : Base {
@@ -1253,35 +1168,19 @@ TEST_CASE("structures reject unsupported members without ignoring them", "[schem
     private:
         int value = 0;
     };
-    struct Const {
-        const int value = 1;
-    };
-    struct Volatile {
-        volatile int value;
-    };
-    static int external;
-    struct Reference {
-        int &value = external;
-    };
-    struct Bitfield {
-        unsigned value : 1;
-    };
-    struct Array {
-        int value[2];
-    };
     CHECK(rejects_with(^^Constructed, "command must be an aggregate without bases or unions on Constructed"));
     CHECK(
         rejects_with(^^Uninitialized, "command requires value initialization and move construction on Uninitialized"));
+    STATIC_REQUIRE(std::default_initializable<immovable>);
+    STATIC_REQUIRE_FALSE(std::move_constructible<immovable>);
+    CHECK(rejects_with(^^immovable, "command requires value initialization and move construction on immovable"));
     CHECK_FALSE(schema_accepts<Derived>());
     CHECK_FALSE(schema_accepts<Union>());
     CHECK_FALSE(schema_accepts<Anonymous>());
     CHECK_FALSE(schema_accepts<Private>());
-    CHECK_FALSE(schema_accepts<Const>());
-    CHECK_FALSE(schema_accepts<Volatile>());
-    CHECK_FALSE(schema_accepts<Reference>());
-    CHECK_FALSE(schema_accepts<Bitfield>());
-    CHECK_FALSE(schema_accepts<Array>());
-    CHECK(schema_accepts<IgnoredMembers>());
+    constexpr clap::help_schema command{^^IgnoredMembers};
+    REQUIRE(command.fields().size() == 1);
+    CHECK(command.fields().front().identifier.view() == "value");
 }
 
 TEST_CASE("field settings override global policies without changing actions", "[schema][policies]") {
@@ -1298,7 +1197,6 @@ TEST_CASE("field settings override global policies without changing actions", "[
         .on_repeat = clap::repeat_policy::error,
         .negative_names = true,
     };
-    CHECK(schema_accepts<Fields, strict>());
     constexpr bool correct = [] consteval {
         const clap::detail::schema command{^^Fields, strict};
         const auto &value = command.fields()[0];
@@ -1351,7 +1249,6 @@ TEST_CASE("explicit empty labels and false overrides remain distinguishable", "[
                value.on_repeat == clap::repeat_policy::last_wins;
     }();
     CHECK(correct);
-    CHECK(schema_accepts<Fields, options>());
     CHECK_FALSE(schema_accepts<WrongLabel>());
     CHECK_FALSE(schema_accepts<WrongNegative>());
 }
@@ -1366,7 +1263,6 @@ TEST_CASE("string constants and static annotation text preserve their lengths", 
     };
     struct InvalidName { [[=clap::long_arg("good\0bad")]] int value; };
     // clang-format on
-    CHECK(schema_accepts<Text>());
     CHECK(rejects_with(^^InvalidName, R"(invalid long name "good\x00bad" on InvalidName.value)"));
     constexpr bool preserved = [] consteval {
         const clap::detail::schema command{^^Text};
@@ -1378,204 +1274,77 @@ TEST_CASE("string constants and static annotation text preserve their lengths", 
     CHECK(preserved);
 }
 
-TEST_CASE("positional multiarg validation", "[validation][positional]") {
-    struct OkEmpty {};
-    CHECK(accepts(^^OkEmpty));
-
-    // clang-format off
-    struct OkNoPositional {
-        [[=clap::long_arg]] int a;
-    };
-    // clang-format on
-    CHECK(accepts(^^OkNoPositional));
-
-    struct OkNoMultiArg {
-        int a;
-    };
-    CHECK(accepts(^^OkNoMultiArg));
-
-    struct OkOnlyMultiArg {
-        std::vector<int> a;
-    };
-    CHECK(accepts(^^OkOnlyMultiArg));
-
-    struct OkLastMultiArg {
-        int a;
-        int b;
-        std::vector<int> c;
-    };
-    CHECK(accepts(^^OkLastMultiArg));
-
-    struct OkFixedSuffix {
-        std::vector<int> a;
-        int b;
-    };
-    CHECK(accepts(^^OkFixedSuffix));
-
-    struct OptionalSuffix {
-        std::vector<int> values;
-        std::optional<int> tail;
-    };
-    CHECK_FALSE(accepts(^^OptionalSuffix));
-
-    struct DefaultedSuffix {
+TEST_CASE("every positional after a vector must be a required single value", "[schema][layout]") {
+    struct defaulted {
         std::vector<int> values;
         int first;
         int second = 0;
     };
-    CHECK_FALSE(accepts(^^DefaultedSuffix));
-
-    struct OptionalPrefix {
-        std::optional<int> prefix;
-        std::vector<int> values;
-        int tail;
-    };
-    CHECK_FALSE(accepts(^^OptionalPrefix));
-
-    struct SecondVector {
+    struct another_vector {
         std::vector<int> values;
         int tail;
         std::vector<int> more;
     };
-    CHECK_FALSE(accepts(^^SecondVector));
-
-    struct ErrMoreThan1MultiArg {
-        std::vector<int> a;
-        std::vector<int> b;
-    };
-    CHECK_FALSE(accepts(^^ErrMoreThan1MultiArg));
+    CHECK(rejects_with(^^defaulted,
+                       "positional argument after a tail or selector: defaulted.second follows defaulted.values"));
+    CHECK(rejects_with(
+        ^^another_vector,
+        "positional argument after a tail or selector: another_vector.more follows another_vector.values"));
 }
 
-TEST_CASE("optional positional validation", "[validation][optional]") {
-    struct OkEmpty {};
-    CHECK(accepts(^^OkEmpty));
-
-    struct OkOnlyOptional {
-        std::optional<int> i;
+TEST_CASE("optional positional validation rejects required values after brace defaults", "[schema][layout][optional]") {
+    struct leading {
+        int first{};
+        int second;
     };
-    CHECK(accepts(^^OkOnlyOptional));
-
-    struct OkOnlyRequired {
-        int i;
+    struct middle {
+        int first;
+        int second{};
+        int third;
     };
-    CHECK(accepts(^^OkOnlyRequired));
-
-    struct OkAfter {
-        int i;
-        int j{};
-    };
-    CHECK(accepts(^^OkAfter));
-
-    struct Ok2After {
-        int i;
-        int j{};
-        int k{};
-    };
-    CHECK(accepts(^^Ok2After));
-
-    struct ErrOptionalFirst {
-        int i{};
-        int j;
-    };
-    CHECK_FALSE(accepts(^^ErrOptionalFirst));
-
-    struct ErrOptionalInBetween {
-        int i;
-        int j{};
-        int k;
-    };
-    CHECK_FALSE(accepts(^^ErrOptionalInBetween));
+    CHECK(rejects_with(^^leading, "required positional argument after optional: leading.second follows leading.first"));
+    CHECK(rejects_with(^^middle, "required positional argument after optional: middle.third follows middle.second"));
 }
 
-TEST_CASE("positional layouts distinguish selectors and raw tails", "[schema][layout]") {
-    // clang-format off
-    struct Raw { [[=clap::remainder]] std::vector<std::string> tail; };
-    struct RawWithNames {
-        [[=clap::long_arg]] bool verbose;
-        [[=clap::remainder]] std::vector<std::string> tail;
+TEST_CASE("a required selector rejects optional prefixes and trailing positionals", "[schema][layout][commands]") {
+    struct child {};
+    struct optional_prefix {
+        std::optional<int> prefix;
+        [[= clap::subcommand]] std::variant<child> command;
     };
-    struct Prefix {
-        [[=clap::long_arg]] bool verbose;
-        std::string image;
-        [[=clap::remainder]] std::vector<std::string> tail;
-    };
-    struct VectorPrefix {
-        std::vector<std::string> files;
-        [[=clap::remainder]] std::vector<std::string> tail;
-    };
-    struct WrongRaw { [[=clap::remainder]] int tail; };
-    struct Child {};
-    struct SelectorAfterVector {
-        std::vector<int> values;
-        int tail;
-        [[=clap::subcommand]] std::variant<Child> command;
-    };
-    struct AfterRaw {
-        [[=clap::remainder]] std::vector<int> values;
+    struct after_selector {
+        [[= clap::subcommand]] std::variant<child> command;
         int tail;
     };
-    struct OptionalSelector {
-        [[=clap::subcommand]] std::variant<std::monostate, Child> command;
-    };
-    struct WrongMonostate {
-        [[=clap::subcommand]] std::variant<Child, std::monostate> command;
-    };
-    struct DuplicateMonostate {
-        [[=clap::subcommand]] std::variant<std::monostate, std::monostate, Child> command;
-    };
-    struct AfterSelector {
-        [[=clap::subcommand]] std::variant<Child> command;
-        int tail;
-    };
-    struct DuplicateSelector {
-        [[=clap::subcommand]] std::variant<Child> first;
-        [[=clap::subcommand]] std::variant<Child> second;
-    };
-    // clang-format on
-    CHECK(schema_accepts<Raw>());
-    CHECK(schema_accepts<Raw, clap::settings{.help = false}>());
-    CHECK_FALSE(schema_accepts<RawWithNames>());
-    CHECK(schema_accepts<Prefix>());
-    CHECK_FALSE(schema_accepts<VectorPrefix>());
-    CHECK_FALSE(schema_accepts<WrongRaw>());
-    CHECK_FALSE(schema_accepts<SelectorAfterVector>());
-    CHECK_FALSE(schema_accepts<AfterRaw>());
-    CHECK(schema_accepts<OptionalSelector>());
-    CHECK_FALSE(schema_accepts<WrongMonostate>());
-    CHECK_FALSE(schema_accepts<DuplicateMonostate>());
-    CHECK_FALSE(schema_accepts<AfterSelector>());
-    CHECK_FALSE(schema_accepts<DuplicateSelector>());
-    constexpr bool optional = [] consteval { return !clap::detail::schema{^^OptionalSelector}.fields()[0].required; }();
-    CHECK(optional);
+    CHECK(rejects_with(
+        ^^optional_prefix,
+        "required positional argument after optional: optional_prefix.command follows optional_prefix.prefix"));
+    CHECK(rejects_with(
+        ^^after_selector,
+        "positional argument after a tail or selector: after_selector.tail follows after_selector.command"));
 }
 
-TEST_CASE("remainder accepts vectors of supported scalar types without splitting", "[schema][remainder]") {
-    CHECK(schema_accepts<RemainderField<std::vector<int>>>());
-    CHECK(schema_accepts<RemainderField<std::vector<bool>>>());
-    CHECK(schema_accepts<RemainderField<std::vector<Format>>>());
-    CHECK(schema_accepts<RemainderField<std::vector<std::string_view>>>());
-    CHECK(schema_accepts<RemainderField<std::vector<custom_schema::value>>>());
-    CHECK(schema_accepts<RemainderField<std::vector<custom_schema::unassignable>>>());
+TEST_CASE("a remainder requires a vector of supported scalar values", "[schema][remainder]") {
     CHECK_FALSE(schema_accepts<RemainderField<std::string>>());
     CHECK_FALSE(schema_accepts<RemainderField<std::optional<int>>>());
-    CHECK_FALSE(schema_accepts<RemainderField<std::vector<custom_schema::constructed>>>());
     CHECK_FALSE(schema_accepts<RemainderField<std::vector<const char *>>>());
     CHECK_FALSE(schema_accepts<RemainderField<std::vector<std::optional<int>>>>());
     CHECK_FALSE(schema_accepts<RemainderField<std::vector<std::vector<int>>>>());
-    constexpr bool correct = [] consteval {
-        constexpr clap::detail::schema command{^^RemainderField<std::vector<int>>,
-                                               {
-                                                   .delimiter = ":"}};
-        const auto &field = command.fields()[0];
-        return field.kind == clap::detail::field_kind::remainder &&
-               field.shape == clap::detail::receiver_shape::collection &&
-               std::same_as<clap::detail::field_value<RemainderField<std::vector<int>>, command.fields()[0]>, int> &&
-               !field.required && field.delimiter.view().empty();
-    }();
-    CHECK(correct);
 }
 
-TEST_CASE("command and enumerator aliases replace inference unless requested", "[schema][aliases]") {
+TEST_CASE("remainder metadata ignores the configured collection delimiter", "[schema][metadata][remainder]") {
+    using args = RemainderField<std::vector<int>>;
+    constexpr clap::help_schema command{^^args,
+                                        {
+                                            .delimiter = ":"}};
+    constexpr auto field = command.fields().front();
+    CHECK(field.kind == clap::detail::field_kind::remainder);
+    CHECK(field.shape == clap::detail::receiver_shape::collection);
+    CHECK_FALSE(field.required);
+    CHECK(field.delimiter.view().empty());
+}
+
+TEST_CASE("command aliases retain declaration order and must be unique and nonempty", "[schema][aliases]") {
     // clang-format off
     struct [[=clap::command_name("remove"), =clap::command_name("rm")]] Remove {};
     struct [[=clap::command_name("remove")]] Other {};
@@ -1584,70 +1353,40 @@ TEST_CASE("command and enumerator aliases replace inference unless requested", "
     };
     struct [[=clap::command_name("")]] EmptyName {};
     struct {} unnamed;
-    enum class DuplicateText {
-        A [[=clap::enum_name("same")]],
-        B [[=clap::enum_name("same")]]
-    };
-    struct EnumField { DuplicateText value; };
     // clang-format on
-    constexpr bool names = [] consteval {
-        const clap::detail::schema command{^^Remove};
-        const auto choices = clap::detail::enum_choices(^^Format).view();
-        const auto json = choices[1].names.view();
-        const auto yaml = choices[2].names.view();
-        return command.names().size() == 2 && command.names()[0].view() == "remove" &&
-               command.names()[1].view() == "rm" && json.size() == 2 && json[0].view() == "json" &&
-               json[1].view() == "application/json" && yaml.size() == 1 && yaml[0].view() == "yaml";
-    }();
-    CHECK(names);
+    constexpr clap::help_schema command{^^Remove};
+    REQUIRE(command.names().size() == 2);
+    CHECK(command.names()[0].view() == "remove");
+    CHECK(command.names()[1].view() == "rm");
     CHECK_FALSE(schema_accepts<DuplicateCommands>());
     CHECK_FALSE(schema_accepts<EmptyName>());
     CHECK(rejects_with(^^decltype(unnamed), std::string("name cannot be inferred; provide an explicit name on ") +
                                                 std::meta::display_string_of(^^decltype(unnamed))));
-    CHECK_FALSE(schema_accepts<EnumField>());
 }
 
-TEST_CASE("enumerator names infer kebab-case and apply replacement rules", "[schema][enum][names]") {
-    // clang-format off
-    enum class Implicit {
+TEST_CASE("enum metadata retains inferred and replacement aliases in order", "[schema][metadata][enum][names]") {
+    enum class names : std::uint8_t {
         VeryVerbose,
         HTTPServer,
         __number_of_lines,
-        oneTwoTHREE
+        oneTwoTHREE,
+        First[[= clap::enum_name("one")]],
+        Second[[ = clap::enum_name, = clap::enum_name("two") ]]
     };
-    enum class Replacement {
-        First [[=clap::enum_name("one")]],
-        Second [[=clap::enum_name, =clap::enum_name("two")]]
-    };
-    enum class Duplicate {
-        SomeValue,
-        some_value
-    };
-    enum class DuplicateWithRenamed {
-        SomeValue,
-        AnotherValue [[=clap::enum_name("some-value")]],
-    };
-    struct ImplicitField { Implicit value; };
-    struct ReplacementField { Replacement value; };
-    struct DuplicateField { Duplicate value; };
-    struct DuplicateFieldWithRenamed { DuplicateWithRenamed value; };
-    // clang-format on
-    constexpr bool names = [] consteval {
-        const auto implicit = clap::detail::enum_choices(^^Implicit).view();
-        const auto replacement = clap::detail::enum_choices(^^Replacement).view();
-        return implicit[0].names.view().size() == 1 && implicit[0].names.view()[0].view() == "very-verbose" &&
-               implicit[1].names.view().size() == 1 && implicit[1].names.view()[0].view() == "http-server" &&
-               implicit[2].names.view().size() == 1 && implicit[2].names.view()[0].view() == "number-of-lines" &&
-               implicit[3].names.view().size() == 1 && implicit[3].names.view()[0].view() == "one-two-three" &&
-               replacement[0].names.view().size() == 1 && replacement[0].names.view()[0].view() == "one" &&
-               replacement[1].names.view().size() == 2 && replacement[1].names.view()[0].view() == "second" &&
-               replacement[1].names.view()[1].view() == "two";
-    }();
-    CHECK(names);
-    CHECK(schema_accepts<ImplicitField>());
-    CHECK(schema_accepts<ReplacementField>());
-    CHECK_FALSE(schema_accepts<DuplicateField>());
-    CHECK_FALSE(schema_accepts<DuplicateFieldWithRenamed>());
+    constexpr clap::help_schema command{^^PositionalField<names>};
+    const auto choices = command.fields().front().choices.view();
+    constexpr std::array expected{"very-verbose", "http-server", "number-of-lines", "one-two-three", "one"};
+    REQUIRE(choices.size() == expected.size() + 1);
+    for (const auto i : std::views::indices(expected.size())) {
+        CAPTURE(i);
+        const auto aliases = choices[i].names.view();
+        REQUIRE(aliases.size() == 1);
+        CHECK(aliases.front().view() == expected[i]);
+    }
+    const auto aliases = choices.back().names.view();
+    REQUIRE(aliases.size() == 2);
+    CHECK(aliases[0].view() == "second");
+    CHECK(aliases[1].view() == "two");
 }
 
 TEST_CASE("command names use the long-name alphabet but enum text does not", "[schema][names]") {
@@ -1672,17 +1411,17 @@ TEST_CASE("command names use the long-name alphabet but enum text does not", "[s
     CHECK(schema_accepts<EnumField>());
 }
 
-TEST_CASE("settings validate help names and repetition policy", "[schema][settings]") {
+TEST_CASE("help names reject duplicate digits and invalid long names", "[schema][settings][help]") {
     struct Empty {};
-    CHECK(schema_accepts<Empty, clap::settings{.help = false, .help_names = {}}>());
-    CHECK_FALSE(schema_accepts<Empty, clap::settings{.help_names = {}}>());
-    CHECK(schema_accepts<Empty, clap::settings{.help_names = {clap::short_arg('1')}}>());
-    CHECK(schema_accepts<Empty, clap::settings{.help_names = {clap::short_arg('?')}}>());
     CHECK_FALSE(schema_accepts<Empty, clap::settings{.help_names = {clap::short_arg('1'), clap::short_arg('1')}}>());
     CHECK_FALSE(schema_accepts<Empty, clap::settings{.help = false,
                                                      .help_names = {clap::short_arg('1'), clap::short_arg('1')}}>());
     CHECK_FALSE(schema_accepts<Empty, clap::settings{.help_names = {clap::long_arg("bad/name")}}>());
-    CHECK(rejects_with(^^Empty, "invalid repetition policy on settings::on_repeat",
+}
+
+TEST_CASE("invalid repetition policies identify the setting or field", "[schema][settings]") {
+    struct empty {};
+    CHECK(rejects_with(^^empty, "invalid repetition policy on settings::on_repeat",
                        {
                            .on_repeat = static_cast<clap::repeat_policy>(42)}));
     struct Invalid {

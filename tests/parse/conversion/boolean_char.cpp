@@ -1,6 +1,7 @@
-#include "../support.hpp"
+#include "../diagnostics/support.hpp"
 #include <ranges>
 #include <string>
+#include <utility>
 namespace {
 struct Bool {
     bool value;
@@ -12,34 +13,40 @@ struct Char {
 };
 } // namespace
 TEST_CASE("positional bool accepts all ASCII case variants", "[parse][boolean]") {
-    for (const auto &item :
-         {std::pair{"true", true}, std::pair{"false", false}, std::pair{"t", true}, std::pair{"f", false}}) {
-        const std::string base = item.first;
+    const std::pair<std::string, bool> spellings[]{{"true", true}, {"false", false}, {"t", true}, {"f", false}};
+    for (const auto &[base, expected] : spellings) {
         for (const auto mask : std::views::indices(std::size_t{1} << base.size())) {
             auto value = base;
             for (const auto i : std::views::indices(value.size()))
                 if (mask & (std::size_t{1} << i))
                     value[i] = static_cast<char>(value[i] - 'a' + 'A');
-            INFO("spelling: " << value);
-            parse_test::success(Bool{item.second}, {"app", value});
+            parse_test::success(Bool{expected}, {"app", value});
         }
     }
     parse_test::success(Bool{false}, {"app", "0"});
     parse_test::success(Bool{true}, {"app", "1"});
 }
 TEST_CASE("positional bool rejects other words", "[parse][boolean]") {
-    for (auto text : {"", "yes", "no", "on", "off", "2", "true ", "tru"}) {
-        INFO("spelling: " << text);
-        parse_test::error<Bool>({"app", text}, clap::parse_errc::invalid_value, 1, "value");
-    }
+    using namespace diagnostic_test;
+    diagnostic<Bool>({"app", ""}, rejected(at(1, ""), clap::scan_error{clap::scan_error::end_of_input}), {"'VALUE'"});
+    constexpr std::string_view invalid[]{"yes", "no", "on", "off", "2", "true ", "tru"};
+    for (auto text : invalid)
+        diagnostic<Bool>({"app", text}, rejected(at(1, text)), {"'VALUE'"});
 }
 TEST_CASE("char means exactly one byte", "[parse][char]") {
     parse_test::success(Char{'x'}, {"app", "x"});
     parse_test::success(Char{' '}, {"app", " "});
     const std::string high(1, static_cast<char>(0xff));
     parse_test::success(Char{high[0]}, {"app", high});
-    for (auto text : {"", "ab", "é"}) {
-        INFO("value: " << text);
-        parse_test::error<Char>({"app", text}, clap::parse_errc::invalid_value, 1, "value");
+    using namespace diagnostic_test;
+    diagnostic<Char>({"app", ""}, rejected(at(1, ""), clap::scan_error{clap::scan_error::end_of_input}), {"'VALUE'"});
+    constexpr std::string_view wide[]{"ab", "é"};
+    for (auto text : wide) {
+        CAPTURE(text);
+        const auto scanned = clap::scanner<char>::scan(text);
+        REQUIRE_FALSE(scanned);
+        CHECK(scanned.error().code() == clap::scan_error::invalid_scanned_value);
+        CHECK(std::string_view{scanned.error().msg()} == "Expected exactly one byte");
+        parse_test::error<Char>({"app", text}, clap::parse_errc::invalid_value, 1, "'VALUE'");
     }
 }

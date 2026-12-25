@@ -44,17 +44,14 @@ struct Root {
 };
 } // namespace
 
-TEST_CASE("reset handles valueless command storage left by a nonthrowing initializer", "[parse][noexcept][command]") {
+TEST_CASE("valueless command storage does not prevent terminal or error outcomes", "[parse][noexcept][command]") {
     STATIC_REQUIRE(noexcept(Root{}));
-    STATIC_REQUIRE(clap::nothrow_parseable<Root>);
+    STATIC_REQUIRE(noexcept(clap::parse<Root>(0, nullptr)));
     Root args{};
     REQUIRE(args.command.valueless_by_exception());
-    CHECK_NOTHROW((clap::detail::reset_fields<clap::detail::command_schema<Root, clap::settings{}>>(args)));
-}
 
-TEST_CASE("valueless command storage does not prevent terminal or error outcomes", "[parse][noexcept][command]") {
-    REQUIRE(parse_test::help<Root>({"app", "--help"}));
-    REQUIRE(parse_test::help<Root>({"app", "large", "--help"}));
+    parse_test::help<Root>({"app", "--help"});
+    parse_test::help<Root>({"app", "large", "--help"});
     parse_test::error<Root>({"app", "--unknown"}, clap::parse_errc::unknown_option, 1, "--unknown");
-    parse_test::error<Root>({"app", "unknown"}, clap::parse_errc::unknown_command, 1, "unknown");
+    parse_test::error<Root>({"app", "unknown"}, clap::parse_errc::unknown_command, 1, "'unknown'");
 }

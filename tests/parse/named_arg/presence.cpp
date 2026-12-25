@@ -26,14 +26,16 @@ TEST_CASE("CLI assignment does not recalculate dependent defaults", "[parse][opt
     parse_test::success(Defaults{8, 8}, {"app", "--threads", "8"});
 }
 
-TEST_CASE("explicit empty defaults differ from implicit initialization", "[parse][optional]") {
+TEMPLATE_TEST_CASE("explicit empty defaults differ from implicit initialization", "[parse][optional]", std::string,
+                   std::string_view) {
     struct Required {
-        [[= clap::long_arg]] std::string value;
+        [[= clap::long_arg]] TestType value;
     };
     struct Defaulted {
-        [[= clap::long_arg]] std::string value = "";
+        [[= clap::long_arg]] TestType value = "";
     };
     parse_test::error<Required>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "--value");
+    parse_test::inspect<Required>({"app", "--value="}, [](const auto &actual) { CHECK(actual.value.empty()); });
     parse_test::inspect<Defaulted>({"app"}, [](const auto &actual) { CHECK(actual.value.empty()); });
 }
 
@@ -59,15 +61,6 @@ TEMPLATE_TEST_CASE("named optional supports every builtin value receiver", "[par
     parse_test::success(Optional{std::nullopt}, {"app"});
     if constexpr (std::is_same_v<T, bool>)
         parse_test::success(Optional{true}, {"app", "--value"});
-    else {
-        const T expected = [] {
-            if constexpr (std::is_same_v<T, std::string> || std::is_same_v<T, std::string_view>)
-                return T("1");
-            else if constexpr (std::is_same_v<T, char>)
-                return T('1');
-            else
-                return T(1);
-        }();
-        parse_test::success(Optional{expected}, {"app", "--value", "1"});
-    }
+    else
+        parse_test::success(Optional{parse_test::one<T>()}, {"app", "--value", "1"});
 }

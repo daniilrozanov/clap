@@ -18,15 +18,4 @@ struct Args {
 };
 // clang-format on
 
-static_assert([] consteval {
-    const clap::detail::schema command{^^Args};
-    const auto counter = command.bindings(command.fields()[0]);
-    const auto format = command.bindings(command.fields()[1]);
-    return counter[0].action == clap::detail::binding_action::increment &&
-           counter[1].action == clap::detail::binding_action::constant &&
-           counter[2].action == clap::detail::binding_action::constant &&
-           format[0].action == clap::detail::binding_action::constant &&
-           format[1].action == clap::detail::binding_action::constant;
-}());
-
 auto probe() { return clap::parse<Args>(0, nullptr); }

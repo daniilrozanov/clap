@@ -1,6 +1,5 @@
 #include "../support.hpp"
 #include <catch2/catch_template_test_macros.hpp>
-#include <type_traits>
 #include <vector>
 namespace {
 struct Args {
@@ -91,7 +90,8 @@ TEST_CASE("named collection conversion stops on the first bad element", "[parse]
                                 clap::parse_errc::invalid_value, 4, "--values");
     parse_test::error<Integers>({"app", "--values", "1,bad,2", "--values", "3", "--help"},
                                 clap::parse_errc::invalid_value, 2, "--values");
-    for (const auto text : {"", ",1", "1,,2", "1,"})
+    constexpr std::string_view empty_elements[]{"", ",1", "1,,2", "1,"};
+    for (auto text : empty_elements)
         parse_test::error<Integers>({"app", "--values", text}, clap::parse_errc::invalid_value, 2, "--values");
     parse_test::error<Integers>({"app", "--values=1, 2"}, clap::parse_errc::invalid_value, 1, "--values");
 }
@@ -104,14 +104,7 @@ TEMPLATE_TEST_CASE("named collection supports permitted builtin elements", "[par
         [[= clap::long_arg]] std::vector<T> values;
         bool operator==(const Collection &) const = default;
     };
-    const T value = [] {
-        if constexpr (std::is_same_v<T, std::string> || std::is_same_v<T, std::string_view>)
-            return T("1");
-        else if constexpr (std::is_same_v<T, char>)
-            return T('1');
-        else
-            return T(1);
-    }();
+    const T value = parse_test::one<T>();
     parse_test::success(Collection{{}}, {"app"});
     parse_test::success(Collection{{value, value}}, {"app", "--values", "1", "--values", "1"});
     parse_test::success(Collection{{value, value}}, {"app", "--values", "1,1"});
@@ -126,9 +119,7 @@ TEST_CASE("string view collections borrow delimiter slices without changing inpu
     STATIC_REQUIRE_FALSE(noexcept(clap::parse<args>(0, nullptr)));
     parse_test::argv_input input{"app", "--values=,a,,b,", "--values", "tail", "x,,"};
     const auto result = clap::parse<args>(input.argc(), input.argv());
-    REQUIRE(result);
-    REQUIRE(std::holds_alternative<args>(*result));
-    const auto &actual = std::get<args>(*result);
+    const auto &actual = parse_test::require_result<args>(result);
     REQUIRE(actual.values == std::vector<std::string_view>{"", "a", "", "b", "", "tail"});
     CHECK(actual.values[0].data() == input.storage[1].data() + 9);
     CHECK(actual.values[1].data() == input.storage[1].data() + 10);
@@ -142,11 +133,7 @@ TEST_CASE("string view collections borrow delimiter slices without changing inpu
 }
 
 TEST_CASE("collection strings survive input destruction", "[parse][collection]") {
-    auto result = [] {
-        parse_test::argv_input input{"app", "--include", std::string(300, 'x') + "," + std::string(300, 'y')};
-        return clap::parse<Args>(input.argc(), input.argv());
-    }();
-    REQUIRE(result);
-    REQUIRE(std::holds_alternative<Args>(*result));
-    CHECK(std::get<Args>(*result).include == std::vector<std::string>{std::string(300, 'x'), std::string(300, 'y')});
+    const auto actual = parse_test::after_input_destruction<Args>(
+        {"app", "--include", std::string(300, 'x') + "," + std::string(300, 'y')});
+    CHECK(actual.include == std::vector<std::string>{std::string(300, 'x'), std::string(300, 'y')});
 }

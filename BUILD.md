@@ -61,7 +61,7 @@ The development shell defaults to four parallel CTest jobs. Override this with
 ```sh
 ctest --test-dir build --output-on-failure
 
-ctest --test-dir build -R "longnames" --output-on-failure
+ctest --test-dir build -R "^compile_long_arg_" --output-on-failure
 
 nix build .#checks.aarch64-linux.tests
 ```

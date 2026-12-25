@@ -21,44 +21,19 @@ struct Raw {
 
 TEST_CASE("initializers run before an empty invocation returns", "[parse][initialization]") {
     calls = 0;
-    parse_test::argv_input input{"app"};
-    auto result = clap::parse<Initialized>(input.argc(), input.argv());
-    REQUIRE(result);
-    REQUIRE(std::holds_alternative<Initialized>(*result));
+    parse_test::inspect<Initialized>({"app"}, [](const auto &actual) { CHECK(actual.value == 1); });
     CHECK(calls == 1);
-    CHECK(std::get<Initialized>(*result).value == 1);
 }
 
 TEST_CASE("initializer exceptions propagate", "[parse][initialization]") {
-    SECTION("empty invocation") {
-        parse_test::argv_input input{"app"};
-        CHECK_THROWS_AS(clap::parse<Throwing>(input.argc(), input.argv()), std::runtime_error);
-    }
-    SECTION("before terminal request") {
-        parse_test::argv_input input{"app", "--help"};
-        CHECK_THROWS_AS(clap::parse<Throwing>(input.argc(), input.argv()), std::runtime_error);
-    }
-    SECTION("before invalid input") {
-        parse_test::argv_input input{"app", "--unknown"};
-        CHECK_THROWS_AS(clap::parse<Throwing>(input.argc(), input.argv()), std::runtime_error);
-    }
+    parse_test::throws<Throwing, std::runtime_error>({"app"});
+    parse_test::throws<Throwing, std::runtime_error>({"app", "--help"});
+    parse_test::throws<Throwing, std::runtime_error>({"app", "--unknown"});
 }
 
 TEST_CASE("initialization resets counters and raw storage", "[parse][initialization]") {
-    SECTION("counter") {
-        parse_test::argv_input input{"app"};
-        auto result = clap::parse<Counter>(input.argc(), input.argv());
-        REQUIRE(result);
-        REQUIRE(std::holds_alternative<Counter>(*result));
-        CHECK(std::get<Counter>(*result).count == 0);
-    }
-    SECTION("raw storage") {
-        parse_test::argv_input input{"app"};
-        auto result = clap::parse<Raw>(input.argc(), input.argv());
-        REQUIRE(result);
-        REQUIRE(std::holds_alternative<Raw>(*result));
-        CHECK(std::get<Raw>(*result).tail.empty());
-    }
+    parse_test::inspect<Counter>({"app"}, [](const auto &actual) { CHECK(actual.count == 0); });
+    parse_test::inspect<Raw>({"app"}, [](const auto &actual) { CHECK(actual.tail.empty()); });
 }
 
 TEST_CASE("flatten preserves ordinary initialization and leaf requiredness", "[parse][initialization][flatten]") {
@@ -95,8 +70,7 @@ TEST_CASE("flatten preserves ordinary initialization and leaf requiredness", "[p
     struct exceptional {
         [[= clap::flatten]] Throwing nested;
     };
-    parse_test::argv_input input{"app", "--help"};
-    CHECK_THROWS_AS(clap::parse<exceptional>(input.argc(), input.argv()), std::runtime_error);
+    parse_test::throws<exceptional, std::runtime_error>({"app", "--help"});
 }
 
 TEST_CASE("flatten resets raw fragments after an enclosing prefix", "[parse][initialization][flatten]") {

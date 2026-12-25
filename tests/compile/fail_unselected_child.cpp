@@ -1,8 +1,12 @@
 #include <clap/clap.h>
 
+#include <variant>
+#include <vector>
+
 struct Good {};
 struct Bad {
-    const char *value;
+    std::vector<bool> values;
+    [[= clap::long_arg]] const char *value;
 };
 // clang-format off
 struct Root { [[=clap::subcommand]] std::variant<Good, Bad> command; };

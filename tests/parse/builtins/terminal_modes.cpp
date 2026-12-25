@@ -24,13 +24,15 @@ struct Prefixed {
 } // namespace
 
 TEST_CASE("help spellings may be ordinary named values", "[parse][modes]") {
-    for (auto text : {"--help", "-h"})
+    constexpr const char *names[]{"--help", "-h"};
+    for (auto text : names)
         parse_test::success(Value{text}, {"app", "--output", text});
 }
 
 TEST_CASE("separator and raw capture suppress help recognition", "[parse][modes]") {
     parse_test::success(Positional{{"--help", "-h"}}, {"app", "--", "--help", "-h"});
     parse_test::success(Raw{{"--help", "-h"}}, {"app", "--help", "-h"});
+    parse_test::success<Raw, clap::settings{.help = false}>(Raw{{"--help", "-h"}}, {"app", "--help", "-h"});
     parse_test::success(Prefixed{"image", {"--help", "-h"}}, {"app", "image", "--help", "-h"});
 }
 
@@ -49,9 +51,8 @@ TEST_CASE("immediate root capture hides configured help in every usage preset", 
 
 TEST_CASE("help remains available before required and optional remainder prefixes", "[parse][help][remainder]") {
     const auto required = parse_test::help<Prefixed>({"app", "--help"});
-    REQUIRE(required);
-    CHECK(required->contains("[-h] IMAGE [VALUES...]"));
-    CHECK(required->contains("-h, --help"));
+    CHECK(required.contains("[-h] IMAGE [VALUES...]"));
+    CHECK(required.contains("-h, --help"));
 
     struct Profile {
         std::optional<std::string> workspace;
@@ -59,9 +60,8 @@ TEST_CASE("help remains available before required and optional remainder prefixe
         bool operator==(const Profile &) const = default;
     };
     const auto optional = parse_test::help<Profile>({"app", "-h"});
-    REQUIRE(optional);
-    CHECK(optional->contains("[-h] [WORKSPACE] [VALUES...]"));
-    CHECK(optional->contains("-h, --help"));
+    CHECK(optional.contains("[-h] [WORKSPACE] [VALUES...]"));
+    CHECK(optional.contains("-h, --help"));
     parse_test::success(Profile{"-x", {"y"}}, {"app", "--", "-x", "y"});
     parse_test::success(Profile{"dev", {"-h", "--"}}, {"app", "dev", "-h", "--"});
 }

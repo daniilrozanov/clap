@@ -1,4 +1,4 @@
-#include "support.hpp"
+#include "diagnostics/support.hpp"
 #include <variant>
 #include <vector>
 
@@ -141,10 +141,10 @@ TEST_CASE("flattened positional fragments share vector suffix routing", "[parse]
         CHECK(actual.suffix.output == "out");
         CHECK(actual.suffix.mode == 4);
     });
-    parse_test::error<args>({"app", "1"}, clap::parse_errc::too_few_values, std::nullopt, "'VALUES'");
-    parse_test::error<args>({"app", "1", "2;3", "out"}, clap::parse_errc::missing_required_argument, std::nullopt,
-                            "mode");
-    parse_test::error<args>({"app", "1", "2;bad", "out", "4"}, clap::parse_errc::invalid_value, 2, "values");
+    using namespace diagnostic_test;
+    diagnostic<args>({"app", "1"}, too_few(0), {"'VALUES'"});
+    diagnostic<args>({"app", "1", "2;3", "out"}, expect(clap::parse_errc::missing_required_argument), {"'MODE'"});
+    diagnostic<args>({"app", "1", "2;bad", "out", "4"}, rejected(at(2, "2;bad", 2)), {"'VALUES'", "'bad'"});
 }
 
 TEST_CASE("flattened selectors preserve enclosing command scope and canonical help paths",
@@ -172,10 +172,8 @@ TEST_CASE("flattened selectors preserve enclosing command scope and canonical he
     });
     const auto selected = parse_test::help<args>({"app", "8", "r", "--help"});
     const auto requested = parse_test::help<args>({"app", "8", "help", "r"});
-    REQUIRE(selected);
-    REQUIRE(requested);
-    CHECK(*selected == *requested);
-    CHECK(selected->starts_with("Usage: args PREFIX run "));
+    CHECK(selected == requested);
+    CHECK(selected.starts_with("Usage: args PREFIX run "));
     parse_test::error<args>({"app", "8", "r", "--parent"}, clap::parse_errc::unknown_option, 3, "--parent");
     parse_test::error<args>({"app", "8", "r", "9"}, clap::parse_errc::unexpected_argument, 3, "9");
 }

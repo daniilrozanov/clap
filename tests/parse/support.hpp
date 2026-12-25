@@ -4,73 +4,91 @@
 #include <catch2/catch_test_macros.hpp>
 #include <clap/clap.h>
 
-#include <functional>
+#include <cstddef>
 #include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
 
 namespace parse_test {
 
-// Own argument strings and expose a null-terminated argv array.
 struct argv_input {
     std::vector<std::string> storage;
     std::vector<char *> pointers;
 
-    // Copy argument strings and build pointers into their storage.
-    explicit argv_input(std::initializer_list<std::string_view> values) {
-        for (auto value : values)
-            storage.emplace_back(value);
+    explicit argv_input(std::initializer_list<std::string_view> values) : storage(values.begin(), values.end()) {
+        pointers.reserve(storage.size() + 1);
         for (auto &value : storage)
             pointers.push_back(value.data());
         pointers.push_back(nullptr);
     }
 
-    // Return the argument count without the null terminator.
     int argc() const { return static_cast<int>(storage.size()); }
-    // Return the null-terminated argument pointer array.
     char **argv() { return pointers.data(); }
 
     // Prevent copying pointers that refer to another input's storage.
     argv_input(const argv_input &) = delete;
-    // Prevent assigning pointers that refer to another input's storage.
     argv_input &operator=(const argv_input &) = delete;
 };
 
-// Check argv parsing succeeds with Args and pass the result to the supplied check.
+template <typename T>
+T one() {
+    if constexpr (std::is_same_v<T, char>)
+        return '1';
+    else if constexpr (std::is_arithmetic_v<T>)
+        return T{1};
+    else
+        return T{"1"};
+}
+
+template <typename T>
+auto &require_result(auto &result) {
+    if (!result)
+        FAIL("parse failed: " << result.error().to_string());
+    REQUIRE(std::holds_alternative<T>(*result));
+    return std::get<T>(*result);
+}
+
+// Check errors while their tokens are live. Only use this for results independent of argv.
+template <typename Args>
+Args after_input_destruction(std::initializer_list<std::string_view> values) {
+    argv_input input(values);
+    CAPTURE(input.storage);
+    auto result = clap::parse<Args>(input.argc(), input.argv());
+    return std::move(require_result<Args>(result));
+}
+
+// Inspect borrowing receivers while their input is still alive.
 template <typename Args, clap::settings Options = clap::settings{}, typename Check>
 void inspect(std::initializer_list<std::string_view> values, Check check) {
     argv_input input(values);
-    INFO("argv: " << Catch::StringMaker<std::vector<std::string>>::convert(input.storage));
-    auto result = clap::parse<Args, Options>(input.argc(), input.argv());
-    CHECK(result.has_value());
-    if (!result)
-        return;
-    CHECK(std::holds_alternative<Args>(*result));
-    if (std::holds_alternative<Args>(*result))
-        check(std::get<Args>(*result));
+    CAPTURE(input.storage);
+    const auto result = clap::parse<Args, Options>(input.argc(), input.argv());
+    check(require_result<Args>(result));
 }
 
-// Check argv parsing produces the expected arguments using the supplied comparison.
-template <typename Args, clap::settings Options = clap::settings{}, typename Equal = std::equal_to<>>
-void success(const Args &expected, std::initializer_list<std::string_view> values, Equal equal = {}) {
-    inspect<Args, Options>(values, [&](const Args &actual) { CHECK(equal(actual, expected)); });
+template <typename Args, clap::settings Options = clap::settings{}>
+void success(const Args &expected, std::initializer_list<std::string_view> values) {
+    inspect<Args, Options>(values, [&](const Args &actual) { CHECK(actual == expected); });
 }
 
-// Check a message contains nonempty context without regard to ASCII letter case.
-inline bool contains_context(std::string_view message, std::string_view context) {
-    // Convert ASCII uppercase letters to lowercase.
-    auto lower = [](std::string_view text) {
-        std::string result(text);
-        for (auto &c : result)
-            if (c >= 'A' && c <= 'Z')
-                c = static_cast<char>(c - 'A' + 'a');
-        return result;
-    };
-    return !context.empty() && lower(message).find(lower(context)) != std::string::npos;
+template <typename Args, typename Exception>
+void throws(std::initializer_list<std::string_view> values) {
+    argv_input input(values);
+    CAPTURE(input.storage);
+    REQUIRE_THROWS_AS(clap::parse<Args>(input.argc(), input.argv()), Exception);
+}
+
+template <typename Args, clap::settings Options = clap::settings{}, auto Help = clap::default_help{}>
+std::string_view help(std::initializer_list<std::string_view> values) {
+    argv_input input(values);
+    CAPTURE(input.storage);
+    const auto result = clap::parse<Args, Options, Help>(input.argc(), input.argv());
+    return require_result<clap::help_request>(result).text;
 }
 
 void check_failure(const auto &failure, const argv_input &input, clap::parse_errc code,
@@ -80,54 +98,24 @@ void check_failure(const auto &failure, const argv_input &input, clap::parse_err
     REQUIRE(location.has_value() == index.has_value());
     if (index) {
         CHECK(location->argument_index == *index);
-        CHECK(location->token == input.storage.at(*index));
+        const auto &token = input.storage.at(*index);
+        CHECK(location->token == token);
+        CHECK(location->token.data() == token.data());
     }
 }
 
-template <typename Args>
-void missing_option(std::initializer_list<std::string_view> values, std::initializer_list<std::string_view> spellings) {
-    argv_input input(values);
-    const auto result = clap::parse<Args>(input.argc(), input.argv());
-    REQUIRE_FALSE(result);
-    const auto &error = result.error();
-    check_failure(error, input, clap::parse_errc::missing_required_argument, std::nullopt);
-    const auto message = error.to_string();
-    std::size_t offset = 0;
-    for (auto spelling : spellings) {
-        const auto found = message.find("'" + std::string(spelling) + "'", offset);
-        REQUIRE(found != std::string::npos);
-        offset = found + spelling.size() + 2;
-    }
-}
-
-// Check argv parsing fails with the expected error code, argument index, and context.
 template <typename Args, clap::settings Options = clap::settings{}>
 void error(std::initializer_list<std::string_view> values, clap::parse_errc code, std::optional<std::size_t> index,
            std::string_view context) {
     argv_input input(values);
-    INFO("argv: " << Catch::StringMaker<std::vector<std::string>>::convert(input.storage));
-    auto result = clap::parse<Args, Options>(input.argc(), input.argv());
-    CHECK_FALSE(result.has_value());
-    if (result)
-        return;
+    CAPTURE(input.storage);
+    const auto result = clap::parse<Args, Options>(input.argc(), input.argv());
+    REQUIRE_FALSE(result);
     check_failure(result.error(), input, code, index);
-    CHECK(contains_context(result.error().to_string(), context));
-}
-
-// Check argv parsing produces a help request and return its text.
-template <typename Args, clap::settings Options = clap::settings{}, auto Help = clap::default_help{}>
-std::optional<std::string_view> help(std::initializer_list<std::string_view> values) {
-    argv_input input(values);
-    INFO("argv: " << Catch::StringMaker<std::vector<std::string>>::convert(input.storage));
-    auto result = clap::parse<Args, Options, Help>(input.argc(), input.argv());
-    CHECK(result.has_value());
-    if (!result)
-        return std::nullopt;
-    auto request = std::get_if<clap::help_request>(&*result);
-    CHECK(request != nullptr);
-    if (!request)
-        return std::nullopt;
-    return request->text;
+    const auto message = result.error().to_string();
+    CAPTURE(message, context);
+    REQUIRE_FALSE(context.empty());
+    CHECK(message.contains(context));
 }
 
 } // namespace parse_test

@@ -5,11 +5,7 @@ struct Args {
 };
 } // namespace
 TEST_CASE("help terminates before missing checks and later errors", "[parse][help]") {
-    parse_test::argv_input input{"app", "--help", "--unknown"};
-    auto result = clap::parse<Args>(input.argc(), input.argv());
-    REQUIRE(result);
-    REQUIRE(std::holds_alternative<clap::help_request>(*result));
-    CHECK_FALSE(std::get<clap::help_request>(*result).text.empty());
+    CHECK_FALSE(parse_test::help<Args>({"app", "--help", "--unknown"}).empty());
 }
 TEST_CASE("earlier input error is not hidden by help", "[parse][help]") {
     parse_test::error<Args>({"app", "--unknown", "--help"}, clap::parse_errc::unknown_option, 1, "--unknown");
@@ -54,5 +50,5 @@ TEST_CASE("help and option errors precede unmet vector minima", "[parse][help][m
     parse_test::error<Copy>({"app", "1", "--unknown"}, clap::parse_errc::unknown_option, 2, "--unknown");
     parse_test::error<Copy>({"app", "1,2", "bad", "--number", "invalid"}, clap::parse_errc::invalid_value, 4,
                             "--number");
-    parse_test::error<Copy>({"app", "bad", "--help"}, clap::parse_errc::invalid_value, 1, "values");
+    parse_test::error<Copy>({"app", "bad", "--help"}, clap::parse_errc::invalid_value, 1, "'VALUES'");
 }

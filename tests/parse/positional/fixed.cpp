@@ -1,6 +1,5 @@
 #include "../support.hpp"
 #include <array>
-#include <utility>
 
 namespace {
 struct Empty {
@@ -36,10 +35,10 @@ TEST_CASE("fixed positionals are assigned in order", "[parse][positional]") {
 
 TEST_CASE("fixed positional count errors identify the input boundary", "[parse][positional]") {
     SECTION("only required field missing") {
-        parse_test::error<One>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "first");
+        parse_test::error<One>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "'FIRST'");
     }
     SECTION("last required field missing") {
-        parse_test::error<Two>({"app", "a"}, clap::parse_errc::missing_required_argument, std::nullopt, "second");
+        parse_test::error<Two>({"app", "a"}, clap::parse_errc::missing_required_argument, std::nullopt, "'SECOND'");
     }
     SECTION("empty schema") {
         parse_test::error<Empty>({"app", "extra"}, clap::parse_errc::unexpected_argument, 1, "extra");
@@ -51,25 +50,18 @@ TEST_CASE("fixed positional count errors identify the input boundary", "[parse][
 
 TEST_CASE("fixed positionals preserve argument bytes", "[parse][positional]") {
     const std::array<std::string, 7> values{"", "a \tb", "a=b", "-", "Привет", "\"a\\b\"", std::string(300, 'x')};
-    for (const auto &value : values) {
-        INFO("value: " << value);
+    for (const auto &value : values)
         parse_test::success(One{value}, {"app", value});
-    }
 }
 
 TEST_CASE("positional strings own input", "[parse][positional]") {
     parse_test::argv_input input{"app", "original"};
     auto result = clap::parse<One>(input.argc(), input.argv());
-    REQUIRE(result);
-    REQUIRE(std::holds_alternative<One>(*result));
+    const auto &actual = parse_test::require_result<One>(result);
     input.storage[1].assign("changed");
-    CHECK(std::get<One>(*result).first == "original");
+    CHECK(actual.first == "original");
 }
 
 TEST_CASE("positional parsing does not require aggregate assignment", "[parse][positional]") {
-    parse_test::argv_input input{"app", "value"};
-    auto result = clap::parse<NoAssignment>(input.argc(), input.argv());
-    REQUIRE(result);
-    REQUIRE(std::holds_alternative<NoAssignment>(*result));
-    CHECK(std::get<NoAssignment>(*result).value == "value");
+    parse_test::inspect<NoAssignment>({"app", "value"}, [](const auto &actual) { CHECK(actual.value == "value"); });
 }

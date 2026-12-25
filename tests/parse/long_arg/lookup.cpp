@@ -15,10 +15,8 @@ TEST_CASE("explicit long names are matched exactly", "[parse][lookup]") {
     for (auto name : names)
         parse_test::success(Args{true}, {"app", name});
     const std::string_view unknown_names[]{"--log.level", "--Log", "--log-level"};
-    for (auto name : unknown_names) {
-        INFO("name: " << name);
+    for (auto name : unknown_names)
         parse_test::error<Args>({"app", name}, clap::parse_errc::unknown_option, 1, name);
-    }
 }
 TEST_CASE("inferred long names and declared aliases address one field", "[parse][lookup]") {
     struct Names {
@@ -30,4 +28,12 @@ TEST_CASE("inferred long names and declared aliases address one field", "[parse]
     for (auto name : names)
         parse_test::success(Names{true}, {"app", name});
     parse_test::success(Names{false, 3}, {"app", "--number-of-lines", "3"});
+}
+
+TEST_CASE("a single-letter inferred long name does not declare a short option", "[parse][lookup]") {
+    struct args {
+        [[= clap::long_arg]] int a;
+    };
+    parse_test::inspect<args>({"app", "--a=4"}, [](const auto &actual) { CHECK(actual.a == 4); });
+    parse_test::error<args>({"app", "-a", "4"}, clap::parse_errc::unknown_option, 1, "-a");
 }

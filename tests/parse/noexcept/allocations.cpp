@@ -48,8 +48,9 @@ struct Root {
 
 template <typename Args, typename Check>
 void allocation_free(std::initializer_list<std::string_view> command, Check check) {
-    STATIC_REQUIRE(clap::nothrow_parseable<Args>);
+    STATIC_REQUIRE(noexcept(clap::parse<Args>(0, nullptr)));
     parse_test::argv_input input(command);
+    CAPTURE(input.storage);
     auto argv_result = [&] {
         allocation_block block;
         return clap::parse<Args>(input.argc(), input.argv());
@@ -59,7 +60,7 @@ void allocation_free(std::initializer_list<std::string_view> command, Check chec
 
 template <typename Args>
 void allocation_failure(std::initializer_list<std::string_view> command) {
-    STATIC_REQUIRE_FALSE(clap::nothrow_parseable<Args>);
+    STATIC_REQUIRE_FALSE(noexcept(clap::parse<Args>(0, nullptr)));
     parse_test::argv_input input(command);
     const auto argv_parse = [&] {
         allocation_block block;
@@ -163,13 +164,10 @@ TEST_CASE("minimum item diagnostics require no allocation", "[parse][noexcept][a
 
 TEST_CASE("help and nested scalar results survive allocation failure", "[parse][noexcept][allocation]") {
     allocation_free<Number>({"app", "--help"}, [](const auto &result) {
-        REQUIRE(result);
-        REQUIRE(std::holds_alternative<clap::help_request>(*result));
-        CHECK_FALSE(std::get<clap::help_request>(*result).text.empty());
+        CHECK_FALSE(parse_test::require_result<clap::help_request>(result).text.empty());
     });
     allocation_free<Root>({"app", "number", "--value", "1.25"}, [](const auto &result) {
-        REQUIRE(result);
-        const auto &root = std::get<Root>(*result);
+        const auto &root = parse_test::require_result<Root>(result);
         REQUIRE(std::holds_alternative<Number>(root.command));
         CHECK(std::get<Number>(root.command).value == 1.25);
     });
@@ -177,9 +175,7 @@ TEST_CASE("help and nested scalar results survive allocation failure", "[parse][
         [[= clap::subcommand]] std::variant<std::monostate, Root> command;
     };
     allocation_free<Nested>({"app", "help", "root", "number"}, [](const auto &result) {
-        REQUIRE(result);
-        REQUIRE(std::holds_alternative<clap::help_request>(*result));
-        CHECK(std::get<clap::help_request>(*result).text.starts_with("Usage: nested root number "));
+        CHECK(parse_test::require_result<clap::help_request>(result).text.starts_with("Usage: nested root number "));
     });
 }
 
@@ -203,12 +199,9 @@ TEST_CASE("string views and their constants parse without allocation", "[parse][
         [[= clap::long_arg]] std::optional<std::string_view> optional;
         [[= clap::long_arg("preset", "constant text")]] std::string_view constant;
     };
-    STATIC_REQUIRE(noexcept(clap::parse<args>(0, nullptr)));
     const std::string text(512, 'x');
     allocation_free<args>({"app", text, "--optional", text, "--preset"}, [&](const auto &result) {
-        REQUIRE(result);
-        REQUIRE(std::holds_alternative<args>(*result));
-        const auto &actual = std::get<args>(*result);
+        const auto &actual = parse_test::require_result<args>(result);
         CHECK(actual.value == text);
         CHECK(actual.optional == text);
         CHECK(actual.constant == "constant text");

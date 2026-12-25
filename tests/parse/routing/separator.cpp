@@ -1,4 +1,4 @@
-#include "../support.hpp"
+#include "../diagnostics/support.hpp"
 namespace {
 struct Args {
     std::string first;
@@ -20,11 +20,11 @@ TEST_CASE("separator preserves allocation conversion and requiredness", "[parse]
     };
     SECTION("conversion continues") { parse_test::success(Values{-2, "-abc"}, {"app", "--", "-2", "-abc"}); }
     SECTION("invalid value") {
-        parse_test::error<Values>({"app", "--", "bad"}, clap::parse_errc::invalid_value, 2, "value");
+        parse_test::error<Values>({"app", "--", "bad"}, clap::parse_errc::invalid_value, 2, "'VALUE'");
     }
     SECTION("one required field remains") {
         parse_test::error<Values>({"app", "2", "--"}, clap::parse_errc::missing_required_argument, std::nullopt,
-                                  "text");
+                                  "'TEXT'");
     }
 }
 
@@ -64,15 +64,8 @@ TEST_CASE("unsplit operands still go through the element scanner", "[parse][sepa
     struct Numbers {
         std::vector<int> values;
     };
-    parse_test::argv_input input{"app", "1,2", "--", "-3,-2"};
-    const auto result =
-        clap::parse<Numbers, clap::settings{.split_after_separator = false}>(input.argc(), input.argv());
-    REQUIRE_FALSE(result);
-    const auto &error = result.error();
-    CHECK(error.code() == clap::parse_errc::invalid_value);
-    REQUIRE(error.location());
-    CHECK(error.location()->argument_index == 3);
-    CHECK(error.location()->fragment() == "-3,-2");
-    CHECK(error.to_string().contains("'VALUES'"));
-    CHECK(error.cause().has_value());
+    using namespace diagnostic_test;
+    diagnostic<Numbers, clap::settings{.split_after_separator = false}>(
+        {"app", "1,2", "--", "-3,-2"}, rejected(at(3, "-3,-2"), clap::input_context::after_separator),
+        {"'VALUES'", "'-3,-2'"});
 }

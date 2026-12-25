@@ -54,7 +54,7 @@ This project is distributed and developed using nix flakes. All dependencies, in
 - Configure: `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-Wall -Wextra -Wpedantic" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON`
 - Build: `cmake --build build`
 - All tests (headers): `ctest --test-dir build --output-on-failure`
-- One test: `ctest --test-dir build -R "checks::argument annotation inference" --output-on-failure`
+- One test: `ctest --test-dir build -R "schema::optional positional validation" --output-on-failure`
 - Rebuild from scratch by deleting `build/`; let the build system own its contents.
 
 # Workflow

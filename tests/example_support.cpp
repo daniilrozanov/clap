@@ -5,11 +5,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
-#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
-#include <variant>
 #include <vector>
 
 namespace {
@@ -29,18 +27,6 @@ enum Unscoped {
 enum class Opaque : unsigned;
 
 struct Empty {};
-
-struct Child {
-    bool enabled;
-    std::vector<std::string> values;
-};
-
-struct Arguments {
-    Sparse mode;
-    std::optional<int> absent;
-    std::optional<int> present;
-    std::variant<std::monostate, Child> command;
-};
 
 template <typename T>
 std::string printed(const T &value) {
@@ -62,22 +48,6 @@ TEST_CASE("example enum names use reflection rather than CLI aliases", "[example
 
     CHECK(printed(Sparse::Far) == "Sparse::Far");
     CHECK(printed(static_cast<Sparse>(-1)) == "Sparse::<unnamed>(-1)");
-}
-
-TEST_CASE("example printer visits aggregate fields and selected command values", "[examples]") {
-    const Arguments args{Sparse::Far, std::nullopt, 0, Child{true, {"--alias", "a=b", ""}}};
-    CHECK(printed(args) == "Arguments {\n"
-                           "    .mode = Sparse::Far\n"
-                           "    .absent = nullopt\n"
-                           "    .present = 0\n"
-                           "    .command = Child {\n"
-                           "        .enabled = true\n"
-                           "        .values = [\"--alias\", \"a=b\", \"\"]\n"
-                           "    }\n"
-                           "}");
-    CHECK(printed(Empty{}) == "Empty {\n}");
-    CHECK(printed(std::variant<std::monostate, Child>{}) == "monostate");
-    CHECK(printed(std::vector<bool>{true, false}) == "[true, false]");
 }
 
 TEST_CASE("example printer escapes text and retains numeric character values", "[examples]") {

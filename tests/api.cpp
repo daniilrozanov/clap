@@ -6,6 +6,7 @@
 #include <concepts>
 #include <format>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 
 #include "api_fixture.hpp"
@@ -45,6 +46,14 @@ struct configured {
 static_assert(configured<options>::value.help_names.size == 2);
 
 } // namespace
+
+TEST_CASE("annotation factories reject invalid arguments", "[api][annotations]") {
+    using heading = decltype(clap::help_heading);
+    STATIC_REQUIRE_FALSE(std::invocable<heading>);
+    STATIC_REQUIRE_FALSE(std::invocable<heading, int>);
+    STATIC_REQUIRE_FALSE(std::invocable<heading, std::string_view, std::string_view>);
+    STATIC_REQUIRE_FALSE(std::invocable<decltype(clap::min_items), const char *>);
+}
 
 TEST_CASE("settings are structural and own compile-time data", "[api][settings]") {
     CHECK(options.help);

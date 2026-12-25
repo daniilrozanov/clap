@@ -2,8 +2,8 @@
 
 // clang-format off
 enum class Choice {
-    First,
-    Second [[=clap::enum_name("first")]],
+    SomeValue,
+    AnotherValue [[=clap::enum_name("some-value")]],
 };
 // clang-format on
 struct Args {

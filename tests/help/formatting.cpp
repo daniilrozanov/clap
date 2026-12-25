@@ -61,13 +61,14 @@ TEST_CASE("help category identity preserves empty and full byte headings", "[hel
         [[ = clap::short_arg('b'), = clap::help_heading("Options:") ]] bool same_title;
         [[ = clap::short_arg('c'), = clap::help_heading("") ]] bool empty_title;
         [[ = clap::short_arg('d'), = clap::help_heading(" A\nB\0C ") ]] bool bytes;
+        [[ = clap::short_arg('e'), = clap::help_heading(std::string_view{" A\nB\0C ", 7}) ]] bool same_bytes;
     };
     constexpr clap::help_schema schema{^^args,
                                        {
                                            .help = false}};
     clap::default_help formatter{.options = {.width = 0, .show_properties = false}};
     const std::string expected =
-        std::string{"Options:\n  -a\n\nOptions:\n  -b\n\n\n  -c\n\n A\nB"} + '\0' + "C \n  -d\n";
+        std::string{"Options:\n  -a\n\nOptions:\n  -b\n\n\n  -c\n\n A\nB"} + '\0' + "C \n  -d\n  -e\n";
     CHECK(formatter.options_section(schema) == expected);
     formatter.options.options.title = "Flags";
     CHECK(formatter.options_section(schema) == "Flags\n" + expected.substr(9));

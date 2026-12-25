@@ -37,6 +37,6 @@ TEST_CASE("child remainder captures before separator recognition", "[parse][comm
 }
 
 TEST_CASE("separator cannot satisfy required command selection", "[parse][command][modes]") {
-    parse_test::error<Root>({"app", "--"}, clap::parse_errc::missing_command, std::nullopt, "command");
+    parse_test::error<Root>({"app", "--"}, clap::parse_errc::missing_command, std::nullopt, "'COMMAND'");
     parse_test::error<Root>({"app", "--", "files"}, clap::parse_errc::command_recognition_disabled, 2, "files");
 }

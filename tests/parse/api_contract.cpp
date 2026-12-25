@@ -21,8 +21,22 @@ static_assert(noexcept(clap::parse<Empty>(1, static_cast<char **>(nullptr))));
 
 TEST_CASE("argv skips executable even when it looks like help", "[parse][api]") {
     constexpr const char *names[]{"app", "--help", "-h", "--unknown"};
-    for (auto name : names) {
-        INFO("argv[0]: " << name);
+    for (auto name : names)
         parse_test::success(Empty{}, {name});
-    }
+
+    const auto result = clap::parse<Empty>(1, nullptr);
+    parse_test::require_result<Empty>(result);
+}
+
+TEST_CASE("argv needs only the supplied tokens and stays unchanged", "[parse][api]") {
+    struct args {
+        [[= clap::long_arg]] int count;
+    };
+    char token[] = "--count=42";
+    char *argv[]{nullptr, token};
+    const auto result = clap::parse<args>(2, argv);
+    CHECK(parse_test::require_result<args>(result).count == 42);
+    CHECK(argv[0] == nullptr);
+    CHECK(argv[1] == token);
+    CHECK(std::string_view{token} == "--count=42");
 }

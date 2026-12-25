@@ -286,6 +286,7 @@ TEST_CASE("structured errors have nonthrowing accessors and defer formatting", "
                                clap::scan_error::value_positive_underflow,
                                clap::scan_error::value_negative_underflow};
     for (const auto code : codes) {
+        CAPTURE(code);
         const clap::scan_error borrowed{code, message};
         CHECK(borrowed.code() == code);
         CHECK(borrowed.msg() == message);

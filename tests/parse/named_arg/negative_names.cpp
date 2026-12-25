@@ -82,9 +82,8 @@ TEST_CASE("negative generation keeps explicit aliases without guessing actions",
     parse_test::error<Constants, enabled>({"app", "--no-zero"}, clap::parse_errc::unknown_option, 1, "--no-zero");
     parse_test::error<Constants>({"app", "--no-numeric"}, clap::parse_errc::unknown_option, 1, "--no-numeric");
     const auto text = parse_test::help<Constants, enabled>({"app", "--help"});
-    REQUIRE(text);
-    CHECK(text->contains("--no-numeric"));
-    CHECK_FALSE(text->contains("--no-zero"));
+    CHECK(text.contains("--no-numeric"));
+    CHECK_FALSE(text.contains("--no-zero"));
 }
 
 TEST_CASE("inverse names use constant-evaluable Boolean conversions", "[parse][policy]") {

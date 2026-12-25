@@ -18,7 +18,7 @@ TEST_CASE("nested commands share the input cursor", "[parse][command]") {
     parse_test::success(Args{Child{Grandchild{42}}}, {"app", "child", "grandchild", "42"});
 }
 TEST_CASE("nested conversion error uses original argv index", "[parse][command]") {
-    parse_test::error<Args>({"app", "child", "grandchild", "bad"}, clap::parse_errc::invalid_value, 3, "value");
+    parse_test::error<Args>({"app", "child", "grandchild", "bad"}, clap::parse_errc::invalid_value, 3, "'VALUE'");
 }
 
 TEST_CASE("requiredness is checked only along the selected command path", "[parse][command]") {
@@ -39,7 +39,7 @@ TEST_CASE("requiredness is checked only along the selected command path", "[pars
     parse_test::error<Root>({"app", "child", "grandchild", "2"}, clap::parse_errc::missing_required_argument,
                             std::nullopt, "--required");
     parse_test::error<Root>({"app", "--required", "set", "child", "grandchild"},
-                            clap::parse_errc::missing_required_argument, std::nullopt, "value");
+                            clap::parse_errc::missing_required_argument, std::nullopt, "'VALUE'");
     parse_test::error<Root>({"app", "--required", "set", "child"}, clap::parse_errc::missing_command, std::nullopt,
-                            "command");
+                            "'COMMAND'");
 }

@@ -14,7 +14,6 @@ Use existing ownership before introducing a new file or group:
   - `CMakeLists.txt` — test registration.
   - `*.cpp` — argument metadata, schema, API, and other existing groups.
   - `api_fixture.hpp` — shared API test fixture.
-  - `test_checks.hpp` — shared checks.
   - `compile/` — header/API acceptance and declaration-rejection tests.
     - `CMakeLists.txt` — compile-test registration.
     - `accept_*.cpp` — compile-time acceptance cases.

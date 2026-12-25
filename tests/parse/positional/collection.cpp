@@ -1,7 +1,7 @@
 #include "../support.hpp"
 #include <catch2/catch_template_test_macros.hpp>
+#include <filesystem>
 #include <optional>
-#include <type_traits>
 #include <vector>
 namespace {
 struct Args {
@@ -44,15 +44,15 @@ TEST_CASE("a vector reserves the last eligible token for the destination", "[par
     };
     parse_test::success(Copy{{"a", "b"}, "out"}, {"app", "a", "b", "out"});
     parse_test::success(Copy{{}, "out"}, {"app", "out"});
-    parse_test::error<Copy>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "destination");
+    parse_test::error<Copy>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "'DESTINATION'");
     parse_test::success(Copy{{"a", "b"}, "out"}, {"app", "a,b", "out"});
-    parse_test::error<Copy>({"app", "a,b"}, clap::parse_errc::missing_required_argument, std::nullopt, "destination");
+    parse_test::error<Copy>({"app", "a,b"}, clap::parse_errc::missing_required_argument, std::nullopt, "'DESTINATION'");
     parse_test::success(Copy{{"a", "b", "c"}, "out"}, {"app", "a", "b,c", "out"});
     parse_test::error<Copy>({"app", "a", "b,c"}, clap::parse_errc::missing_required_argument, std::nullopt,
-                            "destination");
+                            "'DESTINATION'");
     parse_test::success<Copy, clap::settings{.delimiter = clap::no_delim}>(Copy{{}, "a,b"}, {"app", "a,b"});
     parse_test::error<Copy, clap::settings{.delimiter = ":"}>(
-        {"app", "a:b"}, clap::parse_errc::missing_required_argument, std::nullopt, "destination");
+        {"app", "a:b"}, clap::parse_errc::missing_required_argument, std::nullopt, "'DESTINATION'");
 }
 
 TEST_CASE("required suffixes fill left to right within the selected command", "[parse][collection][command]") {
@@ -77,13 +77,23 @@ TEST_CASE("required suffixes fill left to right within the selected command", "[
     parse_test::success<Root, clap::settings{.delimiter = clap::no_delim, .split_after_separator = false}>(
         Root{Move{"p", {"a", "b"}, "", 1, "out;2026"}}, {"app", "move", "p", "a;b", "1", "--", "out;2026"});
     parse_test::error<Root>({"app", "move", "p", "1"}, clap::parse_errc::missing_required_argument, std::nullopt,
-                            "second");
+                            "'SECOND'");
     const auto help = parse_test::help<Root>({"app", "move", "--help"});
-    REQUIRE(help);
-    CHECK(help->starts_with("Usage: root move [--label LABEL] [-h] PREFIX [VALUES...] FIRST SECOND\n"));
+    CHECK(help.starts_with("Usage: root move [--label LABEL] [-h] PREFIX [VALUES...] FIRST SECOND\n"));
 }
 
-TEST_CASE("optional positional singles fill before the trailing collection", "[parse][collection]") {
+TEST_CASE("required and optional singles fill before the trailing collection", "[parse][collection]") {
+    struct required_prefix {
+        int first;
+        int second;
+        std::vector<int> rest;
+        bool operator==(const required_prefix &) const = default;
+    };
+    parse_test::error<required_prefix>({"app", "1"}, clap::parse_errc::missing_required_argument, std::nullopt,
+                                       "'SECOND'");
+    parse_test::success(required_prefix{1, 2, {}}, {"app", "1", "2"});
+    parse_test::success(required_prefix{1, 2, {3, 4}}, {"app", "1", "2", "3,4"});
+
     struct Layout {
         std::string required;
         std::optional<std::string> optional;
@@ -120,7 +130,7 @@ TEST_CASE("positional minima count supplied elements before the required suffix"
     parse_test::success<Pair, options>(Pair{{"a", "", "b,c"}, "out,2026"}, {"app", "a,", "--", "b,c", "out,2026"});
     parse_test::success<Pair, options>(Pair{{"a,b", ""}, "out"}, {"app", "--", "a,b", "", "out"});
     parse_test::error<Pair, options>({"app", "--", "a,b", "out"}, clap::parse_errc::missing_required_argument,
-                                     std::nullopt, "destination");
+                                     std::nullopt, "'DESTINATION'");
 }
 
 TEST_CASE("explicit zero minima preserve vector defaults and suffix routing", "[parse][collection][min_items]") {
@@ -132,7 +142,7 @@ TEST_CASE("explicit zero minima preserve vector defaults and suffix routing", "[
     parse_test::success(Copy{{"default"}, "out"}, {"app", "out"});
     parse_test::success(Copy{{"a", "b"}, "out"}, {"app", "a,b", "out"});
     parse_test::success(Copy{{"a", "b"}, "out"}, {"app", "a", "b", "out"});
-    parse_test::error<Copy>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "destination");
+    parse_test::error<Copy>({"app"}, clap::parse_errc::missing_required_argument, std::nullopt, "'DESTINATION'");
     struct Trailing {
         [[= clap::min_items(0)]] std::vector<std::string> sources = {"default"};
         bool operator==(const Trailing &) const = default;
@@ -149,7 +159,7 @@ TEST_CASE("positional minima respect effective delimiter settings", "[parse][col
     };
     parse_test::success<Pair, clap::settings{.delimiter = ":"}>(Pair{{"a", "b"}, "out"}, {"app", "a:b", "out"});
     parse_test::error<Pair, clap::settings{.delimiter = clap::no_delim}>(
-        {"app", "a,b", "out"}, clap::parse_errc::missing_required_argument, std::nullopt, "destination");
+        {"app", "a,b", "out"}, clap::parse_errc::missing_required_argument, std::nullopt, "'DESTINATION'");
     parse_test::success<Pair, clap::settings{.delimiter = clap::no_delim}>(Pair{{"a,b", "c"}, "out"},
                                                                            {"app", "a,b", "c", "out"});
     struct Override {
@@ -164,7 +174,7 @@ TEST_CASE("positional minima respect effective delimiter settings", "[parse][col
         std::string destination;
         bool operator==(const Disabled &) const = default;
     };
-    parse_test::error<Disabled>({"app", "a,b"}, clap::parse_errc::too_few_values, std::nullopt, "SOURCES");
+    parse_test::error<Disabled>({"app", "a,b"}, clap::parse_errc::too_few_values, std::nullopt, "'SOURCES'");
     parse_test::success(Disabled{{"a,b", "c,d"}, "out"}, {"app", "a,b", "c,d", "out"});
 }
 
@@ -189,12 +199,12 @@ TEST_CASE("minimum vectors preserve child prefixes options and multiple suffixes
     parse_test::success(Root{Move{"p", {1, 2, 3, 4, 5, 6}, false, 7, "", "out"}},
                         {"app", "move", "p", "1,2", "3", "4", "5,6", "7", "out"});
     parse_test::error<Root>({"app", "move", "p", "1,2", "3", "bad", "5,broken"}, clap::parse_errc::invalid_value, 5,
-                            "sources");
+                            "'SOURCES'");
     parse_test::error<Root>({"app", "move", "p", "-1"}, clap::parse_errc::unknown_option, 3, "-1");
     parse_test::error<Root>({"app", "move", "p", "1,2"}, clap::parse_errc::missing_required_argument, std::nullopt,
-                            "first");
+                            "'FIRST'");
     parse_test::error<Root>({"app", "move", "p", "1,2", "3"}, clap::parse_errc::missing_required_argument, std::nullopt,
-                            "destination");
+                            "'DESTINATION'");
 }
 
 TEST_CASE("positional collections still recognize value options", "[parse][collection]") {
@@ -204,27 +214,20 @@ TEST_CASE("positional collections still recognize value options", "[parse][colle
         bool operator==(const Layout &) const = default;
     };
     parse_test::success(Layout{{1, 2}, "file"}, {"app", "1", "--output", "file", "2"});
-    parse_test::error<Layout>({"app", "1", "bad", "2"}, clap::parse_errc::invalid_value, 2, "values");
-    parse_test::error<Layout>({"app", "1", "2,bad,3"}, clap::parse_errc::invalid_value, 2, "values");
-    parse_test::error<Layout>({"app", "1,"}, clap::parse_errc::invalid_value, 1, "values");
+    parse_test::error<Layout>({"app", "1", "bad", "2"}, clap::parse_errc::invalid_value, 2, "'VALUES'");
+    parse_test::error<Layout>({"app", "1", "2,bad,3"}, clap::parse_errc::invalid_value, 2, "'VALUES'");
+    parse_test::error<Layout>({"app", "1,"}, clap::parse_errc::invalid_value, 1, "'VALUES'");
 }
 
 TEMPLATE_TEST_CASE("positional collection supports every builtin element", "[parse][collection]", short, unsigned short,
                    int, unsigned, long, unsigned long, long long, unsigned long long, signed char, unsigned char, float,
-                   double, long double, char, bool, std::string, std::string_view) {
+                   double, long double, char, bool, std::string, std::string_view, std::filesystem::path) {
     using T = TestType;
     struct Collection {
         std::vector<T> values;
         bool operator==(const Collection &) const = default;
     };
-    const T value = [] {
-        if constexpr (std::is_same_v<T, std::string> || std::is_same_v<T, std::string_view>)
-            return T("1");
-        else if constexpr (std::is_same_v<T, char>)
-            return T('1');
-        else
-            return T(1);
-    }();
+    const T value = parse_test::one<T>();
     parse_test::success(Collection{{}}, {"app"});
     parse_test::success(Collection{{value, value}}, {"app", "1", "1"});
     parse_test::success(Collection{{value, value}}, {"app", "1,1"});

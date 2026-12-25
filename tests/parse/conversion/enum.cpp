@@ -63,15 +63,12 @@ TEST_CASE("enum names infer kebab-case and explicit aliases extend or replace th
     parse_test::success(ExplicitArgs{Explicit::Third}, {"app", "Mixed-Case"});
 }
 TEST_CASE("enum lookup is exact and not numeric", "[parse][enum]") {
-    for (auto value : {"Text", "Json", "Yaml", "0"}) {
-        INFO("value: " << value);
-        parse_test::error<Args>({"app", value}, clap::parse_errc::invalid_value, 1, "value");
-    }
-    parse_test::error<ExplicitArgs>({"app", "first"}, clap::parse_errc::invalid_value, 1, "value");
-    for (auto value : {"third", "mixed-case"}) {
-        INFO("value: " << value);
-        parse_test::error<ExplicitArgs>({"app", value}, clap::parse_errc::invalid_value, 1, "value");
-    }
+    constexpr std::string_view invalid[]{"Text", "Json", "Yaml", "0"};
+    for (auto value : invalid)
+        parse_test::error<Args>({"app", value}, clap::parse_errc::invalid_value, 1, "'VALUE'");
+    constexpr std::string_view invalid_aliases[]{"first", "third", "mixed-case"};
+    for (auto value : invalid_aliases)
+        parse_test::error<ExplicitArgs>({"app", value}, clap::parse_errc::invalid_value, 1, "'VALUE'");
 }
 
 TEST_CASE("distinct enumerators may share an underlying value", "[parse][enum]") {
@@ -120,8 +117,8 @@ TEST_CASE("enum choices preserve full-width values and empty enums", "[parse][en
         Empty value;
     };
     STATIC_REQUIRE(noexcept(clap::parse<EmptyReceiver>(0, nullptr)));
-    parse_test::error<EmptyReceiver>({"app", "anything"}, clap::parse_errc::invalid_value, 1, "value");
-    parse_test::error<EmptyReceiver>({"app", ""}, clap::parse_errc::invalid_value, 1, "value");
+    parse_test::error<EmptyReceiver>({"app", "anything"}, clap::parse_errc::invalid_value, 1, "'VALUE'");
+    parse_test::error<EmptyReceiver>({"app", ""}, clap::parse_errc::invalid_value, 1, "'VALUE'");
 }
 
 TEMPLATE_TEST_CASE("enum conversion works with each receiver shape", "[parse][enum]", Format, std::optional<Format>,
@@ -149,14 +146,14 @@ TEST_CASE("enum errors are not rerouted or repaired by later assignments", "[par
         Format value;
         std::optional<std::string> tail;
     };
-    parse_test::error<Positional>({"app", "bad"}, clap::parse_errc::invalid_value, 1, "value");
+    parse_test::error<Positional>({"app", "bad"}, clap::parse_errc::invalid_value, 1, "'VALUE'");
 }
 
-TEST_CASE("enum collections split before alias lookup and permit empty aliases", "[parse][enum][delimiter]") {
+TEST_CASE("enum collections split before alias lookup while remainders scan whole tokens", "[parse][enum][delimiter]") {
     enum class Value : std::uint8_t {
         empty[[= clap::enum_name("")]],
         text,
-        pair[[= clap::enum_name("a,b")]]
+        pair[[ = clap::enum_name, = clap::enum_name("a,b") ]]
     };
     struct Values {
         [[= clap::long_arg]] std::vector<Value> values;
@@ -166,4 +163,9 @@ TEST_CASE("enum collections split before alias lookup and permit empty aliases",
     parse_test::success<Values, clap::settings{.delimiter = clap::no_delim}>(Values{{Value::pair}},
                                                                              {"app", "--values=a,b"});
     parse_test::error<Values>({"app", "--values=text,a,b"}, clap::parse_errc::invalid_value, 1, "--values");
+    struct raw {
+        [[= clap::remainder]] std::vector<Value> values;
+        bool operator==(const raw &) const = default;
+    };
+    parse_test::success(raw{{Value::pair, Value::empty, Value::pair}}, {"app", "a,b", "", "pair"});
 }

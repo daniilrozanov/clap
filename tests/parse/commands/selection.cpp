@@ -47,7 +47,8 @@ TEST_CASE("command aliases replace inferred names unless explicitly included", "
     parse_test::success(Names{Remove{}}, {"app", "delete"});
     parse_test::success(Names{ShowList{}}, {"app", "show-list"});
     parse_test::success(Names{ShowList{}}, {"app", "ls"});
-    for (auto token : {"remove", "Delete", "del"})
+    constexpr std::string_view invalid[]{"remove", "Delete", "del"};
+    for (auto token : invalid)
         parse_test::error<Names>({"app", token}, clap::parse_errc::unknown_command, 1, token);
 }
 
@@ -61,15 +62,15 @@ TEST_CASE("selection follows the required positional prefix", "[parse][command]"
     parse_test::success(Prefix{"repo", "", Add{}}, {"app", "repo", "add"});
     parse_test::success(Prefix{"add", "", List{}}, {"app", "add", "list"});
     parse_test::success(Prefix{"repo", "add", List{}}, {"app", "--output", "add", "repo", "list"});
-    parse_test::error<Prefix>({"app", "repo"}, clap::parse_errc::missing_command, std::nullopt, "command");
+    parse_test::error<Prefix>({"app", "repo"}, clap::parse_errc::missing_command, std::nullopt, "'COMMAND'");
 }
 TEST_CASE("required command is not implicitly selected", "[parse][command]") {
-    parse_test::error<Args>({"app"}, clap::parse_errc::missing_command, std::nullopt, "command");
-    parse_test::error<Args>({"app", "unknown"}, clap::parse_errc::unknown_command, 1, "unknown");
+    parse_test::error<Args>({"app"}, clap::parse_errc::missing_command, std::nullopt, "'COMMAND'");
+    parse_test::error<Args>({"app", "unknown"}, clap::parse_errc::unknown_command, 1, "'unknown'");
 }
 
 TEST_CASE("optional selection still rejects unknown commands", "[parse][command]") {
-    parse_test::error<Optional>({"app", "unknown"}, clap::parse_errc::unknown_command, 1, "unknown");
+    parse_test::error<Optional>({"app", "unknown"}, clap::parse_errc::unknown_command, 1, "'unknown'");
 }
 
 TEST_CASE("parent conversion failure does not search for a command", "[parse][command]") {
@@ -77,5 +78,5 @@ TEST_CASE("parent conversion failure does not search for a command", "[parse][co
         int revision;
         [[= clap::subcommand]] std::variant<Add, List> command;
     };
-    parse_test::error<NumericPrefix>({"app", "add", "list"}, clap::parse_errc::invalid_value, 1, "revision");
+    parse_test::error<NumericPrefix>({"app", "add", "list"}, clap::parse_errc::invalid_value, 1, "'REVISION'");
 }

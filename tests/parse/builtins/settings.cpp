@@ -1,4 +1,4 @@
-#include "../support.hpp"
+#include "../diagnostics/support.hpp"
 
 namespace {
 struct Empty {};
@@ -17,11 +17,18 @@ TEST_CASE("help settings replace rather than extend names", "[parse][builtins]")
 
 TEST_CASE("disabled help names may be used by user fields", "[parse][builtins]") {
     parse_test::error<Empty, disabled>({"app", "--help"}, clap::parse_errc::unknown_option, 1, "--help");
+    parse_test::error<Empty, clap::settings{.help = false, .help_names = {}}>(
+        {"app", "-h"}, clap::parse_errc::unknown_option, 1, "-h");
     struct UserHelp {
         [[ = clap::long_arg("help"), = clap::short_arg('h') ]] bool requested = false;
         bool operator==(const UserHelp &) const = default;
     };
     parse_test::success<UserHelp, disabled>(UserHelp{true}, {"app", "-h"});
+    parse_test::success<UserHelp, disabled>(UserHelp{true}, {"app", "--help"});
+    struct inferred {
+        [[= clap::long_arg]] bool help;
+    };
+    parse_test::inspect<inferred, disabled>({"app", "--help"}, [](const auto &actual) { CHECK(actual.help); });
 }
 
 TEST_CASE("digit help aliases respect short group order", "[parse][builtins]") {
@@ -30,34 +37,24 @@ TEST_CASE("digit help aliases respect short group order", "[parse][builtins]") {
         int required;
     };
     constexpr clap::settings digits{.help_names = {clap::short_arg('1')}};
-    const auto text = parse_test::help<args, digits>({"app", "-1"});
-    REQUIRE(text);
-    CHECK(text->contains("-1"));
-    parse_test::help<args, digits>({"app", "-q10"});
+    parse_test::help<Empty, digits>({"app", "-1"});
+    const auto text = parse_test::help<args, digits>({"app", "-q10"});
+    CHECK(text.contains("-1"));
     parse_test::error<args, digits>({"app", "-01"}, clap::parse_errc::unknown_option, 1, "-01");
 }
 
 TEST_CASE("punctuation help aliases respect short group order", "[parse][builtins]") {
     constexpr clap::settings options{.help_names = {clap::short_arg('?')}};
     const auto text = parse_test::help<Empty, options>({"app", "-?@"});
-    REQUIRE(text);
-    CHECK(text->contains("-?"));
+    CHECK(text.contains("-?"));
     parse_test::error<Empty, options>({"app", "-@?"}, clap::parse_errc::unknown_option, 1, "-@?");
 }
 
 TEST_CASE("long help names reject attached values before returning", "[parse][builtins]") {
-    constexpr const char *values[]{"", "ignored"};
-    for (const auto value : values) {
-        parse_test::argv_input input{"app", std::string("--usage=") + value};
-        const auto result = clap::parse<Empty, custom>(input.argc(), input.argv());
-        REQUIRE_FALSE(result);
-        const auto &error = result.error();
-        parse_test::check_failure(error, input, clap::parse_errc::unexpected_value, 1);
-        CHECK(error.location()->fragment() == value);
-        CHECK(error.starts_attached_value());
-        const auto message = error.to_string();
-        CHECK(message.contains("unexpected value"));
-        CHECK(message.contains("'--usage'"));
-        CHECK(message.contains("'" + std::string(value) + "'"));
-    }
+    using namespace diagnostic_test;
+    diagnostic<Empty, custom>({"app", "--usage="}, expect(clap::parse_errc::unexpected_value, at(1, "--usage=", 8)),
+                              {"unexpected value", "'--usage'", "''"});
+    diagnostic<Empty, custom>({"app", "--usage=ignored"},
+                              expect(clap::parse_errc::unexpected_value, at(1, "--usage=ignored", 8)),
+                              {"unexpected value", "'--usage'", "'ignored'"});
 }

@@ -3,8 +3,10 @@
 #include <limits>
 namespace {
 struct Args {
-    [[ = clap::short_arg('v'), = clap::long_arg("verbose"), = clap::long_arg("reset", 0),
-       = clap::count ]] unsigned count = 9;
+    [[
+        = clap::short_arg('v'), = clap::long_arg("verbose"), = clap::long_arg("reset", 0), = clap::short_arg('D', 3),
+        = clap::count
+    ]] unsigned count = 9;
     bool operator==(const Args &) const = default;
 };
 template <typename T>
@@ -20,6 +22,7 @@ TEST_CASE("counter aliases execute increment and reset in order", "[parse][count
     parse_test::success(Args{0}, {"app"});
     parse_test::success(Args{3}, {"app", "-vv", "--verbose"});
     parse_test::success(Args{1}, {"app", "-vv", "--reset", "-v"});
+    parse_test::success(Args{4}, {"app", "-vDv"});
 }
 
 TEMPLATE_TEST_CASE("counter overflow is checked before each increment", "[parse][counter]", short, unsigned short, int,
