@@ -3,7 +3,7 @@
 Examples print parsed values, defaults, and selected subcommands to stdout.
 On failure, the shared printer in `example_main.h` prints `error =` with
 `code`, `location`, `context`, `starts_attached_value`, `cause`, and `supplied`,
-then `message =` with the result of `to_string()`. The program exits with
+then `message =` with the diagnostic formatted by `std::print`. The program exits with
 status 2. Help requests print only their text.
 Examples 01–06 are teaching programs with their own syntax. Examples 07–10
 model selected command lines from the references below.

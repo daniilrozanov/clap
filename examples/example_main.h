@@ -15,6 +15,7 @@
 #include <meta>
 #include <optional>
 #include <ostream>
+#include <print>
 #include <ranges>
 #include <string>
 #include <string_view>
@@ -143,9 +144,7 @@ int example_main(int argc, const char *const *argv) {
     if (!result) {
         std::cout << "error = ";
         example::print_value(std::cout, result.error());
-        std::cout << "\nmessage = ";
-        example::print_value(std::cout, result.error().to_string());
-        std::cout << '\n';
+        std::print(std::cout, "\nmessage = {:?}\n", result.error());
         return 2;
     }
     if (const auto *help = std::get_if<clap::help_request>(&*result)) {
