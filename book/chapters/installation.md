@@ -1,38 +1,27 @@
-# Installation {#book-installation}
+# Installation <!--! {#book-installation} -->
 
 clap is header-only. You need GCC 16 or newer with C++26 reflection support.
 For CMake projects, use CMake 3.30 or newer.
 
 ## Try the example
 
-Clone the repository. On Linux, you can use `nix develop` to get the compiler
-and build tools:
+Clone the repository and compile the example:
 
 ```sh
 git clone https://github.com/daniilrozanov/clap.git
 cd clap
-nix develop
-```
-
-Compile the example directly from the checkout:
-
-```sh
 g++ -std=c++26 -freflection -Iinclude book/code/greet.cpp -o greet
-./greet Ada
+./greet --help
 ```
 
-Once the program prints `Hello, Ada.`, continue to [The Basics](basics.md)
-to walk through the code.
+Once the program prints its help, continue to [The Basics](basics.md) to walk
+through the code.
 
 To use clap in your own source, include its umbrella header:
 
 ```cpp
 #include <clap/clap.h>
 ```
-
-Keep the whole `include/clap/` directory together. The umbrella header includes
-the other headers, so point `-I` at the directory **containing** `clap/`.
-There is no separate library to link.
 
 ## Add the checkout to a CMake project
 
@@ -83,3 +72,29 @@ Keep the same `Clap::clap` target and tell CMake where to find the package:
 cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH="$PWD/prefix"
 cmake --build build
 ```
+
+## Nix flakes
+
+Add clap to your `flake.nix` inputs:
+
+```nix
+inputs.clap.url = "github:daniilrozanov/clap";
+```
+
+Accept `clap` in `outputs` and add the package to your project's derivation,
+where `system` is `x86_64-linux` or `aarch64-linux`:
+
+```nix
+buildInputs = [ clap.packages.${system}.default ];
+```
+
+## Without CMake
+
+clap is header-only. With a checkout in `clap/`, pass its `include/` directory
+to the compiler with `-I`:
+
+```sh
+g++ -std=c++26 -freflection -Iclap/include greet.cpp -o greet
+```
+
+Keep the whole `include/clap/` directory together. There is no library to link.

@@ -74,7 +74,7 @@ struct settings {
      * splitting, empty-element, and accumulation behavior.
      * Scalars and raw @ref clap::remainder capture are not split.
      * For positional vectors followed by required singles, the effective delimiter also
-     * controls whole-token routing to the vector as documented by @ref clap::parse.
+     * controls whole-token routing to the vector as described in @ref parse-positionals.
      */
     detail::delimiter_text delimiter = ",";
 
@@ -90,33 +90,13 @@ struct settings {
     /**
      * Enable the built-in help request in every command.
      *
-     * Enabled by default.
-     * Reserve the option spellings in @ref clap::settings::help_names in every command.
-     * They are recognized only while option parsing is active. An immediate @ref clap::remainder
-     * captures them from the start, but the command can still be a target of an ancestor's `help`.
-     * Each command with child commands also gets a built-in `help` subcommand.
-     * This rule applies recursively; leaf commands do not get a `help` subcommand.
-     * Its name is always `help`, independent of @ref clap::settings::help_names,
-     * and cannot collide with a user command name or alias in the same selector.
-     * Set false to disable both forms and release their names.
-     * Recognition returns a @ref clap::help_request.
-     * The option form and `help` without arguments return the active command's help.
-     * `help [COMMAND...]` accepts a path of child command aliases, starting at the active command.
-     * Each alias is matched exactly and case-sensitively in the preceding command's selector.
-     * It returns the final command's help using its canonical path, at any nesting depth,
-     * without selecting or constructing commands along the path or parsing their arguments.
-     * Required fields along the target path, including positional prefixes, need no values.
-     * Normal root initialization still occurs as described by @ref clap::parse.
-     * Where the target's help option is reachable, it returns the same text, including
-     * `help [COMMAND...]` in the Commands section where available.
-     * Help request precedence is defined by @ref clap::parse.
-     * An alias not found among the current target's children returns @ref clap::parse_errc::unknown_command.
-     * After reaching a command without children, any extra token returns @ref clap::parse_errc::unexpected_argument.
-     * No options or separators are interpreted after `help`;
-     * option-looking targets and `help help` are unknown commands.
+     * Enabled by default. Reserves @ref clap::settings::help_names in every command
+     * and the `help` subcommand in each command with children. Set false to
+     * disable both forms and release their names.
      *
-     * The `help` subcommand is recognized only at the selector's position.
-     * The help option can be recognized before preceding positional arguments are supplied.
+     * The option returns a @ref clap::help_request for the active command.
+     * At a subcommand selector, `help [COMMAND...]` requests help for that command
+     * or a descendant. See @ref parse-help for precedence and path handling.
      */
     bool help = true;
 

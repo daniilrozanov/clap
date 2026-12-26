@@ -1,29 +1,47 @@
 #include <clap/clap.h>
 
-#include <iostream>
-#include <ranges>
+#include <cstdio>
+#include <optional>
+#include <print>
 #include <string>
 #include <variant>
 
-struct[[ = clap::command_name("greet"), = clap::description("Print a greeting.") ]] arguments {
-    [[= clap::description("Who to greet.")]] std::string name;
+enum class file_format {
+    pdf,
+    docx,
+    djvu
+};
 
-    [[ = clap::short_arg('n'), = clap::long_arg, = clap::description("Number of greetings.") ]] unsigned times = 1;
+struct [[=clap::command_name("greet")]] arguments {
+    std::string name;
 
-    [[ = clap::short_arg, = clap::long_arg, = clap::description("Use an exclamation mark.") ]] bool excited;
+    [[=clap::short_arg('n'), =clap::long_arg]]
+    int times = 1;
+
+    [[=clap::short_arg, =clap::long_arg, =clap::long_arg("wow")]]
+    bool excited;
+
+    [[=clap::short_arg('o'), =clap::long_arg]]
+    std::optional<std::string> output;
+
+    [[=clap::short_arg, =clap::long_arg, =clap::enum_flags]]
+    file_format format = file_format::pdf;
+
+    [[=clap::short_arg('v'), =clap::long_arg("info", 3), =clap::count]]
+    int verbosity;
 };
 
 int main(int argc, char **argv) {
     const auto result = clap::parse<arguments>(argc, argv);
     if (!result) {
-        std::cerr << result.error().to_string() << '\n';
+        std::print(stderr, "{}\n", result.error());
         return 2;
     }
     if (const auto *help = std::get_if<clap::help_request>(&*result)) {
-        std::cout << help->text;
+        std::print("{}", help->text);
         return 0;
     }
-    const auto &args = std::get<arguments>(*result);
-    for (const auto _ : std::views::indices(args.times))
-        std::cout << "Hello, " << args.name << (args.excited ? "!\n" : ".\n");
+
+    const arguments& args = std::get<arguments>(*result);
+    (void)args; // Pass the parsed arguments to your application here.
 }

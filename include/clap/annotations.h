@@ -206,7 +206,7 @@ struct min_items_factory {
  * A constant argument overrides these actions for this name.
  * Flags, increments, and constant assignments take no input value.
  * The constant must be implicitly convertible to the field's value type.
- * See @ref clap::parse for character array lengths and constant storage.
+ * See @ref parse-names for character array lengths and constant storage.
  *
  * @par Names
  * Names are single case-sensitive ASCII letters, digits or punctuation (`0x21`–`0x7E`),
@@ -237,7 +237,7 @@ inline constexpr detail::name_factory<detail::annotation_kind::short_name> short
  * A constant argument overrides these actions for this name.
  * Flags, increments, and constant assignments take no input value.
  * The constant must be implicitly convertible to the field's value type.
- * See @ref clap::parse for character array lengths and constant storage.
+ * See @ref parse-names for character array lengths and constant storage.
  *
  * @par Names
  * Names are case-sensitive.
@@ -341,6 +341,8 @@ inline constexpr detail::annotation count{.kind = detail::annotation_kind::count
  * @par Behavior
  * By default, command selection is required.
  * A leading `std::monostate` makes selection optional.
+ * Leave it active on initialization to distinguish omission from explicit selection.
+ * See @ref parse-initialization for selectors initialized by a flattened wrapper.
  * The command name selects the corresponding alternative.
  * The field stores the selected command's arguments.
  * With @ref clap::settings::help enabled and at least one child command,
@@ -362,7 +364,7 @@ inline constexpr detail::annotation subcommand{.kind = detail::annotation_kind::
  * Convert the remaining tokens into a positional vector.
  *
  * Use `[[=clap::remainder]]` on a `std::vector<T>` field.
- * `T` must satisfy the scalar scanner and vector element requirements of @ref clap::parse.
+ * `T` must satisfy the scalar scanner and vector element requirements in @ref parse-types.
  * The field must be the last positional field.
  * Each command may have one remainder field.
  *
@@ -375,7 +377,7 @@ inline constexpr detail::annotation subcommand{.kind = detail::annotation_kind::
  * Tokens are never delimiter-split.
  * Option names, command names, help requests, and `--` are ordinary scanner input.
  * Conversion stops at the first failure, retaining the whole token, its original index and the receiver's label.
- * Scanner exceptions propagate as documented by @ref clap::parse.
+ * Scanner exceptions propagate as described in @ref parse-ownership.
  *
  * @warning With no preceding position, capture starts immediately. Even enabled help options
  * are then data. Use an ancestor's `help [COMMAND...]` to request this command's help.
@@ -392,11 +394,9 @@ inline constexpr detail::annotation remainder{.kind = detail::annotation_kind::r
  * Expand an aggregate field into the containing command while retaining nested storage.
  *
  * Use `[[=clap::flatten]]` once on a public, named, nonstatic instance field.
- * Its type must satisfy the aggregate structure requirements of @ref clap::parse():
- * value initialization and construction from an rvalue, without bases, unions,
- * user-declared constructors, or unsupported instance members. References,
- * cv-qualified fields, arrays, optional, vector, and variant wrappers are invalid.
- * Empty aggregates are allowed.
+ * Its type must be a value-initializable aggregate constructible from an rvalue
+ * as described in @ref parse-structure. Empty aggregates are allowed.
+ * Optional, vector, and variant wrappers are invalid.
  *
  * Expansion is recursive only at explicitly annotated aggregate boundaries,
  * depth-first at each field's declaration position. Leaves retain their ordinary
@@ -542,9 +542,9 @@ inline constexpr detail::negative_factory negative_names{};
  * Each element is converted by @ref clap::scanner; the first failure stops parsing.
  * Quoting and escape sequences have no special meaning during splitting.
  * Elements from all occurrences append in input order, including duplicates.
- * Initializer replacement follows @ref clap::parse.
+ * Initializer replacement follows the vector rules in @ref parse-types.
  * For a positional vector followed by required singles, a token containing the enabled delimiter
- * and preceding tokens in the vector/suffix region belong to the vector, as described by @ref clap::parse.
+ * and preceding tokens in the vector/suffix region belong to the vector, as described in @ref parse-positionals.
  * Disabled splitting gives delimiter text no special routing role.
  *
  * @warning Use this annotation at most once per ordinary vector field.
@@ -563,7 +563,7 @@ inline constexpr detail::delimiter_factory delimiter{};
  *
  * @par Behavior
  * Count supplied elements after delimiter splitting, including empty pieces accepted by the scanner.
- * Initializer elements do not count; replacement follows @ref clap::parse.
+ * Initializer elements do not count; replacement follows the vector rules in @ref parse-types.
  * Positional operands supply the vector's minimum before any following required single positions.
  * A split token belongs wholly to the vector, even when it exceeds the minimum.
  * With minimum one on `sources` followed by `destination`, no operands reports too few source items;

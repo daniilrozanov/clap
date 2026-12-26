@@ -5,28 +5,24 @@ struct, then call @ref clap::parse to fill it from `argc` and `argv`. The compil
 checks the declarations and generates the help text. At runtime, your program
 decides what to print and when to exit.
 
-The guide builds a small program called `greet`:
-
-```text
-$ ./greet Ada
-Hello, Ada.
-$ ./greet --times 2 Ada --excited
-Hello, Ada!
-Hello, Ada!
-```
-
 ## Guide
 
-1. @subpage book-installation — compile the example or add clap to a CMake project.
+1. @subpage book-installation — compile `greet` or add clap to a CMake project.
 2. @subpage book-basics — declare the arguments, handle the result, and try the command.
+3. @subpage book-options — choose defaults and handle repeated options.
+4. @subpage book-help — label arguments and adjust the usage line.
+5. @subpage book-errors — report errors and locate bad input.
+6. @subpage book-subcommands — select and dispatch a command.
 
 ## API reference
 
-Include `<clap/clap.h>` for the complete API.
+Include `<clap/clap.h>` for the complete API. See @ref parsing-rules for
+declaration requirements, token precedence and how parsing finishes.
 
 | Task | Start here |
 | --- | --- |
 | Define options and describe them in help | @ref clap::short_arg, @ref clap::long_arg, @ref clap::description |
+| Select child commands | @ref clap::subcommand |
 | Parse arguments and handle help requests | @ref clap::parse, @ref clap::parse_result, @ref clap::help_request |
 | Diagnose invalid input | @ref clap::parse_error, @ref clap::parse_errc, @ref clap::input_location, @ref clap::input_context |
 | Configure parsing and built-in help | @ref clap::settings |

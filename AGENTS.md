@@ -4,10 +4,13 @@
 # Rules
 
 - Never skip, disable, or weaken a failing test — no continue-on-error, no expected-failure markers, no retries around flakiness. Fix the root cause. A failure on your branch is yours to fix now, even if it looks pre-existing (main is green), and never deferred to a follow-up PR.
-- API doc comments on public declarations define agreed behavior, primarily in
-  `include/clap/parse.h`, `annotations.h`, `scanner.h`, and `settings.h`.
-  Check applicable rules and exceptions and [todo.md](todo.md) open decisions
+- Public header docs define agreed behavior. Look up the relevant declaration
+  and matching `@section` in [parse.h](include/clap/parse.h) for interactions.
+  Check applicable rules, exceptions and [todo.md](todo.md) open decisions
   before editing, and ask before relying on an open decision.
+- Document each rule once: on its declaration or under `@page parsing-rules`
+  in `parse.h`. Update `book/chapters/` when a walkthrough changes. Keep
+  `README.md` to the quick start and links.
 - Public headers must be self-contained: include what you use; no `using namespace` at header scope.
 - Public API changes require header updates and tests; untested public headers are bugs.
   For changed behavior, check declaration validity, inferred metadata, token routing,

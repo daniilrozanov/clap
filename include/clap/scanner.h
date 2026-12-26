@@ -20,8 +20,8 @@ namespace clap {
  *   Return an unexpected @ref clap::scan_error for ordinary input failures.
  *   The scanner cannot consume additional tokens or select another field.
  * - Ordinary C++ exceptions may propagate.
- *   The function's exception specification contributes to the noexcept requirements of @ref clap::parse.
- * - Input text is borrowed.
+ *   See @ref parse-noexcept for how the scanner affects the exception specification of @ref clap::parse.
+ * - Input text is borrowed and need not be null-terminated.
  *   A custom result may borrow it if the caller preserves its storage.
  *   Error-message storage must satisfy @ref clap::scan_error.
  *
@@ -69,7 +69,7 @@ namespace clap {
  *
  * @par Parser integration
  * - `std::optional<T>` and `std::vector<T>` use the scanner for `T`.
- *   Their structural requirements are documented by @ref clap::parse.
+ *   Their structural requirements are documented in @ref parse-types.
  *   Ordinary vectors apply @ref clap::delimiter and @ref clap::settings::split_after_separator
  *   before scanning each element.
  *   A @ref clap::remainder vector scans each whole token once without splitting.

@@ -1,8 +1,8 @@
 # TODO
 
-API doc comments on public declarations define the agreed behavior, primarily in
-`include/clap/parse.h`, `annotations.h`, `scanner.h`, and `settings.h`. This file
-tracks implementation status, decisions and deferred extensions.
+Public header docs define the agreed behavior, including the
+[parsing rules](include/clap/parse.h). This file tracks implementation status,
+decisions and deferred extensions.
 
 ## Implemented foundation
 
@@ -40,8 +40,7 @@ tracks implementation status, decisions and deferred extensions.
   inputs, including aliases, repetition, invalid-then-valid assignments,
   option-looking values, short groups, command scopes and
   separators versus raw capture.
-- [ ] Add dedicated compilation/execution coverage for README snippets. The runtime
-  matrix covers the features, but is not a snippet-by-snippet README check.
+- [ ] Compile and run the README and guide examples as part of the test suite.
 - [ ] Return an error for obviously invalid `argc`/`argv` inputs, including
   negative `argc` and null pointers where the corresponding arguments are
   required. Specify the error representation and exact valid-input preconditions

@@ -107,8 +107,9 @@ struct failure {
 } // namespace detail
 
 /**
- * A nonallocating, nonthrowing description of the first command-line error.
+ * A trivially copyable description of the first command-line error.
  *
+ * Construction, copying and inspection neither allocate nor throw.
  * `std::format("{}", error)` produces the same diagnostic as `error.to_string()`
  * and accepts the standard string format specifiers.
  *
@@ -145,6 +146,7 @@ public:
     /// Render an owned diagnostic using CLI spellings, positional labels and quoted
     /// input, prefixed with the canonical path only in a command tree. ASCII controls
     /// are escaped; the argv index is omitted. Allocation failures propagate to the caller.
+    /// See @ref parse-completion for how input context affects the choices shown.
     std::string to_string() const { return facts.format(detail::command_schema<Args, Settings>); }
 
 private:

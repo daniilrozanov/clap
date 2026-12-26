@@ -5,12 +5,17 @@
     <tab type="usergroup" title="Guide" url="[none]">
       <tab type="user" title="Installation" url="book-installation.html"/>
       <tab type="user" title="The Basics" url="book-basics.html"/>
+      <tab type="user" title="Options" url="book-options.html"/>
+      <tab type="user" title="Formatting help" url="book-help.html"/>
+      <tab type="user" title="Handling errors" url="book-errors.html"/>
+      <tab type="user" title="Subcommands" url="book-subcommands.html"/>
     </tab>
     <tab type="usergroup" title="Examples" url="[none]">
       <tab type="user" title="Example programs" url="@ref examples/README.md"/>
       <tab type="user" title="Build instructions" url="@ref BUILD.md"/>
     </tab>
     <tab type="usergroup" title="API Reference" url="[none]">
+      <tab type="user" title="Parsing rules" url="parsing-rules.html"/>
       <tab type="namespaces">
         <tab type="namespacelist"/>
         <tab type="namespacemembers"/>

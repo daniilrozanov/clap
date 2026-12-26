@@ -11,26 +11,45 @@
 namespace clap {
 
 /**
- * Parse command-line tokens into an argument structure or a help request.
+ * Parse the tokens after `argv[0]` without modifying input, printing, or exiting.
  *
- * @tparam Args Root command's argument structure.
- * @tparam Settings Compile-time policies for the command tree.
- * See @ref clap::settings.
- * @tparam Help Compile-time help formatter, defaulting to @ref clap::default_help.
+ * @returns `clap::parse_result<Args, Settings>`. Check the `std::expected` for a `clap::parse_error`,
+ * then the `std::variant` for the populated `Args` or a `clap::help_request`.
+ * No partial arguments are returned.
+ *
+ * Keep input bytes alive and unchanged while using borrowed values such as `std::string_view`,
+ * inspecting error locations, or formatting errors. Help text has static lifetime.
+ * Ordinary C++ exceptions from initialization, scanning, allocation, or assignment propagate.
+ *
+ * @tparam Args Root command aggregate. `Args{}` runs before parsing, even for help.
+ * @tparam Settings A `clap::settings` value for the entire command tree.
+ * @tparam Help Compile-time help formatter, defaulting to `clap::default_help`.
  * @param argc Number of entries in `argv`, including the skipped program entry.
- * @param argv Already separated command-line tokens.
- * Quoting and shell expansion belong to the caller.
+ * @param argv Already separated tokens. Quoting and shell expansion belong to the caller.
  *
- * @pre `argc >= 0`.
- * If `argc > 1`, `argv` provides readable entries through `argv[argc - 1]`.
- * Each entry from `argv[1]` through `argv[argc - 1]` points to a null-terminated string valid during the call.
- * For `argc <= 1`, `argv` may be null.
+ * @pre `argc >= 0`. For `argc > 1`, entries `argv[1]` through `argv[argc - 1]` must be readable
+ * and point to null-terminated strings valid during the call. Otherwise `argv` may be null.
  * Neither `argv[0]` nor `argv[argc]` is read.
  *
- * @pre `Args` and every child command satisfy the declaration, layout, name, and receiver requirements documented here.
- * These requirements are checked at compile time when the parser is instantiated.
+ * @pre `Args` and every child command meet the declaration requirements in @ref parsing-rules
+ * in `clap/parse.h`. The compiler checks them when instantiating the parser.
+ */
+template <typename Args, settings Settings = settings{}, auto Help = default_help{}>
+parse_result<Args, Settings> parse(int argc, const char *const *argv) noexcept(nothrow_parseable<Args, Settings>) {
+    return detail::parse_input<Args, Settings, Help>(detail::token_cursor{argc, argv});
+}
+
+} // namespace clap
+
+/**
+ * @page parsing-rules Parsing rules
  *
- * @par Argument structure
+ * @tableofcontents
+ *
+ * @ref clap::parse checks the entire command tree at compile time. At runtime it initializes the root,
+ * routes tokens to fields, and checks for missing arguments when input ends.
+ *
+ * @section parse-structure Argument structure
  * - Each command is an aggregate with valid value initialization and construction from an rvalue.
  *   User-declared constructors, bases, unions, and anonymous unions are not supported.
  *   Copy construction and whole-structure assignment are not required.
@@ -46,7 +65,7 @@ namespace clap {
  *   Naming annotations may repeat with distinct names.
  *   All other `clap` annotations may occur at most once on a declaration.
  *
- * @par Roles and declaration order
+ * @section parse-layout Roles and declaration order
  * - @ref clap::flatten substitutes its aggregate's fields at its declaration
  *   position, recursively at explicitly annotated boundaries, depth-first.
  *   Expanded leaves share the enclosing command's names, settings, occurrence
@@ -73,7 +92,7 @@ namespace clap {
  *   Name uniqueness still limits the available aliases.
  *   Child commands follow these rules independently.
  *
- * @par Names and alias actions
+ * @section parse-names Names and alias actions
  * - Option spellings follow @ref clap::short_arg and @ref clap::long_arg.
  *   Matching is exact and case-sensitive.
  *   Abbreviations are not inferred.
@@ -96,7 +115,7 @@ namespace clap {
  *   string readable at compile time. Mutable `char*` constants are not supported.
  *   Collections cannot have constant actions.
  *
- * @par Type-derived behavior and requirements
+ * @section parse-types Type-derived behavior and requirements
  * - An ordinary `T` receives one value.
  *   Without a member initializer, it is required.
  *   An explicit member initializer makes it optional and supplies its absent value.
@@ -134,7 +153,7 @@ namespace clap {
  *   They require an explicit scalar scanner.
  *   Built-in formats and supported scalar types are listed in @ref clap::scanner.
  *
- * @par Initialization
+ * @section parse-initialization Initialization
  * - `Args{}` is evaluated before any token is read, including help requests.
  *   Member initializers execute normally.
  *   This includes nested storage under @ref clap::flatten. A wrapper initializer
@@ -148,8 +167,10 @@ namespace clap {
  * - Selecting an already constructed command alternative reuses its instance.
  *   Selecting another alternative value-initializes it and applies the same resets.
  *   Variant storage alone does not count as command selection.
+ *   If a flattened wrapper initializes an optional selector to a child, omitting the command retains
+ *   that child after resets without checking its required fields. Explicit selection checks them.
  *
- * @par Token routing in precedence order
+ * @section parse-routing Token routing in precedence order
  * - **Pending option value:** a value-taking spelling consumes its attached text or exactly the next token.
  *   The consumed text is not recognized as an option, command, separator, or help request.
  *   Empty text is a supplied value.
@@ -178,7 +199,7 @@ namespace clap {
  *   Unknown group members are errors without positional fallback.
  * - **Positional token:** a lone `-` and other unclassified tokens are positional.
  *
- * @par Positional and command routing
+ * @section parse-positionals Positional and command routing
  * - Ordinary positions fill left to right in declaration order.
  *   Optional positions receive tokens before a trailing vector.
  *   Defaults do not cause positions to be skipped.
@@ -199,7 +220,7 @@ namespace clap {
  *   Parent option lookup does not resume.
  * - Input with no remaining positional receiver is an unexpected-argument error.
  *
- * @par Actions, conversion, and repetition
+ * @section parse-actions Actions, conversion, and repetition
  * - Each option spelling selects the action documented by @ref clap::short_arg or @ref clap::long_arg.
  *   @ref clap::count controls counter updates.
  *   @ref clap::settings::negative_names controls generated Boolean aliases.
@@ -215,17 +236,22 @@ namespace clap {
  *   @ref clap::on_repeat overrides it for one field.
  *   Collection accumulation and counter actions are independent of this policy.
  *
- * @par Help requests
+ * @section parse-help Help requests
  * - @ref clap::settings::help and @ref clap::settings::help_names control help recognition.
  *   The help option takes no value and follows the routing rules above.
- *   It returns help for the active command immediately, ignoring remaining tokens.
- * - The `help` subcommand consumes a path of child command aliases from the active command,
- *   returning help for the final command at any nesting depth.
- *   An alias not found among a target's children is an unknown-command error.
- *   After reaching a command without children, the first extra token is an unexpected-argument error.
+ *   It returns help for the active command immediately, even before required positional arguments,
+ *   ignoring remaining tokens.
+ * - The `help` subcommand is recognized only at a selector, after any preceding positional arguments.
+ *   Alone it returns the active command's help. Each subsequent token must exactly match a
+ *   case-sensitive child alias of the current target. The final target's help uses its canonical path
+ *   and is identical to its help option's text, including `help [COMMAND...]` where available.
+ *   An alias not found among a target's children reports @ref clap::parse_errc::unknown_command.
+ *   After a command without children, the first extra token reports @ref clap::parse_errc::unexpected_argument.
  *   Both errors retain the token's original index and text.
  *   No options or separators are interpreted within the help subcommand.
+ *   Neither option spellings nor the built-in `help` are child aliases.
  *   Target help does not select, initialize, or parse commands along the path.
+ *   Required arguments along that path need no values. Normal root initialization still occurs.
  *   This lets an ancestor's `help` reach a command whose immediate @ref clap::remainder
  *   captures its own help option.
  * - Successful help requests return without checking missing requirements.
@@ -235,22 +261,18 @@ namespace clap {
  *   @ref clap::value_name also supplies the receiver label in diagnostics.
  *   Runtime member defaults are not inserted into help.
  *
- * @par Generated help
+ * @section parse-generated-help Generated help
  * - Help text is generated at compile time without evaluating member initializers.
- *   Calling this function still performs the initialization described above.
+ *   Calling @ref clap::parse still performs the initialization described above.
  * - For each target, `Help` is invoked as a const callable at compile time with that target's actual
  *   @ref clap::help_schema and its canonical `std::string_view` path.
  *   The returned owned `std::string` is promoted to static lifetime.
  * - The @ref clap::default_help policy contains Usage and categorized Arguments, Options, and Commands
  *   detail sections as applicable. Child Usage shows each ancestor's required options and positional
  *   prefix before the selected child's canonical name. Detail sections describe only the target.
- *   Resolved @ref clap::help_heading metadata groups each kind independently:
- *   the standard category first, then explicit categories in first-appearance order.
- *   Entries retain expanded declaration order, or variant-alternative order for commands, within each category.
- *   Headings are verbatim; grouping does not change Usage order.
- *   Flattened fields supply scoped inherited headings with nested and leaf overrides.
- *   Inheritance stops at command boundaries; command type headings categorize only their parent-list entries.
- *   It includes aliases, positional order, requiredness, vector minima, value placeholders, repeatability,
+ *   Within each category, entries follow expanded declaration order or, for commands, variant-alternative order.
+ *   See @ref clap::help_heading for grouping and inheritance.
+ *   Help includes aliases, positional order, requiredness, vector minima, value placeholders, repeatability,
  *   textual enum choices, subcommands, and descriptions. Constant-only options and custom scanners
  *   have no reflected choices list.
  *   Enum choices omit aliases containing null bytes or a vector delimiter that always splits input
@@ -260,7 +282,7 @@ namespace clap {
  *   The layout does not adapt to terminal width.
  * - Help rendering allocations occur only at compile time and do not affect the parser's `noexcept` specification.
  *
- * @par Completion and diagnostics
+ * @section parse-completion Completion and diagnostics
  * - Parsing stops at the first input error without returning partial arguments.
  *   Within an occurrence, syntax and value availability precede repetition checks.
  *   Repetition checks precede conversion.
@@ -271,14 +293,19 @@ namespace clap {
  *   Errors for supplied input carry an @ref clap::input_location; completion errors have none.
  *   A token reaching a command selector after `--` reports @ref clap::parse_errc::command_recognition_disabled.
  *   An unmet positional vector minimum reports @ref clap::parse_errc::too_few_values.
- *   Inspect scanner causes via @ref clap::parse_error::cause and supplied element counts via @ref
- * clap::parse_error::supplied.
+ *   Inspect scanner causes via @ref clap::parse_error::cause and supplied element counts
+ *   via @ref clap::parse_error::supplied.
  *   @ref clap::parse_error::context preserves the original routing context for buffered operands.
  *   Missing positionals use the context at end of input; missing options use ordinary option grammar.
  *   @ref clap::parse_error::starts_attached_value distinguishes the beginning of an attached value
  *   from a separate operand or later split piece, even if their bytes and offsets coincide.
+ * - Diagnostic choices reflect which values can reach the field in that context.
+ *   Command choices include enabled `help` last, except in a help path. After `--` no command is selectable.
+ *   Built-in enum choices exclude aliases containing null bytes or a delimiter that would split the value
+ *   or route it to a preceding vector. An option-like positional alias such as `-no` needs `--` as a whole
+ *   token but can occur in a later split element such as `on,-no` without it.
  *
- * @par Ownership and exceptions
+ * @section parse-ownership Ownership and exceptions
  * - `std::string` results own their text.
  *   Text scanned into `std::string_view` borrows the input bytes, including delimiter-separated pieces.
  *   Keep those bytes alive and unchanged while the views are used; the input pointer array need not remain alive.
@@ -294,7 +321,7 @@ namespace clap {
  * - Parsing does not print, exit, or modify `argv`.
  *   Application-specific cross-field checks belong to the caller.
  *
- * @par Noexcept requirements
+ * @section parse-noexcept Noexcept requirements
  * - For a valid declaration, parsing is `noexcept` exactly when every required operation is nonthrowing.
  *   This includes `Args{}`, nested member and wrapper initializers, destruction,
  *   and construction of the result from `Args&&`.
@@ -311,15 +338,6 @@ namespace clap {
  *   @ref clap::parse_error::to_string is a separate, potentially allocating operation.
  * - Inspecting the exception specification requires valid declarations for the root
  *   and every selectable child command.
- *
- * @returns A `parse_result<Args, Settings>` containing the populated `Args`, a @ref clap::help_request,
- * or an unexpected `parse_error<Args, Settings>`.
  */
-template <typename Args, settings Settings = settings{}, auto Help = default_help{}>
-parse_result<Args, Settings> parse(int argc, const char *const *argv) noexcept(nothrow_parseable<Args, Settings>) {
-    return detail::parse_input<Args, Settings, Help>(detail::token_cursor{argc, argv});
-}
-
-} // namespace clap
 
 #endif
